@@ -328,6 +328,49 @@ if (SUPABASE_URL && SUPABASE_SERVICE_KEY) {
 }
 const KV_TABLE = 'kv_store';
 
+/* ==================== DATABASE TIMEOUTS (server v237) ====================
+   ⚠ WHY. Every database call in this file was a bare `await` with no time
+   limit. That is fine when the database answers or refuses — but when it
+   accepts the connection and then never replies, which is how a Supabase
+   project behaves while it is wedged, the await never settles. The request
+   hangs, the browser spins, and nothing is ever logged. On 7 December the
+   agent sign-in spun, and so did /api/agent/login-check — the one page whose
+   whole job is to say what is broken. A diagnostic that can hang is useless at
+   exactly the moment it is needed.
+
+   Racing a timer does not cancel the query; the socket is left to the client
+   library. What it does is let the request ANSWER, with a real reason, instead
+   of holding a browser tab open forever.
+
+   Eight seconds is far longer than a healthy query here (tens of milliseconds)
+   and far shorter than a person's patience. DB_TIMEOUT_MS overrides it from the
+   hosting environment if it ever needs to change without a deploy. */
+const DB_TIMEOUT_MS = Math.max(1000, Number(process.env.DB_TIMEOUT_MS) || 8000);
+/* The diagnostic is deliberately more impatient than ordinary traffic: its job
+   is to tell you the database is not answering, and taking forty seconds to say
+   so is indistinguishable from the hang it is reporting. Worst case now is this
+   ceiling twice — the probes together, then the write and the read. */
+const DIAG_TIMEOUT_MS = 4000;
+
+function withDbTimeout(thenable, label, ms) {
+  const limit = Math.max(500, Number(ms) || DB_TIMEOUT_MS);
+  let timer;
+  const ceiling = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const e = new Error('the database did not answer within '
+                          + (limit / 1000) + ' seconds');
+      e.code = 'ETIMEDOUT';
+      e.timedOut = true;
+      e.op = label;
+      reject(e);
+    }, limit);
+  });
+  /* Promise.resolve() because a supabase query builder is a thenable, not a
+     Promise, and Promise.race is specified for promises. */
+  return Promise.race([Promise.resolve(thenable), ceiling])
+    .finally(() => clearTimeout(timer));
+}
+
 function requireSupabase(res) {
   if (!supabase) {
     res.status(503).json({ error: 'Database not configured yet. Set SUPABASE_URL and SUPABASE_SERVICE_KEY in the hosting environment variables.' });
@@ -7578,7 +7621,9 @@ app.post('/api/agent/login', async (req, res) => {
   const { email, password } = req.body || {};
   const normalizedEmail = (email || '').trim().toLowerCase();
   try {
-    const { data, error } = await supabase.from('agents').select('*').eq('email', normalizedEmail).maybeSingle();
+    const { data, error } = await withDbTimeout(
+      supabase.from('agents').select('*').eq('email', normalizedEmail).maybeSingle(),
+      'agents lookup');
 
     /* ⚠ This was `if (error || !data)` → 401 "No account found with that email."
        A database error and a missing account are not the same event, and saying
@@ -7676,7 +7721,9 @@ app.get('/api/agent/login-check', async (req, res) => {
   const probe = async (table) => {
     const t0 = Date.now();
     try {
-      const { error } = await supabase.from(table).select('*', { count: 'exact', head: true });
+      const { error } = await withDbTimeout(
+        supabase.from(table).select('*', { count: 'exact', head: true }),
+        'probe ' + table, DIAG_TIMEOUT_MS);
       /* ⚠ This reported `error.message` alone and printed error:"" on
          18 November — the one field that happened to be empty, so the check said
          "not reachable" and nothing about why. A Postgres error from supabase-js
@@ -7691,8 +7738,14 @@ app.get('/api/agent/login-check', async (req, res) => {
     }
   };
 
-  const agents  = await probe('agents');
-  const clients = await probe('clients');
+  /* ⚠ These ran one after another, and so did the session-store test below.
+     With a wedged database every one of them waits out its full ceiling, so the
+     page took the SUM of them to answer — forty seconds in the worst case,
+     which a person reads as a spinner, not as a result. They do not depend on
+     each other, so they go together. */
+  const [agents, clients, kv] = await Promise.all([
+    probe('agents'), probe('clients'), probe(KV_TABLE),
+  ]);
 
   /* The session store, exercised the way sign-in exercises it: a real write and
      a real read back. A read-only database passes a read and fails here, which
@@ -7701,12 +7754,17 @@ app.get('/api/agent/login-check', async (req, res) => {
      rows in a database that may already be tight on space. */
   const k = 'diag:login-check';
   const t0 = Date.now();
-  const wrote = await setSetting(k, { at: new Date().toISOString() });
-  const readBack = await getSetting(k);
+  /* The write must precede the read for the round trip to mean anything, so
+     these two stay in order — but on the diagnostic's short ceiling. */
+  const wrote = await setSetting(k, { at: new Date().toISOString() }, DIAG_TIMEOUT_MS);
+  /* ⚠ If the write never landed, reading it back answers nothing that is not
+     already known, and on a wedged database it costs another full ceiling —
+     which pushed this page to twelve seconds, still long enough to read as a
+     spinner. Skipped when there is nothing to read back. */
+  const readBack = wrote ? await getSetting(k, DIAG_TIMEOUT_MS) : null;
   /* setSetting and getSetting answer false/null and keep the reason to
      themselves, which is right for 55 call sites and useless in a diagnostic. So
      the table is also probed directly, purely to carry the error text out. */
-  const kv = await probe(KV_TABLE);
   const sessionStore = {
     writable: !!wrote, readable: !!readBack, ms: Date.now() - t0,
     table: KV_TABLE, tableReachable: kv.reachable,
@@ -7783,11 +7841,11 @@ function normalizeRole(r) {
    screen, a quiz reset that silently did nothing, and a password-reset token that was
    never stored. Only 3 of the 55 callers check the return value, so the log is the
    only place a failure can surface — which is why every failure now logs. */
-async function getSetting(key) {
+async function getSetting(key, timeoutMs) {
   if (!supabase) return null;
   try {
-    const { data, error } = await supabase.from(KV_TABLE)
-      .select('value').eq('key', key).maybeSingle();
+    const { data, error } = await withDbTimeout(supabase.from(KV_TABLE)
+      .select('value').eq('key', key).maybeSingle(), 'kv read ' + key, timeoutMs);
     if (error) {
       console.error(`[kv] READ FAILED for "${key}":`, error.message);
       return null;
@@ -7799,14 +7857,14 @@ async function getSetting(key) {
   }
 }
 
-async function setSetting(key, value) {
+async function setSetting(key, value, timeoutMs) {
   if (!supabase) {
     console.error(`[kv] WRITE SKIPPED for "${key}" — no database configured`);
     return false;
   }
   try {
-    const { error } = await supabase.from(KV_TABLE)
-      .upsert({ key, value }, { onConflict: 'key' });
+    const { error } = await withDbTimeout(supabase.from(KV_TABLE)
+      .upsert({ key, value }, { onConflict: 'key' }), 'kv write ' + key, timeoutMs);
     if (error) {
       /* ⚠ The loud one. A write that fails silently is how a broker presses Save,
          sees "Saved", and finds the change gone tomorrow. */
@@ -7948,7 +8006,13 @@ app.get('/api/agent/list', async (req, res) => {
   const sess = await getSession(req);
   if (!requireSupabase(res)) return;
   try {
-    const { data, error } = await supabase.from('agents').select('id,name,email,phone,role,review_link,active,last_login,created_at').order('name');
+    /* ⚠ Timed. The sign-in screen cannot render until this answers, so a hang
+       here leaves the broker staring at a blank gate with no way in. */
+    const { data, error } = await withDbTimeout(
+      supabase.from('agents')
+        .select('id,name,email,phone,role,review_link,active,last_login,created_at')
+        .order('name'),
+      'agent list', DIAG_TIMEOUT_MS);
     if (error) return res.status(500).json({ error: error.message });
     const rows = data || [];
     if (!isStaff(sess)) {
@@ -10153,7 +10217,7 @@ app.get('/api/health', async (req, res) => {
   res.set('Cache-Control', 'no-store, must-revalidate');
   res.json({
     ok: true,
-    serverVersion: 'v235',
+    serverVersion: 'v237',
     photoHosts: [...photoHostsSeen],
     /* ⚠ Read this when the site has been quiet for a while. `lastAt` more than
        a few hours old, or `lastOk` false, means the heartbeat is not keeping the
@@ -16421,6 +16485,26 @@ app.get('/:slug', (req, res, next) => {
     return res.type('html').send(html);
   }
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
+/* ==================== RESCUE MANGLED LISTING LINKS (server v236) ====================
+   ⚠ WHY. Facebook shows a shortened form of a link in its posts —
+   bamacoast.com/.../8548c48d… — with the middle replaced by an ellipsis. Anyone
+   who COPIES that text instead of clicking the link ends up requesting
+   /.../8548c48d…, which matched nothing and returned a bare 404: not the site,
+   not an error of ours, just a dead page. Jimmy hit it himself and reported the
+   listing as dead when it was live the whole time.
+
+   Clicking the link in the post has always worked and still does. This is only
+   for the copied form — but people copy links to send them, which is exactly
+   what sharing a listing is.
+
+   A listing key is 32 hex characters, which is specific enough that a path
+   ending in one can only have meant that listing. Anything ending in one is
+   sent to its proper address, whatever mess precedes it. Registered after the
+   real routes, so it can never shadow one. */
+app.get(/^\/(?:.*\/)?([0-9a-f]{32})\/?$/i, (req, res) => {
+  res.redirect(301, '/listing/' + req.params[0].toLowerCase());
 });
 
 const port = process.env.PORT || 3000;
