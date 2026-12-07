@@ -5792,13 +5792,27 @@ function showManualLink(url){
   const box = document.getElementById('share-manual');
   if(!box){ showToast("Couldn't copy — copy from the address bar instead."); return; }
   box.hidden = false;
+  /* ⚠ This was a single-line <input>. A listing link is about sixty characters
+     and the box is a few hundred pixels wide, so the input showed the first
+     third of it and kept the rest scrolled off to the right. Tap "Select All"
+     and you got the whole thing; drag across what you could SEE and you got a
+     link with the end missing — which looks exactly like the site handing out
+     a broken link. The address is now shown whole, wrapped onto as many lines
+     as it needs, so there is nothing hidden to miss. */
   box.innerHTML = '<div style="font-size:12px;color:var(--marsh);margin:0 0 5px">'
-    + 'Press and hold to copy this link:</div>'
-    + '<input readonly value="' + escapeHtml(url) + '" '
-    + 'style="width:100%;font-size:13px;padding:9px;border:1px solid var(--line);'
-    + 'border-radius:4px;background:#fff;color:inherit;-webkit-user-select:all;user-select:all">';
-  const inp = box.querySelector('input');
-  if(inp){ inp.focus(); try{ inp.setSelectionRange(0, url.length); }catch(e){} }
+    + 'Tap the link once to select all of it, then copy:</div>'
+    + '<div id="share-manual-url" style="width:100%;font-size:13px;padding:9px;'
+    + 'border:1px solid var(--line);border-radius:4px;background:#fff;color:inherit;'
+    + 'word-break:break-all;line-height:1.45;-webkit-user-select:all;user-select:all">'
+    + escapeHtml(url) + '</div>';
+  const el = box.querySelector('#share-manual-url');
+  /* Select it for them, so a tap is not even required. */
+  if(el){
+    try{
+      const r = document.createRange(); r.selectNodeContents(el);
+      const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+    }catch(e){}
+  }
 }
 function hideManualLink(){
   const box = document.getElementById('share-manual');
@@ -6503,14 +6517,73 @@ renderGateContent();
 }catch(e){ showToast("Something went wrong — please try again."); }
 }
 
+/* The sign-in form, in one place, so it can be shown with or without a notice
+   above it rather than written out twice and drifting apart. */
+function agentSignInForm(noticeHtml){
+return `
+<h2>Agent sign-in</h2>
+${noticeHtml || '<p style="font-size:13.5px; color:var(--driftwood); margin-bottom:20px; line-height:1.5;">Sign in with your email and password.</p>'}
+<div class="field-label">Email</div>
+<input type="email" id="gate-email" placeholder="you@example.com" style="margin-bottom:12px;">
+<div class="field-label">Password</div>
+<input type="password" id="gate-password" placeholder="Your password">
+<label style="display:flex; align-items:center; gap:9px; margin:14px 0 2px; font-size:13.5px; color:var(--driftwood); cursor:pointer;">
+<input type="checkbox" id="gate-remember" style="width:auto; margin:0;">
+Keep me signed in on this device
+</label>
+<p style="font-size:11.5px; color:var(--driftwood); margin:4px 0 0;">Leave this unticked on a shared or public computer &mdash; closing the browser will sign you out.</p>
+<button onclick="handleAgentLogin()" style="width:100%; background:var(--marsh); color:var(--sand-light); border:none; border-radius:4px; padding:12px; font-weight:700; margin-top:12px;">Sign in</button>
+<button onclick="renderGateForgot()" style="background:none; border:none; color:var(--driftwood); font-size:12px; text-decoration:underline; margin-top:14px; padding:0;">Forgot password?</button>
+`;
+}
+
 async function renderGateContent(){
 const content = document.getElementById('gate-content');
-let agentCount = 0;
+/* ⚠ agentCount starts at null, meaning "we have not found out", NOT 0 meaning
+   "there are none". The catch here used to swallow every failure and leave it
+   at 0, so a database that would not answer looked exactly like a brand-new
+   site with no accounts on it — and the page offered to create a broker
+   account instead of a place to sign in. On 7 December that is precisely what
+   the broker was shown: "We couldn't find your account", with no password box
+   anywhere on the screen. His account was fine; the database was not.
+   A fault and an empty table are not the same event and must never render the
+   same way. */
+let agentCount = null;
+let listFault = '';
 try{
-const res = await fetch('/api/agent/list');
-const data = await res.json();
-agentCount = (data.agents || []).length;
-}catch(e){}
+/* ⚠ Given its own stopwatch. A fetch with no timeout waits as long as the
+   server is willing to hold the socket open, and this one blocks the whole
+   sign-in screen from rendering — so a wedged server showed a blank gate
+   forever. Ten seconds is longer than this ever takes when it is well. */
+const ctrl = new AbortController();
+const giveUp = setTimeout(() => ctrl.abort(), 10000);
+let res;
+try{ res = await fetch('/api/agent/list', { signal: ctrl.signal }); }
+finally{ clearTimeout(giveUp); }
+let data = null;
+try{ data = await res.json(); }catch(e){}
+if(res.ok && data && Array.isArray(data.agents)) agentCount = data.agents.length;
+else listFault = (data && data.error) || ('the server answered ' + res.status);
+}catch(e){
+listFault = (e && e.name === 'AbortError')
+? 'the server did not answer within ten seconds'
+: 'the browser could not reach the server';
+}
+
+if(agentCount === null){
+/* We could not find out, so assume the accounts exist — they almost always do
+   — and let him try. Even if the sign-in then fails, it fails with the
+   server's own honest message instead of this page quietly deciding he has no
+   account. */
+content.innerHTML = agentSignInForm(
+'<p style="font-size:13.5px; color:#8A4A2B; background:#FDF3EC; border:1px solid #F0D9C6; border-radius:4px; padding:10px 12px; margin-bottom:18px; line-height:1.5;">'
++ "<strong>The site can't reach its account database right now.</strong><br>"
++ 'This is not your email or your password. You can still try to sign in &mdash; '
++ 'it may work. If it does not, the database is down and nothing you type will help.'
++ '</p>');
+console.warn('[gate] could not determine agent count:', listFault);
+return;
+}
 
 if(agentCount === 0){
 // No agents found. Never let a random visitor self-provision broker
@@ -6545,21 +6618,7 @@ content.innerHTML = `
 <button onclick="handleBrokerSetup()" style="width:100%; background:var(--marsh); color:var(--sand-light); border:none; border-radius:4px; padding:12px; font-weight:700; margin-top:6px;">Create broker account</button>
 `;
 } else {
-content.innerHTML = `
-<h2>Agent sign-in</h2>
-<p style="font-size:13.5px; color:var(--driftwood); margin-bottom:20px; line-height:1.5;">Sign in with your email and password.</p>
-<div class="field-label">Email</div>
-<input type="email" id="gate-email" placeholder="you@example.com" style="margin-bottom:12px;">
-<div class="field-label">Password</div>
-<input type="password" id="gate-password" placeholder="Your password">
-<label style="display:flex; align-items:center; gap:9px; margin:14px 0 2px; font-size:13.5px; color:var(--driftwood); cursor:pointer;">
-<input type="checkbox" id="gate-remember" style="width:auto; margin:0;">
-Keep me signed in on this device
-</label>
-<p style="font-size:11.5px; color:var(--driftwood); margin:4px 0 0;">Leave this unticked on a shared or public computer &mdash; closing the browser will sign you out.</p>
-<button onclick="handleAgentLogin()" style="width:100%; background:var(--marsh); color:var(--sand-light); border:none; border-radius:4px; padding:12px; font-weight:700; margin-top:12px;">Sign in</button>
-<button onclick="renderGateForgot()" style="background:none; border:none; color:var(--driftwood); font-size:12px; text-decoration:underline; margin-top:14px; padding:0;">Forgot password?</button>
-`;
+content.innerHTML = agentSignInForm();
 }
 }
 
