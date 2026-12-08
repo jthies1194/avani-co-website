@@ -266,6 +266,23 @@ html,body{margin:0;padding:0;max-width:100%;overflow-x:hidden}body{background:va
      can use some of it. */
   .detail-photo{height:46vh;min-height:230px}
 }
+/* ---------- the way back to a shared list ----------
+   ⚠ A listing opened from a shared list used to be a dead end. The list is a
+   full page, the listing opens over the whole site, and the only way out was
+   the × — which left the visitor on the search page with the sent homes gone
+   and the search to rebuild from memory.
+   In the content flow on purpose, not pinned: the × and Share buttons already
+   own the top-right corner on a phone, and a bar across the top would land
+   underneath them. First thing in the window, above the photograph, so it is
+   on screen the moment the listing opens without anyone scrolling for it. */
+.detail-back{display:none;align-items:center;gap:9px;margin:0 0 14px;
+  background:var(--marsh);color:var(--sand-light);text-decoration:none;
+  border-radius:3px;padding:12px 15px;font-weight:600;font-size:14.5px;
+  line-height:1.3}
+.detail-back.on{display:inline-flex}
+.detail-back svg{width:17px;height:17px;flex:0 0 auto;stroke:currentColor;
+  fill:none;stroke-width:2.2}
+.detail-back:hover{background:var(--marsh-deep);color:var(--sand-light)}
 /* ---------- full-screen photos ----------
    ⚠ The photo in the listing was a 220px box with two small arrows and no way
    to make it bigger: tapping it did nothing. Anyone who has used a property
@@ -4736,7 +4753,7 @@ body:not(.is-staff) #sec-setup .broker-only{display:none}
 <!-- ============ LISTING DETAIL MODAL ============ -->
 <div class="modal-overlay" id="detail-modal-overlay">
 <div class="modal detail-modal">
-<button class="modal-close" onclick="closeDetailModal()">&times;</button>
+<button class="modal-close" onclick="detailCloseOrBack()">&times;</button>
 <!-- ⚠ Sharing has to be visible the moment the listing opens. The row lower
      down needs scrolling past the photo, price, address and stats on a phone,
      which is why it could not be found. This opens the same named menu the
@@ -4747,6 +4764,10 @@ body:not(.is-staff) #sec-setup .broker-only{display:none}
 <svg viewBox="0 0 24 24" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/><path d="M12 16V3"/><path d="M8 7l4-4 4 4"/></svg>
 <span>Share</span>
 </button>
+<a class="detail-back" id="detail-back" href="/#listings">
+<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+<span id="detail-back-txt">Back to the homes you were sent</span>
+</a>
 <div class="detail-photo" id="detail-photo"></div>
 <div class="detail-price" id="detail-price"></div>
 <div class="detail-address" id="detail-address"></div>
@@ -5655,6 +5676,19 @@ if(row){ match = normalizeListing(row); ALL_LISTINGS.push(match); }
 }
 if(match){
 window.__autoOpenedListing = true;
+/* Sent as one of several homes, not on its own: remember the list so the
+   listing can offer the way back to the rest.
+   ⚠ ONLY from the server's boot object, never from ?list= in the address bar.
+   The server checks that the list exists before it says so; the address bar is
+   whatever happens to be in the link. Reading it directly put a "Back to the
+   homes Jimmy Thies sent you" button on the page for a list id that was
+   expired, mistyped or made up, and sent anyone who pressed it to the search
+   page — the exact dead end this is here to remove. */
+try{
+  const _b = window.__OPEN_LISTING || {};
+  const _lid = String(_b.list || '');
+  if(_lid) fromList = { id: _lid, from: String(_b.listFrom || ''), key: match.ListingKey };
+}catch(e){}
 /* ⚠ Attribution is already handled: resolveAgentFromQuery() runs on load and
    reads ?agent= from the query string, which /listing/KEY?agent=slug carries.
    This is only the belt-and-braces case — the slug reaching us through the
@@ -5704,6 +5738,43 @@ return !!currentClient || localStorage.getItem('accountUnlocked') === 'true';
 }
 
 let currentDetailListing = null;
+
+/* ⚠ WHERE THE VISITOR CAME FROM. Set only when the server said this listing was
+   opened from a shared list (window.__OPEN_LISTING.list), and remembered against
+   the one listing key that arrived that way. Tied to the key on purpose: if the
+   visitor closes the list's home and then browses the site, the next listing they
+   open is their own doing and must not offer to send them back to somebody
+   else's list. */
+let fromList = null;   /* {id, from, key} */
+
+function paintDetailBack(key){
+  const el = document.getElementById('detail-back');
+  if(!el) return;
+  const on = !!(fromList && fromList.id && fromList.key === key);
+  el.classList.toggle('on', on);
+  if(!on) return;
+  el.href = '/list/' + encodeURIComponent(fromList.id);
+  /* ⚠ No count in this label. A home that sold since the list was sent is
+     dropped from the list page, so a stated number would be wrong exactly when
+     it mattered. The list page says how many it has. */
+  const txt = document.getElementById('detail-back-txt');
+  if(txt) txt.textContent = fromList.from
+    ? 'Back to the homes ' + fromList.from + ' sent you'
+    : 'Back to the homes you were sent';
+}
+
+/* The × on a listing reached from a shared list means "back to the others", not
+   "drop me on the search page" — which is what it did, and what made the sent
+   homes unrecoverable. Separate from closeDetailModal() because that one is
+   also called on the way to the contact form, which must not navigate. */
+function detailCloseOrBack(){
+  if(fromList && fromList.id && currentDetailListing
+     && currentDetailListing.ListingKey === fromList.key){
+    location.href = '/list/' + encodeURIComponent(fromList.id);
+    return;
+  }
+  closeDetailModal();
+}
 
 async function openListingDetail(key){
 const listing = ALL_LISTINGS.find(l => l.ListingKey === key);
@@ -5766,6 +5837,7 @@ document.getElementById('detail-contact-btn').onclick = function(){
 closeDetailModal();
 openLeadModal('listing', listing.ListingKey, listing.UnparsedAddress.replace(/'/g,"") + ", " + listing.City, listing.ListingId || listing.ListingKey);
 };
+try{ paintDetailBack(key); }catch(e){}
 document.getElementById('detail-modal-overlay').classList.add('active');
 }
 function closeDetailModal(){
@@ -6458,7 +6530,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v442';
+window.BUILD = 'index-v443';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
