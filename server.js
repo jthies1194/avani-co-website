@@ -218,6 +218,14 @@ const BROKERAGE_ADDRESS = '191 Northshore Circle, Suite 100-D, Gulf Shores, AL 3
 const PUBLIC_ORIGIN = (process.env.PUBLIC_ORIGIN || 'https://bamacoast.com').replace(/\/+$/, '');
 const BROKERAGE_PHONE = '251-229-3216';
 
+/* ⚠ ONE PLACE. Written here, reported by /version and /api/health, and checked
+   against the cut filename before anything is sent. A build label that lived in
+   a second place is how six releases went out stamped v433 while the broker was
+   told to look for v438 — he read the stamp, believed the upload had failed, and
+   two working days went into chasing a deploy that had worked. */
+const SERVER_VERSION = 'v245';
+const BOOTED_AT = new Date();
+
 const app = express();
 
 /* ==================== HTTPS BEHIND THE PROXY ====================
@@ -10419,6 +10427,28 @@ app.get('/api/mls-test', async (req, res) => {
   }
 });
 
+/* ⚠ THE ONE-TAP ANSWER TO "DID MY UPLOAD LAND?"
+   Plain text, no sign-in, never cached. It reports the server that is running
+   AND the page file that server is actually serving — read off the file on the
+   spot, not from a label kept somewhere else. Every wasted hour on this project
+   has come down to not knowing these two facts. Open bamacoast.com/version. */
+app.get('/version', (req, res) => {
+  res.set('Cache-Control', 'no-store, must-revalidate');
+  let page;
+  try {
+    const html = loadAppShell();
+    const m = /window\.BUILD\s*=\s*'([^']+)'/.exec(html || '');
+    page = m ? m[1] : 'NO BUILD STAMP FOUND in public/index.html';
+  } catch (e) { page = 'COULD NOT READ public/index.html — ' + e.message; }
+  const up = Math.max(0, Math.round((Date.now() - BOOTED_AT.getTime()) / 60000));
+  res.type('text/plain').send(
+    'server   ' + SERVER_VERSION + '\n' +
+    'page     ' + page + '\n' +
+    'started  ' + BOOTED_AT.toLocaleString('en-US', { timeZone: 'America/Chicago' })
+                + ' central (' + up + ' minutes ago)\n'
+  );
+});
+
 app.get('/api/health', async (req, res) => {
   /* ⚠ Never cached. This route exists to answer "what is actually running", and a
      cached answer to that question is worse than no answer — it sent us chasing a
@@ -10426,7 +10456,7 @@ app.get('/api/health', async (req, res) => {
   res.set('Cache-Control', 'no-store, must-revalidate');
   res.json({
     ok: true,
-    serverVersion: 'v244',
+    serverVersion: SERVER_VERSION,
     photoHosts: [...photoHostsSeen],
     /* ⚠ Read this when the site has been quiet for a while. `lastAt` more than
        a few hours old, or `lastOk` false, means the heartbeat is not keeping the
