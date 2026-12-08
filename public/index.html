@@ -1894,7 +1894,17 @@ header.stuck .nav-agent:hover{color:var(--gold-deep) !important}
          relied on: on most mobile browsers a datalist shows nothing, or needs a second
          tap on a control the person cannot see. It looked broken. The list below is
          built and positioned by us, so it behaves the same everywhere. -->
-    <input id="f-city" list="city-options"
+    <!-- ⚠ NO list= ATTRIBUTE. It used to point at the datalist below, which made
+         the BROWSER draw its own dropdown of every town. That control is
+         single-choice and built into the browser: picking a town hands the box
+         one value and discards whatever was there, without any of our code
+         running. So multi-town picking could never work while it existed, and
+         no amount of fixing cityPick would have changed that — the broker was
+         using a control we do not own.
+         The datalist element STAYS, because it is where the town names are
+         read from, but nothing renders it now. The list people see is the one
+         built by cityHint, which can add a town instead of replacing one. -->
+    <input id="f-city"
       placeholder="Town, address, ZIP &mdash; or several towns, comma separated"
       autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
       autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false"
@@ -6448,7 +6458,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v441';
+window.BUILD = 'index-v442';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -10122,16 +10132,33 @@ function isWideTown(name){
   return /^all of baldwin county$/i.test(String(name || '').trim());
 }
 
+function isKnownTown(p){
+  const towns = (typeof knownTowns === 'function') ? knownTowns() : [];
+  return towns.indexOf(String(p || '').trim().toLowerCase()) !== -1;
+}
+
 function cityPick(name){
   const inp = document.getElementById('f-city');
   if(inp){
-    const current = cityPieces(inp.value);
-    if(isWideTown(name) || !allKnownTowns(current)){
-      inp.value = name;                                   // replace
-    } else if(current.some(p => p.toLowerCase() === String(name).toLowerCase())){
-      inp.value = current.join(', ');                     // already there; just tidy
+    /* ⚠ The last piece is usually HALF-TYPED. Clicking "Orange Beach" after
+       typing "Gulf Shores, Ora" must replace the "Ora", not be judged by it —
+       the first version checked every piece against the town list, found "Ora"
+       was not a town, concluded the box held an address and threw Gulf Shores
+       away. Only the pieces BEFORE the one being typed decide whether this is a
+       list of towns; the last piece is kept if it is already a whole town and
+       replaced if it is not. */
+    const pieces = cityPieces(inp.value);
+    const head = pieces.slice(0, -1);
+    const last = pieces.length ? pieces[pieces.length - 1] : '';
+    const headIsTowns = head.length === 0 || allKnownTowns(head);
+
+    if(isWideTown(name) || !headIsTowns){
+      inp.value = name;                                   // replace outright
     } else {
-      inp.value = current.concat(name).join(', ');        // add
+      const keep = (last && isKnownTown(last)) ? pieces : head;
+      inp.value = keep.some(p => p.toLowerCase() === String(name).toLowerCase())
+        ? keep.join(', ')                                 // already there; tidy
+        : keep.concat(name).join(', ');                   // add
     }
   }
   const box = document.getElementById('city-hint');
