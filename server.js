@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v248';
+const SERVER_VERSION = 'v249';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -14289,6 +14289,15 @@ h1{font-family:'Fraunces',Georgia,serif;font-weight:400;font-size:clamp(25px,4.4
   .addr{font-size:15.5px}
 }
 
+/* ⚠ HIDDEN MEANS HIDDEN. The browser's own rule for the hidden attribute is the
+   weakest there is, and any class rule that sets display beats it. That is how
+   the contact form — marked hidden, styled display:grid — sat open on every home
+   from the moment it was opened, pushing the facts and the description 400
+   pixels down the panel. The Ask button had the same fault and never hid itself
+   after being pressed. One rule, so no future display rule can do it again.
+   (This whole page is written inside a template literal: no backticks in here.) */
+[hidden]{display:none!important}
+
 /* ---------- a home, opened on this page ----------
    ⚠ This is a panel over the list, not a page of its own. Closing it leaves the
    visitor exactly where they were: same list, same scroll position, nothing to
@@ -14321,7 +14330,13 @@ body.locked{overflow:hidden}
   .sh-x .x{display:inline} .sh-x .lbl{display:none}
 }
 
-.gal{position:relative;background:#E7EBF2;aspect-ratio:4/3;overflow:hidden}
+/* ⚠ THE PHOTOGRAPH WAS EATING THE SCREEN. At 4:3 it filled a phone top to
+   bottom, so the price, the address and the facts were all below the fold —
+   "the way it displays the picture is so large you dont see any info until you
+   scroll all the way down". Capped against the SCREEN, not just given a shape,
+   because a shape alone still fills a tall phone. */
+.gal{position:relative;background:#E7EBF2;aspect-ratio:16/11;overflow:hidden;
+  max-height:40vh}
 .gal.nopic{display:flex;align-items:center;justify-content:center;aspect-ratio:16/7;
   background:#EEF1F7;color:#8A91A6;font-size:14px}
 .gal-img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in}
@@ -14349,13 +14364,19 @@ body.locked{overflow:hidden}
 .rem{margin:18px 0 0;font-size:15.5px;line-height:1.65}
 .sh-b .credit{font-size:12px;color:#868DA0;margin:14px 0 0}
 
-.acts{display:grid;gap:10px;margin:22px 0 0}
-@media(min-width:520px){ .acts{grid-template-columns:1fr 1fr} }
-.btn-call,.btn-ask{display:block;text-align:center;text-decoration:none;
-  border-radius:3px;padding:15px 16px;font-family:inherit;font-size:15.5px;
-  font-weight:600;cursor:pointer;border:1px solid var(--navy)}
+/* Three across, always — the row has to read as one piece at a glance, and
+   stacking them on a narrow phone would push the facts back under the fold. */
+.acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0 0}
+.btn-call,.btn-ask,.btn-send{display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:5px;text-align:center;text-decoration:none;
+  border-radius:4px;padding:11px 6px;font-family:inherit;font-size:13.5px;
+  font-weight:600;cursor:pointer;border:1px solid var(--navy);line-height:1.2;
+  min-height:62px}
 .btn-call{background:var(--navy);color:#fff}
-.btn-ask{background:#fff;color:var(--navy)}
+.btn-ask,.btn-send{background:#fff;color:var(--navy)}
+.acts svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;
+  stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
+.btn-call svg{fill:currentColor;stroke:none}
 
 form.ask{margin:16px 0 0;display:grid;gap:9px}
 form.ask .ask-h{margin:0 0 2px;font-weight:600;font-size:14.5px}
@@ -14393,6 +14414,11 @@ form.ask button{background:var(--navy);color:#fff;border:0;border-radius:3px;
   background:rgba(255,255,255,.93);border-radius:3px;
   box-shadow:0 1px 4px rgba(20,26,60,.28)}
 .pick input{width:19px;height:19px;margin:0;cursor:pointer;accent-color:#1F2985}
+/* ⚠ One plain line, no box. As a bordered panel it ran to two lines and cost a
+   whole home off the first screen — and a note explaining the tick boxes is not
+   worth as much as a home. */
+.hint{margin:-6px 0 12px;font-size:13px;line-height:1.4;color:var(--quiet)}
+.hint b{color:var(--ink)}
 .subset{margin:0 0 18px;font-size:13.5px;color:var(--quiet)}
 .subset a{color:var(--navy);font-weight:600}
 
@@ -14422,9 +14448,7 @@ form.ask button{background:var(--navy);color:#fff;border:0;border-radius:3px;
 #cp-x{background:#fff;color:var(--navy)}
 .cp-s{margin:10px 0 0;font-size:13.5px;color:var(--gold-ink);min-height:18px}
 
-.btn-send{display:block;width:100%;margin:10px 0 0;background:#fff;color:var(--navy);
-  border:1px solid var(--line);border-radius:3px;padding:14px;cursor:pointer;
-  font-family:inherit;font-size:15px;font-weight:600}
+
 
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
@@ -14441,6 +14465,10 @@ form.ask button{background:var(--navy);color:#fff;border:0;border-radius:3px;
       : `${rows.length} ${rows.length === 1 ? 'home' : 'homes'} to look at`)
   : 'These homes have come off the market.'}</p>
 ${rec.note ? `<div class="note">${e(rec.note)}</div>` : ''}
+${/* ⚠ Say what the tick boxes are for. A control nobody recognises is a control
+     nobody uses — "it is not prevalent and easy to see". One line, said once. */''}
+${rows.length > 1 ? `<p class="hint">Tick any home to send just those on \u00b7
+  <b>Share</b> below sends all ${rows.length}.</p>` : ''}
 ${subset ? `<p class="subset">Showing ${rows.length} of ${allCount} homes ·
   <a href="${e('/list/' + rec.id + (rec.agentSlug ? '?agent=' + encodeURIComponent(rec.agentSlug) : ''))}">see all ${allCount}</a></p>` : ''}
 
@@ -14555,16 +14583,23 @@ ${rows.map((r, i) => {
     <h2 class="addr">${e(r.UnparsedAddress || 'Address on request')}</h2>
     <p class="town">${e([r.City, r.StandardStatus].filter(Boolean).join(' · '))}</p>
     ${pend ? `<span class="status">Under contract</span>` : ''}
-    ${fg.length ? `<dl class="fg">${fg.map(([k, v]) =>
-      `<dt>${e(k)}</dt><dd>${e(v)}</dd>`).join('')}</dl>` : ''}
-    ${rem ? `<p class="rem">${e(rem)}</p>` : ''}
-    ${cr ? `<p class="credit">${e(cr)}</p>` : ''}
+    ${/* ⚠ THE THREE THINGS SOMEBODY DOES WITH A HOME, ABOVE THE FACTS AND ABOVE
+         THE FOLD. They were at the bottom, under the photograph, the facts and
+         the description — his words: "it should have the option directly on the
+         individual home to share it once clicked on also", and sharing "is not
+         prevalent and easy to see". A button nobody scrolls to is a button that
+         does not exist. */''}
     <div class="acts">
-      <a class="btn-call" href="tel:${e(String(senderPhone).replace(/[^0-9]/g, ''))}">Call${
-        senderName ? ' ' + e(String(senderName).split(' ')[0]) : ''} &middot; ${e(senderPhone)}</a>
-      <button class="btn-ask" type="button" data-ask>Ask about this home</button>
+      <a class="btn-call" href="tel:${e(String(senderPhone).replace(/[^0-9]/g, ''))}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.2a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>
+        <span>Call${senderName ? ' ' + e(String(senderName).split(' ')[0]) : ''}</span></a>
+      <button class="btn-send" type="button" data-send="${e(r.ListingKey)}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v14"/></svg>
+        <span>Share</span></button>
+      <button class="btn-ask" type="button" data-ask>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.8 8.8 0 0 1-3.8-.9L3 20.5l1.5-4.4A8.4 8.4 0 0 1 3.6 11.5a8.4 8.4 0 0 1 8.4-8.4h.5a8.4 8.4 0 0 1 8.5 8.4z"/></svg>
+        <span>Ask</span></button>
     </div>
-    <button class="btn-send" type="button" data-send="${e(r.ListingKey)}">Send this home to someone</button>
     <form class="ask" data-key="${e(r.ListingKey)}" hidden>
       <p class="ask-h">About ${e(r.UnparsedAddress || 'this home')}</p>
       <input name="name" placeholder="Your name" autocomplete="name" required>
@@ -14575,6 +14610,10 @@ ${rows.map((r, i) => {
       <button type="submit">Send${senderName ? ' to ' + e(String(senderName).split(' ')[0]) : ''}</button>
       <p class="ask-s" aria-live="polite"></p>
     </form>
+    ${fg.length ? `<dl class="fg">${fg.map(([k, v]) =>
+      `<dt>${e(k)}</dt><dd>${e(v)}</dd>`).join('')}</dl>` : ''}
+    ${rem ? `<p class="rem">${e(rem)}</p>` : ''}
+    ${cr ? `<p class="credit">${e(cr)}</p>` : ''}
     <div class="else">
       <span>Looking for something else?</span>
       <a href="${e(origin + '/#listings')}">Search every home for sale</a>
