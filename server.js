@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v249';
+const SERVER_VERSION = 'v250';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -14333,10 +14333,19 @@ body.locked{overflow:hidden}
 /* ⚠ THE PHOTOGRAPH WAS EATING THE SCREEN. At 4:3 it filled a phone top to
    bottom, so the price, the address and the facts were all below the fold —
    "the way it displays the picture is so large you dont see any info until you
-   scroll all the way down". Capped against the SCREEN, not just given a shape,
-   because a shape alone still fills a tall phone. */
-.gal{position:relative;background:#E7EBF2;aspect-ratio:16/11;overflow:hidden;
-  max-height:40vh}
+   scroll all the way down".
+   ⚠ AND NEVER max-height ON THIS BOX. Capping the height of a box that also has
+   an aspect ratio does not simply make it shorter: the browser keeps the ratio
+   by taking the WIDTH in to match. A 40vh cap left the photograph 524px wide
+   inside a 760px panel, with the Full screen and 4/12 badges stranded in the
+   empty strip beside it — which is the broken page he sent back. The shape
+   alone sets the height, and a wider screen gets a wider shape instead. */
+.gal{position:relative;background:#E7EBF2;aspect-ratio:16/11;overflow:hidden}
+/* ⚠ Directly after the rule it overrides. A media query adds no weight of its
+   own, so the same selector written earlier in the sheet simply loses — which
+   is why the first attempt at this changed nothing on a desktop. Wider panel,
+   wider shape: 16/11 of 760px would be 522px of photograph before the price. */
+@media(min-width:780px){ .gal{aspect-ratio:16/9} }
 .gal.nopic{display:flex;align-items:center;justify-content:center;aspect-ratio:16/7;
   background:#EEF1F7;color:#8A91A6;font-size:14px}
 .gal-img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in}
