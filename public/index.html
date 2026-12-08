@@ -111,7 +111,7 @@ html,body{margin:0;padding:0;max-width:100%;overflow-x:hidden}body{background:va
   border-top:1px solid var(--line);margin-top:3px}
 #city-hint{display:none;position:absolute;z-index:60;left:0;right:0;top:calc(100% + 4px);
   background:#fff;border:1px solid var(--line);border-radius:5px;overflow:hidden;
-  box-shadow:0 14px 34px rgba(21,65,196,.16);max-height:270px;overflow-y:auto}
+  box-shadow:0 14px 34px rgba(21,65,196,.16);max-height:340px;overflow-y:auto;overscroll-behavior:contain}
 #city-hint.on{display:block}
 #city-hint button{display:flex;width:100%;align-items:center;justify-content:space-between;
   gap:10px;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);
@@ -6747,7 +6747,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v448';
+window.BUILD = 'index-v449';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -10384,7 +10384,12 @@ function cityHint(q){
   const WIDE = { name: 'All of Baldwin County', n: 0, wide: true };
   const matchesWide = !s || 'all of baldwin county'.includes(s) || 'county'.startsWith(s);
   const rest = starts.concat(has).filter(c => !c.wide);
-  const list = (matchesWide ? [WIDE] : []).concat(rest).slice(0, 8);
+  /* ⚠ EIGHT ROWS, AND "All of Baldwin County" WAS ONE OF THEM. The box offers
+     "or all 18 Baldwin County towns" and then showed seven of them — the broker
+     counted. The list already scrolls, so the cap was doing nothing but hiding
+     towns; it is here only so a feed that ever returns hundreds cannot build a
+     list that long. */
+  const list = (matchesWide ? [WIDE] : []).concat(rest).slice(0, 40);
   cityHi = -1;
   CITY_ROWS = list.map(c => ({ kind:'city', name:c.name, n:c.n }));
   cityPaint();
