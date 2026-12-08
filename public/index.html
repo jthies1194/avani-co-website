@@ -1419,8 +1419,16 @@ header.stuck .nav-agent:hover{color:var(--gold-deep) !important}
 /* ---------- directory ---------- */
 .dir-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:26px;
   max-width:1000px;margin:0 auto}
+/* ⚠ A CARD IS CAPPED, NOT STRETCHED TO ITS COLUMN. The grid gives each card a
+   1fr column, which is right for four agents and absurd for one: with a single
+   agent on the page the lone column was the full 1000px, the photo below is
+   locked to 3:4 at width:100%, and the result was a portrait about 1,275 pixels
+   tall — taller than any screen, so the whole front page became a scroll past
+   one face. Capping the CARD leaves the multi-agent rows exactly as they were
+   and fixes the case of one. */
 .dir-card{background:#fff;border:1px solid var(--line);border-radius:4px;padding:22px;
-  text-align:center;transition:.3s;display:block}
+  text-align:center;transition:.3s;display:block;
+  width:100%;max-width:300px;margin-left:auto;margin-right:auto}
 .dir-card:hover{transform:translateY(-4px);box-shadow:0 16px 40px rgba(23,31,99,.12);
   border-color:var(--gold)}
 /* Photos are shot and stored 3:4. Forcing them square cropped from the middle,
@@ -6739,7 +6747,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v447';
+window.BUILD = 'index-v448';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
