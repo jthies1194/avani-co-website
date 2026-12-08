@@ -5352,6 +5352,24 @@ app.post('/api/lead/:id/event', async (req, res) => {
    from a literal reading of s.18.3.4 and s.18.2.12; three live Baldwin County
    IDX sites were then checked and all three show the firm alone, so that is what
    both copies do. The reasoning is written out in full in index.html. */
+/* Every photograph the feed gave for a record, in order, de-duplicated.
+   Shared so the shared-list page and the single-listing page cannot drift apart
+   over which pictures a home has. */
+function listingPhotos(r, max, fallback) {
+  const out = [];
+  const m = Array.isArray(r && r.Media) ? r.Media : [];
+  for (const item of m) {
+    if (!item) continue;
+    const u = typeof item === 'string' ? item
+      : (item.MediaURL || item.MediaUrl || item.Uri1600 || item.Uri1024
+         || item.Uri800 || item.Uri640 || item.url || '');
+    if (u && /^https?:/i.test(u) && !out.includes(u)) out.push(u);
+    if (out.length >= (max || 9)) break;
+  }
+  if (!out.length && fallback) out.push(fallback);
+  return out;
+}
+
 function listingCredit(r) {
   const office = String((r && (r.ListOfficeName || r.listOfficeName)) || '').trim();
   if (!office) return '';
@@ -9167,6 +9185,20 @@ const PV_PREFIX = 'analytics:';       // analytics:YYYY-MM-DD
 let PV_BUFFER = {};                   // { day: { paths:{}, refs:{}, agents:{}, total:n } }
 let PV_LAST_FLUSH = 0;
 
+/* ⚠ THE ALL-TIME ROW IS A SEPARATE RECORD AND "CLEAR ALL COUNTS" NEVER TOUCHES IT.
+   The broker's words: "we need to be able to have a permanent save of the overall
+   numbers but still be able to clear them to reset". Both at once, which the old
+   design could not do — the day rows WERE the only record, so clearing them to get
+   his own testing out of the numbers also destroyed the history of the site.
+   So the running total lives here, written at the same moment as the day rows and
+   cleared by nothing. */
+const PV_ALL = 'analytics:alltime';   // { total, since, paths, refs, agents, lastReset, resets }
+
+/* ⚠ Paths are the only unbounded dimension — every listing that ever gets opened
+   adds a key, and this row is read on every report. Referrer hosts and agent slugs
+   are small, fixed sets and are kept whole. */
+const PV_ALL_KEEP = 300, PV_ALL_PRUNE_AT = 420;
+
 function pvToday() { return new Date().toISOString().slice(0, 10); }
 
 /* ⚠ Paths are normalized so /insights/a-long-slug and /homes/gulf-shores stay useful
@@ -9207,9 +9239,26 @@ app.post('/api/pv', async (req, res) => {
   } catch (e) { /* counting must never throw into a response */ }
 });
 
+/* Add one bucket of counts into another. Used for both the day row and the
+   all-time row, so the two cannot drift apart over how they add up. */
+function pvMergeInto(dst, add) {
+  for (const g of ['paths', 'refs', 'agents']) {
+    dst[g] = dst[g] || {};
+    for (const k in (add[g] || {})) dst[g][k] = (dst[g][k] || 0) + add[g][k];
+  }
+  dst.total = (dst.total || 0) + (add.total || 0);
+  return dst;
+}
+
 async function pvFlush() {
   PV_LAST_FLUSH = Date.now();
   const days = Object.keys(PV_BUFFER);
+  /* ⚠ Only counts that ACTUALLY LANDED in a day row go on to the all-time row.
+     A failed day write puts its counts back in the buffer to be retried, and if
+     the all-time row had already taken them the retry would count them twice —
+     a running total that quietly inflates is worse than one that is a minute
+     behind. */
+  const landed = { paths: {}, refs: {}, agents: {}, total: 0 };
   for (const day of days) {
     const add = PV_BUFFER[day];
     delete PV_BUFFER[day];
@@ -9219,16 +9268,35 @@ async function pvFlush() {
       const cur = (await getSetting(key)) || { paths: {}, refs: {}, agents: {}, total: 0 };
       /* ⚠ Merged, not replaced. Two flushes in one day must add up rather than the second
          wiping the first. */
-      for (const g of ['paths', 'refs', 'agents']) {
-        cur[g] = cur[g] || {};
-        for (const k in add[g]) cur[g][k] = (cur[g][k] || 0) + add[g][k];
-      }
-      cur.total = (cur.total || 0) + add.total;
+      pvMergeInto(cur, add);
       const ok = await setSetting(key, cur);
       /* ⚠ Put the counts back in the buffer if the write failed, or they are gone. */
-      if (ok === false) PV_BUFFER[day] = add;
+      if (ok === false) { PV_BUFFER[day] = add; continue; }
+      pvMergeInto(landed, add);
     } catch (e) { PV_BUFFER[day] = add; }
   }
+  if (landed.total) await pvAddAllTime(landed);
+}
+
+/* The permanent total. Written after the day rows, never cleared by the reset.
+   ⚠ If THIS write fails the counts are dropped rather than retried: they are
+   already in the day rows, and a retry would have to know which ones had got
+   through. A minute missing from a lifetime figure is a rounding error; a minute
+   counted twice is a number nobody can trust again. */
+async function pvAddAllTime(add) {
+  try {
+    const cur = (await getSetting(PV_ALL))
+      || { total: 0, paths: {}, refs: {}, agents: {}, since: pvToday() };
+    if (!cur.since) cur.since = pvToday();
+    pvMergeInto(cur, add);
+    const n = Object.keys(cur.paths || {}).length;
+    if (n > PV_ALL_PRUNE_AT) {
+      cur.paths = Object.fromEntries(Object.entries(cur.paths)
+        .sort((a, b) => b[1] - a[1]).slice(0, PV_ALL_KEEP));
+      cur.pruned = true;   /* said out loud on the report rather than hidden */
+    }
+    await setSetting(PV_ALL, cur);
+  } catch (e) { console.warn('[pv] all-time row:', e.message); }
 }
 
 setInterval(() => { pvFlush().catch(() => {}); }, 60 * 1000);
@@ -9276,15 +9344,24 @@ app.get('/api/analytics', async (req, res) => {
 
      Looked up in parallel and failure-tolerant: a home that has since left the
      feed keeps its code rather than taking the whole report down with it. */
+  /* ⚠ Memoized by path. The window and the all-time list overlap heavily — the
+     same busy listings sit at the top of both — and every miss here is an HTTP
+     call to the feed. Looking each address up once halves the work. */
+  const _seen = new Map();
   const label = async ([path, views]) => {
+    if (_seen.has(path)) return Object.assign({ views }, _seen.get(path));
     const m = /^\/listing\/([0-9a-z]+)$/i.exec(path);
-    if (!m) return { path, views, label: FRIENDLY_PATHS[path] || path };
-    try {
-      const r = await mlsFindByKey(m[1]);
-      const addr = r && (r.UnparsedAddress || '').trim();
-      if (addr) return { path, views, label: addr, city: r.City || '' };
-    } catch (e) { /* fall through to the raw path */ }
-    return { path, views, label: 'A listing no longer in the feed' };
+    let base = { path, label: FRIENDLY_PATHS[path] || path };
+    if (m) {
+      base = { path, label: 'A listing no longer in the feed' };
+      try {
+        const r = await mlsFindByKey(m[1]);
+        const addr = r && (r.UnparsedAddress || '').trim();
+        if (addr) base = { path, label: addr, city: r.City || '' };
+      } catch (e) { /* fall through to the raw path */ }
+    }
+    _seen.set(path, base);
+    return Object.assign({ views }, base);
   };
   try {
     out.topPaths = await Promise.all(out.topPaths.map(label));
@@ -9292,14 +9369,41 @@ app.get('/api/analytics', async (req, res) => {
     /* Never lose the numbers over the names. */
     out.topPaths = out.topPaths.map(([path, views]) => ({ path, views, label: path }));
   }
+
+  /* ---------- the permanent total, which the reset never touches ---------- */
+  try {
+    const all = (await getSetting(PV_ALL)) || null;
+    if (all && (all.total || 0) > 0) {
+      const aAgents = staff ? (all.agents || {})
+        : { you: (all.agents || {})[slugify(sess.name || '')] || 0 };
+      out.allTime = {
+        total: all.total || 0,
+        since: all.since || '',
+        lastReset: all.lastReset || '',
+        resets: all.resets || 0,
+        pruned: !!all.pruned,
+        topRefs: top(all.refs || {}, 10),
+        topAgents: top(aAgents, 20),
+        topPaths: await Promise.all(top(all.paths || {}, 8).map(label)),
+      };
+    }
+  } catch (e) {
+    /* The window is the report; the lifetime figure is a bonus. One must never
+       be able to take the other down. */
+    console.warn('[analytics] all-time row:', e.message);
+  }
   res.json(out);
 });
 
-/* ⚠ Broker only, and it cannot be undone — these counts exist nowhere else.
-   He asked for it because a report he cannot reset is a report he cannot trust:
-   once his own testing is mixed into the numbers there is no way to tell his
-   visits from a buyer's. Clears whole days; there is no per-visit record to
-   delete, because none is kept. */
+/* ⚠ Broker only. Clears the DAY ROWS — the report he reads — and deliberately
+   leaves the all-time row standing.
+   He asked for the reset because a report he cannot reset is a report he cannot
+   trust: once his own testing is mixed into the numbers there is no way to tell
+   his visits from a buyer's. He then asked for the other half, which is the same
+   problem from the other end — clearing the report used to destroy the only
+   record the site had of its own history. The two now live in separate rows, so
+   starting the report over costs nothing permanent.
+   There is no per-visit record to delete, because none is kept. */
 app.post('/api/analytics/reset', async (req, res) => {
   const sess = await requireSession(req, res); if (!sess) return;
   if (!isStaff(sess)) return res.status(403).json({ error: 'Broker only.' });
@@ -9316,7 +9420,18 @@ app.post('/api/analytics/reset', async (req, res) => {
   } catch (e) {
     return res.status(500).json({ error: 'Could not clear all of it. ' + e.message, cleared });
   }
-  res.json({ ok: true, cleared });
+  /* Stamped, not cleared: the report can then say how long it has been counting
+     since he last started it over. A failure here must not fail the reset, which
+     has already happened. */
+  let kept = 0;
+  try {
+    const all = (await getSetting(PV_ALL)) || { total: 0, paths: {}, refs: {}, agents: {}, since: pvToday() };
+    all.lastReset = new Date().toISOString();
+    all.resets = (all.resets || 0) + 1;
+    kept = all.total || 0;
+    await setSetting(PV_ALL, all);
+  } catch (e) { console.warn('[analytics] reset stamp:', e.message); }
+  res.json({ ok: true, cleared, kept });
 });
 
 /* The handful of pages that are not listings, in the words the broker uses for
@@ -13907,6 +14022,10 @@ app.get('/list/:id', async (req, res, next) => {
   }
 
   const gone = rec.keys.length - rows.length;
+  /* Whoever sent the list is who the recipient should be able to reach from it. */
+  const sender = await agentBySlugFull(String(rec.agentSlug || '').trim());
+  const senderName = (sender && sender.name) || rec.agentName || '';
+  const senderPhone = (sender && sender.phone) || BROKERAGE_PHONE;
   const canon = `${origin}/list/${rec.id}`;
   const title = rec.label || (rows.length === 1 ? 'A home for you' : `${rows.length} homes for you`);
   const by = rec.agentName ? ` from ${rec.agentName}` : '';
@@ -14027,6 +14146,104 @@ h1{font-family:'Fraunces',Georgia,serif;font-weight:400;font-size:clamp(25px,4.4
   .price{font-size:22px}
   .addr{font-size:15.5px}
 }
+
+/* ---------- a home, opened on this page ----------
+   ⚠ This is a panel over the list, not a page of its own. Closing it leaves the
+   visitor exactly where they were: same list, same scroll position, nothing to
+   find their way back to. */
+body.locked{overflow:hidden}
+.sheet{position:fixed;inset:0;z-index:50;background:rgba(10,13,30,.55);
+  display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;
+  -webkit-overflow-scrolling:touch}
+.sheet[hidden]{display:none}
+.sheet-in{background:#fff;width:100%;max-width:760px;min-height:100%;position:relative}
+@media(min-width:780px){
+  .sheet{padding:28px 20px}
+  .sheet-in{min-height:0;border-radius:5px;overflow:hidden;margin:auto}
+}
+/* ⚠ On a phone this is a BAR ALONG THE BOTTOM, not a × in the corner. Pinned it
+   has to be — the panel is far taller than the screen and a close button that
+   scrolls away is one nobody finds — but pinned in the top corner it sat on top
+   of the facts as they scrolled past, and the figure it covered was the one in
+   the right-hand column. Along the bottom it covers nothing, it is where a thumb
+   already is, and it can say what it does instead of being a symbol to work out. */
+.sh-x{position:fixed;left:12px;right:12px;bottom:12px;z-index:6;height:52px;
+  border:0;border-radius:4px;background:var(--navy);color:#fff;cursor:pointer;
+  font-family:inherit;font-size:16px;font-weight:600;
+  box-shadow:0 6px 20px rgba(20,26,60,.3)}
+.sh-x .x{display:none}
+@media(min-width:780px){
+  .sh-x{position:absolute;top:12px;right:12px;left:auto;bottom:auto;
+    width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.96);
+    color:var(--ink);font-size:27px;line-height:1;box-shadow:0 2px 10px rgba(20,26,60,.3)}
+  .sh-x .x{display:inline} .sh-x .lbl{display:none}
+}
+
+.gal{position:relative;background:#E7EBF2;aspect-ratio:4/3;overflow:hidden}
+.gal.nopic{display:flex;align-items:center;justify-content:center;aspect-ratio:16/7;
+  background:#EEF1F7;color:#8A91A6;font-size:14px}
+.gal-img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in}
+.gal-a{position:absolute;top:50%;transform:translateY(-50%);z-index:3;border:0;
+  width:42px;height:42px;border-radius:50%;background:rgba(10,13,30,.55);color:#fff;
+  font-size:24px;line-height:1;cursor:pointer}
+.gal-a.p{left:10px} .gal-a.n{right:10px}
+.gal-c{position:absolute;right:12px;bottom:12px;z-index:3;background:rgba(10,13,30,.62);
+  color:#fff;border-radius:2px;padding:4px 9px;font-size:12px;font-weight:600}
+.gal-f{position:absolute;left:12px;bottom:12px;z-index:3;border:0;cursor:pointer;
+  background:rgba(10,13,30,.62);color:#fff;border-radius:2px;padding:7px 12px;
+  font-family:inherit;font-size:11.5px;font-weight:600;letter-spacing:.06em;
+  text-transform:uppercase}
+
+/* Room at the foot for the bar that sits over it. */
+.sh-b{padding:20px 18px 96px}
+@media(min-width:780px){ .sh-b{padding-bottom:34px} }
+.sh-b .price{font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:30px;
+  color:var(--navy);margin:0 0 4px;line-height:1.05}
+.sh-b .addr{font-size:19px;font-weight:600;margin:0 0 3px;line-height:1.3}
+.sh-b .town{color:var(--quiet);margin:0 0 2px;font-size:14.5px}
+.fg{display:grid;grid-template-columns:1fr auto;margin:18px 0 0;font-size:14.5px}
+.fg dt{color:var(--quiet);padding:9px 0;border-bottom:1px solid var(--line);margin:0}
+.fg dd{font-weight:600;text-align:right;padding:9px 0;border-bottom:1px solid var(--line);margin:0}
+.rem{margin:18px 0 0;font-size:15.5px;line-height:1.65}
+.sh-b .credit{font-size:12px;color:#868DA0;margin:14px 0 0}
+
+.acts{display:grid;gap:10px;margin:22px 0 0}
+@media(min-width:520px){ .acts{grid-template-columns:1fr 1fr} }
+.btn-call,.btn-ask{display:block;text-align:center;text-decoration:none;
+  border-radius:3px;padding:15px 16px;font-family:inherit;font-size:15.5px;
+  font-weight:600;cursor:pointer;border:1px solid var(--navy)}
+.btn-call{background:var(--navy);color:#fff}
+.btn-ask{background:#fff;color:var(--navy)}
+
+form.ask{margin:16px 0 0;display:grid;gap:9px}
+form.ask .ask-h{margin:0 0 2px;font-weight:600;font-size:14.5px}
+/* 16px or a phone zooms the page in when the field is tapped. */
+form.ask input,form.ask textarea{font-family:inherit;font-size:16px;padding:12px;
+  border:1px solid var(--line);border-radius:3px;background:#fff;width:100%}
+form.ask .hp{position:absolute;left:-9999px}
+form.ask button{background:var(--navy);color:#fff;border:0;border-radius:3px;
+  padding:14px;font-family:inherit;font-size:15.5px;font-weight:600;cursor:pointer}
+.ask-s{margin:0;font-size:13.5px;color:var(--gold-ink)}
+.ask-ok{margin:0;font-size:15px;line-height:1.6;background:#FBF8F1;
+  border:1px solid var(--line);border-radius:3px;padding:14px}
+
+.else{margin:26px 0 0;padding-top:18px;border-top:1px solid var(--line);
+  font-size:14.5px;color:var(--quiet);display:flex;flex-wrap:wrap;gap:4px 10px;
+  align-items:center}
+.else a{color:var(--navy);font-weight:600}
+
+#lb{position:fixed;inset:0;z-index:60;background:#07090F;display:flex;
+  align-items:center;justify-content:center}
+#lb[hidden]{display:none}
+#lb img{max-width:100%;max-height:100%;object-fit:contain}
+.lb-x,.lb-a{position:absolute;z-index:2;border:0;cursor:pointer;color:#fff;
+  background:rgba(255,255,255,.17);border-radius:50%;line-height:1}
+.lb-x{top:14px;right:14px;width:44px;height:44px;font-size:26px}
+.lb-a{top:50%;transform:translateY(-50%);width:46px;height:46px;font-size:26px}
+.lb-a.p{left:12px} .lb-a.n{right:12px}
+.lb-c{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);color:#fff;
+  font-size:13px;background:rgba(255,255,255,.14);border-radius:2px;padding:5px 11px}
+
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 
@@ -14044,7 +14261,7 @@ h1{font-family:'Fraunces',Georgia,serif;font-weight:400;font-size:clamp(25px,4.4
 ${rec.note ? `<div class="note">${e(rec.note)}</div>` : ''}
 
 <div class="homes">
-${rows.map(r => {
+${rows.map((r, i) => {
   const img = listingPhotoUrl(r, origin);
   const facts = [
     r.BedroomsTotal ? `<span><b>${e(r.BedroomsTotal)}</b> bed</span>` : '',
@@ -14054,17 +14271,20 @@ ${rows.map(r => {
   ].filter(Boolean).join('');
   const cr = listingCredit(r);
   const pending = /pending|contract/i.test(String(r.StandardStatus || ''));
-  /* ⚠ `list=<id>` IS THE WAY BACK. Until this, tapping a home left the list
-     behind for good: the listing opened over the whole site with nothing on it
-     pointing at the other homes, so anyone who wanted to see the rest had to
-     rebuild the search by hand — the broker's words were "making someone
-     re-enter the search criteria". The listing page reads this and offers the
-     way back. */
+  /* ⚠ THE HOME OPENS HERE, ON THIS PAGE. It used to be a link to the main site:
+     the visitor left the list behind, landed on the application, and closing the
+     home put them on the search page with the homes they had been sent gone.
+     The broker's instruction was plain — "just open the link directly on that
+     page that I sent them so they can close it from there and be able to be on
+     the same page that I sent them".
+     It stays a real link all the same, so it can be opened in a new tab, copied,
+     or followed with scripting off; `list=<id>` is what makes that fallback land
+     somewhere with a way back. The click handler takes over when it can. */
   const q = '?' + [
     rec.agentSlug ? 'agent=' + encodeURIComponent(rec.agentSlug) : '',
     'list=' + encodeURIComponent(rec.id),
   ].filter(Boolean).join('&');
-  return `<a class="it" href="${e(origin + '/listing/' + encodeURIComponent(r.ListingKey) + q)}">
+  return `<a class="it" data-i="${i}" href="${e(origin + '/listing/' + encodeURIComponent(r.ListingKey) + q)}">
     ${img
       ? `<img class="shot" src="${e(img)}" alt="${e(r.UnparsedAddress || 'Listing')}" loading="lazy">`
       : `<div class="noshot">Photo on request</div>`}
@@ -14093,7 +14313,247 @@ ${gone > 0 ? `<p class="gone">${gone === 1
   <a href="tel:${e(String(BROKERAGE_PHONE).replace(/[^0-9]/g, ''))}">${e(BROKERAGE_PHONE)}</a><br><br>
   ${e(mlsIdxDisclaimer())}
 </div>
-</div></body></html>`);
+</div>
+
+${/* ⚠ ONE PANEL PER HOME, ALREADY ON THE PAGE. The facts and the description are
+     written here by the server — they came out of the same lookup that built the
+     row above, so showing them costs nothing extra and opening a home is
+     instant, with no second page to load on a phone on the beach.
+     The PHOTOGRAPHS are the exception: their addresses are written in, but no
+     picture is fetched until a home is actually opened. Nine homes times nine
+     photographs downloaded up front would make this page unusable on a phone,
+     which is the thing the whole redesign was about. */''}
+${rows.map((r, i) => {
+  const ph = listingPhotos(r, 12, listingPhotoUrl(r, origin));
+  const cr = listingCredit(r);
+  const pend = /pending|contract/i.test(String(r.StandardStatus || ''));
+  const yes = v => (v === true || v === 'true') ? 'Yes' : '';
+  const fg = [
+    ['MLS #',          r.ListingId],
+    ['Type',           r.PropertySubType || r.PropertyType],
+    ['Bedrooms',       r.BedroomsTotal],
+    ['Bathrooms',      r.BathroomsTotalInteger],
+    ['Living area',    r.LivingArea ? Number(r.LivingArea).toLocaleString() + ' sq ft' : ''],
+    ['Year built',     r.YearBuilt],
+    ['Lot size',       Number(r.LotSizeAcres) > 0 ? Number(r.LotSizeAcres).toFixed(2) + ' acres' : ''],
+    ['Subdivision',    r.SubdivisionName],
+    ['HOA fee',        Number(r.AssociationFee) > 0 ? '$' + Number(r.AssociationFee).toLocaleString() : ''],
+    ['Days on market', r.DaysOnMarket],
+    ['Waterfront',     yes(r.WaterfrontYN)],
+    ['Elementary',     r.ElementarySchool],
+    ['Middle',         r.MiddleOrJuniorSchool || r.MiddleSchool],
+    ['High school',    r.HighSchool],
+  ].filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== '');
+  const rem = String(r.PublicRemarks || '').replace(/[ \t]+/g, ' ').trim();
+  return `<div class="sheet" id="sh-${i}" hidden>
+<div class="sheet-in" role="dialog" aria-modal="true" aria-label="${e(r.UnparsedAddress || 'Listing')}">
+  <button class="sh-x" type="button" data-close aria-label="Close and go back to the homes"
+    ><span class="x" aria-hidden="true">&times;</span><span class="lbl">&#8592; Back to the homes</span></button>
+  ${/* ⚠ A home with no photographs in the feed gets a plain panel saying so, not
+       an empty grey rectangle with a "Full screen" button on it that opens
+       nothing. Land and new construction often come through with none. */''}
+  ${ph.length ? `<div class="gal" data-ph="${e(JSON.stringify(ph))}" data-at="0">
+    <img class="gal-img" alt="${e(r.UnparsedAddress || 'Listing')}">
+    ${ph.length > 1 ? `<button class="gal-a p" type="button" aria-label="Previous photo">&#8249;</button>
+    <button class="gal-a n" type="button" aria-label="Next photo">&#8250;</button>
+    <span class="gal-c"></span>` : ''}
+    <button class="gal-f" type="button">Full screen</button>
+  </div>` : `<div class="gal nopic">Photo on request</div>`}
+  <div class="sh-b">
+    <p class="price">${e(money(r.ListPrice))}</p>
+    <h2 class="addr">${e(r.UnparsedAddress || 'Address on request')}</h2>
+    <p class="town">${e([r.City, r.StandardStatus].filter(Boolean).join(' · '))}</p>
+    ${pend ? `<span class="status">Under contract</span>` : ''}
+    ${fg.length ? `<dl class="fg">${fg.map(([k, v]) =>
+      `<dt>${e(k)}</dt><dd>${e(v)}</dd>`).join('')}</dl>` : ''}
+    ${rem ? `<p class="rem">${e(rem)}</p>` : ''}
+    ${cr ? `<p class="credit">${e(cr)}</p>` : ''}
+    <div class="acts">
+      <a class="btn-call" href="tel:${e(String(senderPhone).replace(/[^0-9]/g, ''))}">Call${
+        senderName ? ' ' + e(String(senderName).split(' ')[0]) : ''} &middot; ${e(senderPhone)}</a>
+      <button class="btn-ask" type="button" data-ask>Ask about this home</button>
+    </div>
+    <form class="ask" data-key="${e(r.ListingKey)}" hidden>
+      <p class="ask-h">About ${e(r.UnparsedAddress || 'this home')}</p>
+      <input name="name" placeholder="Your name" autocomplete="name" required>
+      <input name="email" type="email" placeholder="Email" autocomplete="email">
+      <input name="phone" placeholder="Phone" autocomplete="tel">
+      <textarea name="message" rows="3" placeholder="What would you like to know?"></textarea>
+      <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button type="submit">Send${senderName ? ' to ' + e(String(senderName).split(' ')[0]) : ''}</button>
+      <p class="ask-s" aria-live="polite"></p>
+    </form>
+    <div class="else">
+      <span>Looking for something else?</span>
+      <a href="${e(origin + '/#listings')}">Search every home for sale</a>
+    </div>
+  </div>
+</div></div>`;
+}).join('')}
+
+<div id="lb" hidden><img id="lb-img" alt="">
+<button class="lb-x" type="button" aria-label="Close photo">&times;</button>
+<button class="lb-a p" type="button" aria-label="Previous photo">&#8249;</button>
+<button class="lb-a n" type="button" aria-label="Next photo">&#8250;</button>
+<span class="lb-c"></span></div>
+
+<script>
+/* ⚠ Opening a home must not leave this page. The list IS what was sent; leaving
+   it is what made the recipient rebuild the search by hand. Everything below
+   runs on the list page itself, and closing a home puts the visitor back on the
+   same scroll position in the same list.
+   The cards stay real links underneath, so with scripting off, a middle click or
+   "open in new tab" they still work the old way. */
+(function(){
+  var AGENT = ${JSON.stringify(String(rec.agentSlug || ''))};
+  var SENDER = ${JSON.stringify(senderName ? String(senderName).split(' ')[0] : 'us')};
+  var body = document.body, atY = 0, open = -1;
+  var lb = document.getElementById('lb'), lbImg = document.getElementById('lb-img');
+  var lbAt = 0, lbPh = [];
+
+  function sheet(i){ return document.getElementById('sh-' + i); }
+  function gal(i){ return sheet(i) ? sheet(i).querySelector('.gal') : null; }
+  function photos(g){ try { return JSON.parse(g.getAttribute('data-ph') || '[]'); } catch(e){ return []; } }
+
+  function paint(g){
+    var ph = photos(g), at = +(g.getAttribute('data-at') || 0);
+    if(!ph.length) return;
+    if(at < 0) at = ph.length - 1;
+    if(at >= ph.length) at = 0;
+    g.setAttribute('data-at', at);
+    var img = g.querySelector('.gal-img');
+    if(img) img.src = ph[at];
+    var c = g.querySelector('.gal-c');
+    if(c) c.textContent = (at + 1) + ' / ' + ph.length;
+    /* The next one quietly, so a tap on the arrow is instant. */
+    if(ph.length > 1){ var pre = new Image(); pre.src = ph[(at + 1) % ph.length]; }
+  }
+  function step(g, d){ g.setAttribute('data-at', (+(g.getAttribute('data-at')||0)) + d); paint(g); }
+
+  function show(i, push){
+    var s = sheet(i); if(!s) return;
+    if(open < 0) atY = window.pageYOffset || 0;
+    if(open >= 0 && open !== i && sheet(open)) sheet(open).hidden = true;
+    open = i;
+    s.hidden = false;
+    paint(s.querySelector('.gal'));
+    body.classList.add('locked');
+    s.scrollTop = 0;
+    if(push){ try{ history.pushState({ sh: i }, '', '#home-' + i); }catch(e){} }
+  }
+  function hide(pop){
+    if(open < 0) return;
+    var s = sheet(open); if(s) s.hidden = true;
+    open = -1;
+    closeLb();
+    body.classList.remove('locked');
+    window.scrollTo(0, atY);
+    /* ⚠ Only unwind the history entry we added. Calling back() on an entry we
+       did not push would take the visitor off this page entirely — out of the
+       list, which is the whole thing being fixed. */
+    if(!pop && history.state && history.state.sh != null){ try{ history.back(); }catch(e){} }
+  }
+
+  function openLb(g){
+    lbPh = photos(g); lbAt = +(g.getAttribute('data-at') || 0);
+    if(!lbPh.length) return;
+    lbImg.src = lbPh[lbAt];
+    lb.querySelector('.lb-c').textContent = (lbAt + 1) + ' / ' + lbPh.length;
+    lb.hidden = false;
+  }
+  function stepLb(d){
+    if(!lbPh.length) return;
+    lbAt = (lbAt + d + lbPh.length) % lbPh.length;
+    lbImg.src = lbPh[lbAt];
+    lb.querySelector('.lb-c').textContent = (lbAt + 1) + ' / ' + lbPh.length;
+  }
+  function closeLb(){ lb.hidden = true; lbImg.removeAttribute('src'); }
+
+  document.addEventListener('click', function(ev){
+    var t = ev.target;
+    if(!t || !t.closest) return;
+    var a = t.closest('a.it');
+    /* A deliberate new tab or a middle click is left alone. */
+    if(a && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey && ev.button === 0){
+      ev.preventDefault(); show(+a.getAttribute('data-i'), true); return;
+    }
+    if(t.closest('[data-close]')){ ev.preventDefault(); hide(false); return; }
+    if(t.closest('.gal-a.p')){ step(gal(open), -1); return; }
+    if(t.closest('.gal-a.n')){ step(gal(open), 1); return; }
+    if(t.closest('.gal-f') || t.classList.contains('gal-img')){ openLb(gal(open)); return; }
+    if(t.closest('.lb-a.p')){ stepLb(-1); return; }
+    if(t.closest('.lb-a.n')){ stepLb(1); return; }
+    if(t.closest('.lb-x') || t === lb){ closeLb(); return; }
+    var ask = t.closest('[data-ask]');
+    if(ask){
+      var f = ask.closest('.sh-b').querySelector('form.ask');
+      f.hidden = false; ask.hidden = true;
+      var n = f.querySelector('[name=name]'); if(n) n.focus();
+      return;
+    }
+  });
+
+  document.addEventListener('keydown', function(ev){
+    if(ev.key === 'Escape'){ if(!lb.hidden) closeLb(); else hide(false); }
+    if(open < 0) return;
+    if(ev.key === 'ArrowLeft'){ if(!lb.hidden) stepLb(-1); else step(gal(open), -1); }
+    if(ev.key === 'ArrowRight'){ if(!lb.hidden) stepLb(1); else step(gal(open), 1); }
+  });
+
+  /* A swipe across a photograph, on the home and full screen alike. */
+  var x0 = null;
+  document.addEventListener('touchstart', function(ev){
+    x0 = ev.touches && ev.touches[0] ? ev.touches[0].clientX : null;
+  }, { passive: true });
+  document.addEventListener('touchend', function(ev){
+    if(x0 == null) return;
+    var x1 = ev.changedTouches && ev.changedTouches[0] ? ev.changedTouches[0].clientX : x0;
+    var d = x1 - x0; x0 = null;
+    if(Math.abs(d) < 45) return;
+    var inLb = !lb.hidden;
+    var onGal = ev.target.closest && ev.target.closest('.gal');
+    if(inLb) stepLb(d < 0 ? 1 : -1);
+    else if(onGal && open >= 0) step(gal(open), d < 0 ? 1 : -1);
+  }, { passive: true });
+
+  window.addEventListener('popstate', function(){
+    if(!lb.hidden){ closeLb(); return; }
+    if(open >= 0) hide(true);
+  });
+
+  /* The inquiry goes to the same place the website's own form goes, so it lands
+     in the CRM attributed to whoever sent the list — not an email nobody files. */
+  document.addEventListener('submit', function(ev){
+    var f = ev.target;
+    if(!f.classList || !f.classList.contains('ask')) return;
+    ev.preventDefault();
+    var say = f.querySelector('.ask-s'), btn = f.querySelector('button[type=submit]');
+    var d = {
+      name: f.name.value, email: f.email.value, phone: f.phone.value,
+      message: f.message.value, website: f.website.value,
+      key: f.getAttribute('data-key'), agent: AGENT
+    };
+    if(!d.name.trim()){ say.textContent = 'Please tell us your name.'; return; }
+    if(!d.email.trim() && !d.phone.trim()){
+      say.textContent = 'Please leave an email address or a phone number.'; return; }
+    btn.disabled = true; say.textContent = 'Sending\\u2026';
+    fetch('/api/listing-inquiry', { method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(d) })
+      .then(function(r){ return r.json().catch(function(){ return {}; })
+        .then(function(j){ if(!r.ok) throw new Error(j.error || 'that did not send'); return j; }); })
+      .then(function(){
+        f.innerHTML = '<p class="ask-ok">Thank you \\u2014 that has gone straight to '
+          + SENDER + ', who will come back to you.</p>';
+      })
+      .catch(function(e){ btn.disabled = false; say.textContent = e.message; });
+  });
+
+  /* Opened straight onto a home — a link somebody forwarded with #home-2 on it. */
+  if(/^#home-\\d+$/.test(location.hash)) show(+location.hash.slice(6), false);
+})();
+</script>
+</body></html>`);
 });
 
 /* What is coming up, for the CRM. Read-only. */
