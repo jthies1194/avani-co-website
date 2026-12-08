@@ -6747,7 +6747,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v449';
+window.BUILD = 'index-v450';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -10196,8 +10196,23 @@ function searchTown(name){
 })();
 </script>
 <script>
-/* Build the "Where" suggestions from the live feed rather than a hardcoded list,
-   so it stays accurate and never suggests a town with no listings. */
+/* Build the "Where" suggestions from the live feed as well as the curated list of
+   Baldwin towns, so the counts are real and no town goes missing.
+
+   ⚠ THIS USED TO REPLACE THE TOWN LIST INSTEAD OF ADDING TO IT, and that is why
+   the box "cut off after Stapleton". The page is seeded with the 32 towns of
+   Baldwin County; then the listings arrive and this threw that list away in
+   favour of the towns found in ALL_LISTINGS — which is the page of results that
+   happened to load, capped at 200 records and weighted to the beach. Eighteen
+   towns survived, alphabetically Bay Minette to Stapleton, and Summerdale,
+   Seminole, Josephine, Fort Morgan and the rest simply vanished from the box.
+
+   The town list is not the feed's to decide. Baldwin County has the towns it has
+   whether or not something is for sale in one this morning, and a buyer typing
+   "Summerdale" deserves an honest "nothing there right now" rather than a box
+   that behaves as though the place does not exist. So: every curated town stays,
+   live counts are attached where there are any, and the ones with listings sort
+   to the top. */
 function populateCityOptions(){
   const dl = document.getElementById('city-options');
   if(!dl || !Array.isArray(ALL_LISTINGS) || !ALL_LISTINGS.length) return;
@@ -10208,8 +10223,25 @@ function populateCityOptions(){
   });
   const cities = Object.keys(counts).sort((a,b) => a.localeCompare(b));
   if(!cities.length) return;
-  dl.innerHTML = cities.map(c =>
-    `<option value="${escapeHtml(c)}">${escapeHtml(c)} (${counts[c]})</option>`).join('');
+
+  /* Everything already on the page, plus anything the feed turned up that the
+     curated list had never heard of. Matched case-insensitively so "GULF SHORES"
+     from the feed does not become a second Gulf Shores. */
+  const seen = new Map();
+  CITY_LIST.forEach(c => { if(c && c.name) seen.set(c.name.toLowerCase(), c.name); });
+  cities.forEach(c => { if(!seen.has(c.toLowerCase())) seen.set(c.toLowerCase(), c); });
+  const everyTown = [...seen.values()]
+    .filter(n => !/^all of baldwin/i.test(n))
+    .sort((a, b) => a.localeCompare(b));
+
+  const countOf = n => {
+    const k = Object.keys(counts).find(c => c.toLowerCase() === n.toLowerCase());
+    return k ? counts[k] : 0;
+  };
+  dl.innerHTML = everyTown.map(c => {
+    const n = countOf(c);
+    return `<option value="${escapeHtml(c)}">${escapeHtml(c)}${n ? ' (' + n + ')' : ''}</option>`;
+  }).join('');
   /* ⚠ THIS LINE WAS THE WHOLE PROBLEM, OR AT LEAST THE VISIBLE HALF OF IT. Once
      the listings loaded it overwrote the placeholder with "20 cities — start
      typing", so whatever the markup said, the box ON THE SCREEN told every visitor
@@ -10220,10 +10252,14 @@ function populateCityOptions(){
      are in the feed, which was the useful part. */
   const inp = document.getElementById('f-city');
   if(inp) inp.placeholder = 'Address, city, ZIP \u2014 or all '
-    + cities.length + ' Baldwin County towns';
+    + everyTown.length + ' Baldwin County towns';
   /* \u26a0 Kept in a variable as well as the datalist, because the list we draw ourselves
-     is the one that actually works on a phone. */
-  CITY_LIST = cities.map(c => ({ name: c, n: counts[c] }));
+     is the one that actually works on a phone.
+     Towns with homes for sale first, each with its number; the rest below, in
+     alphabetical order, so nowhere in the county is unreachable. */
+  const withHomes = everyTown.filter(n => countOf(n) > 0);
+  const without = everyTown.filter(n => countOf(n) === 0);
+  CITY_LIST = withHomes.concat(without).map(n => ({ name: n, n: countOf(n) }));
 }
 
 let CITY_LIST = [], cityHi = -1;
