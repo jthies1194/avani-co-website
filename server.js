@@ -297,11 +297,24 @@ app.use((req, res, next) => {
   const send = res.send.bind(res);
   res.send = (body) => {
     try {
-      /* Only strings, and only ones already carrying a content type set by the
-         route — a Buffer we did not build could be an image, and re-encoding a
-         response that is already encoded would produce garbage. */
+      /* Only strings: a Buffer we did not build could be an image, and
+         re-encoding a response that is already encoded would produce garbage. */
       if (typeof body === 'string' && body.length >= GZIP_MIN
           && !res.getHeader('Content-Encoding')) {
+        /* ⚠ THE CONTENT TYPE MUST BE SETTLED BEFORE THE STRING BECOMES A BUFFER.
+           Express decides it from what it is handed: a string with no type set
+           becomes text/html, a Buffer with no type set becomes
+           application/octet-stream. Compressing turns one into the other, so
+           every route that sent a page WITHOUT calling res.type('html') first
+           silently changed from a page the browser renders into a file the
+           browser downloads. That is what happened to the shared-list links
+           the day compression went in (v235) — the link produced a download
+           instead of opening. Doing here what res.send(string) would have done
+           keeps the behaviour identical for every such route.
+           The earlier comment here claimed this only ran for responses that
+           already carried a type. It never checked that, and nothing enforced
+           it. */
+        if (!res.getHeader('Content-Type')) res.type('html');
         const buf = gzipCached(body);
         res.setHeader('Content-Encoding', 'gzip');
         res.setHeader('Vary', 'Accept-Encoding');
@@ -1316,17 +1329,38 @@ function placeVariants(v) {
   return [...new Set([title, t, t.toUpperCase(), t.toLowerCase()])];
 }
 
+/* ⚠ Several places at once. The search box used to take one town and one only,
+   which is wrong for a brokerage covering a whole county — "Gulf Shores and
+   Orange Beach" is one ordinary question and it took two searches.
+
+   Terms are separated by a PIPE, not a comma, and that is deliberate: a comma
+   is part of ordinary addresses ("2400 Callaway Road, Gulf Shores"), so
+   splitting on one would cut a typed address in half and search for a street
+   and a town separately. A pipe never appears in an address. Anything typed
+   free-hand still arrives as a single term and behaves exactly as before.
+
+   County-wide among several terms wins outright: asking for "all of Baldwin
+   County or Foley" is asking for the county, and ANDing it down to Foley would
+   quietly return less than either term alone. */
 function placeClause(term, esc) {
-  const t = String(term || '').trim();
-  if (!t) return null;
-  const parts = [];
-  for (const v of placeVariants(t)) {
-    parts.push(`contains(City,'${esc(v)}')`);
-    parts.push(`contains(UnparsedAddress,'${esc(v)}')`);
+  const terms = String(term || '').split('|')
+    .map(s => s.trim()).filter(Boolean);
+  if (!terms.length) return null;
+  if (terms.some(isCountyWide)) return null;      // no narrowing at all
+
+  const groups = [];
+  for (const t of terms) {
+    const parts = [];
+    for (const v of placeVariants(t)) {
+      parts.push(`contains(City,'${esc(v)}')`);
+      parts.push(`contains(UnparsedAddress,'${esc(v)}')`);
+    }
+    /* A bare five-digit number is a ZIP, and PostalCode is an exact field. */
+    if (/^\d{5}$/.test(t)) parts.push(`PostalCode eq '${esc(t)}'`);
+    if (parts.length) groups.push(parts.join(' or '));
   }
-  /* A bare five-digit number is a ZIP, and PostalCode is an exact field. */
-  if (/^\d{5}$/.test(t)) parts.push(`PostalCode eq '${esc(t)}'`);
-  return '(' + parts.join(' or ') + ')';
+  if (!groups.length) return null;
+  return '(' + groups.join(' or ') + ')';
 }
 
 const COUNTY_WIDE = [
@@ -10217,7 +10251,7 @@ app.get('/api/health', async (req, res) => {
   res.set('Cache-Control', 'no-store, must-revalidate');
   res.json({
     ok: true,
-    serverVersion: 'v237',
+    serverVersion: 'v239',
     photoHosts: [...photoHostsSeen],
     /* ⚠ Read this when the site has been quiet for a while. `lastAt` more than
        a few hours old, or `lastOk` false, means the heartbeat is not keeping the
