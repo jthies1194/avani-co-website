@@ -10311,7 +10311,7 @@ app.get('/api/health', async (req, res) => {
   res.set('Cache-Control', 'no-store, must-revalidate');
   res.json({
     ok: true,
-    serverVersion: 'v243',
+    serverVersion: 'v244',
     photoHosts: [...photoHostsSeen],
     /* ⚠ Read this when the site has been quiet for a while. `lastAt` more than
        a few hours old, or `lastOk` false, means the heartbeat is not keeping the
@@ -12827,7 +12827,7 @@ function loadAppShell() {
   }
 }
 
-async function listingAppShell({ origin, key, agent, title, desc, image, canon, lite }) {
+async function listingAppShell({ origin, key, agent, back, title, desc, image, canon, lite }) {
   let html = loadAppShell();
   if (!html) return '';
   const e = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -12862,6 +12862,10 @@ async function listingAppShell({ origin, key, agent, title, desc, image, canon, 
      visitor searching for it or pressing anything. */
   const boot = `<script>window.__OPEN_LISTING=${JSON.stringify({
     key: String(key), agent: String(agent || ''),
+    /* The list this listing was opened from, so the app can offer the way back
+       to the other homes instead of leaving the visitor on the search page. */
+    list: back && back.id ? String(back.id) : '',
+    listFrom: back && back.from ? String(back.from) : '',
   })};</script>`;
   html = html.replace(/<\/head>/i, boot + '</head>');
 
@@ -13031,6 +13035,24 @@ app.get('/listing/:key', async (req, res, next) => {
      sent it is the person the recipient should be able to reach. */
   const sharedBy = await agentBySlugFull(String(req.query.agent || '').trim());
 
+  /* ⚠ THE WAY BACK TO A SHARED LIST. A link from /list/<id> carries list=<id>,
+     and without it this page is a dead end: the listing opens over the whole
+     site, and the set of homes the visitor was actually sent is gone. One KV
+     read, only when the parameter is there, only to learn whose list it was —
+     the count is deliberately not used, because a home that sold since the list
+     was sent is dropped from the page and a stated number would then be wrong.
+     A bad or expired id leaves `back` null and the page behaves as before. */
+  const listId = listIdOk(req.query.list) ? String(req.query.list) : '';
+  let back = null;
+  if (listId) {
+    try {
+      const lrec = await getSetting(LIST_KEY(listId));
+      if (lrec && Array.isArray(lrec.keys)) {
+        back = { id: listId, from: String(lrec.agentName || '').slice(0, 60) };
+      }
+    } catch (err) { console.warn('[listing share] list lookup:', err.message); }
+  }
+
   const canon = `${origin}/listing/${encodeURIComponent(r.ListingKey || key)}`
     + (who ? `?agent=${encodeURIComponent(who)}` : '');
   const into = `${origin}/?listing=${encodeURIComponent(r.ListingKey || key)}`
@@ -13056,7 +13078,7 @@ app.get('/listing/:key', async (req, res, next) => {
   if (CRAWLER_UA_PATTERN.test(req.headers['user-agent'] || '')) return res.type('html').send(lite);
 
   const shell = await listingAppShell({
-    origin, key: r.ListingKey || key, agent: who,
+    origin, key: r.ListingKey || key, agent: who, back,
     title: `${addr} — ${price}`, desc, image: img, canon, lite,
   });
   if (shell) return res.type('html').send(shell);
@@ -13130,8 +13152,13 @@ h1{font-family:Georgia,serif;font-size:31px;line-height:1.2;font-weight:400;marg
 .facts dd{margin:0;font-weight:600;text-align:right}
 h2{font-family:Georgia,serif;font-size:19px;font-weight:400;margin:0 0 8px}
 @media(max-width:430px){h1{font-size:25px}.pr{font-size:23px}.w{padding:22px 16px 48px}}
+.goback{display:inline-block;margin:0 0 14px;color:#1F2985;font-weight:600;
+  font-size:14.5px;text-decoration:none}
+.goback:hover{text-decoration:underline}
 </style></head><body><div class="w">
 <div class="eb">${e(BROKERAGE_NAME)}</div>
+${back ? `<a class="goback" href="/list/${e(encodeURIComponent(back.id))}">&larr; Back to the homes${
+  back.from ? ' ' + e(back.from) + ' sent you' : ' you were sent'}</a>` : ''}
 ${img ? `<img class="hero" src="${e(img)}" alt="${e(addr)}">` : ''}
 <div class="st">${status ? `<span class="chip">${e(status)}</span>` : ''}${
   listedTxt ? `<span class="when">Listed ${e(listedTxt)}</span>` : ''}</div>
@@ -14027,8 +14054,17 @@ ${rows.map(r => {
   ].filter(Boolean).join('');
   const cr = listingCredit(r);
   const pending = /pending|contract/i.test(String(r.StandardStatus || ''));
-  return `<a class="it" href="${e(origin + '/listing/' + encodeURIComponent(r.ListingKey)
-      + (rec.agentSlug ? '?agent=' + encodeURIComponent(rec.agentSlug) : ''))}">
+  /* ⚠ `list=<id>` IS THE WAY BACK. Until this, tapping a home left the list
+     behind for good: the listing opened over the whole site with nothing on it
+     pointing at the other homes, so anyone who wanted to see the rest had to
+     rebuild the search by hand — the broker's words were "making someone
+     re-enter the search criteria". The listing page reads this and offers the
+     way back. */
+  const q = '?' + [
+    rec.agentSlug ? 'agent=' + encodeURIComponent(rec.agentSlug) : '',
+    'list=' + encodeURIComponent(rec.id),
+  ].filter(Boolean).join('&');
+  return `<a class="it" href="${e(origin + '/listing/' + encodeURIComponent(r.ListingKey) + q)}">
     ${img
       ? `<img class="shot" src="${e(img)}" alt="${e(r.UnparsedAddress || 'Listing')}" loading="lazy">`
       : `<div class="noshot">Photo on request</div>`}
