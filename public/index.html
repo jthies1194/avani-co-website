@@ -6530,7 +6530,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v444';
+window.BUILD = 'index-v445';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -6788,7 +6788,11 @@ const email = document.getElementById('gate-email').value.trim();
 const password = document.getElementById('gate-password').value;
 if(!email || !password) return;
 try{
-const res = await fetch('/api/agent/login', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({email,password})});
+/* ⚠ `remember` has to reach the SERVER. Without it the tick box only chose where
+   the browser kept the token, and the server expired the session at twelve hours
+   anyway — so "Remember me on this computer" was asking to be signed in again
+   tomorrow. */
+const res = await fetch('/api/agent/login', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({email,password,remember:rememberMe})});
 const data = await res.json();
 if(!res.ok){ showToast(data.error || "Couldn't log in."); return; }
 if(data.token) setAuthToken(data.token, rememberMe);
