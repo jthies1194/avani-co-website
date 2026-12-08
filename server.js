@@ -9266,8 +9266,68 @@ app.get('/api/analytics', async (req, res) => {
   out.topRefs = top(out.refs, 10);
   out.topAgents = top(out.agents, 20);
   delete out.paths; delete out.refs;
+
+  /* ⚠ Turn the addresses of PAGES into the addresses of HOMES.
+     The busiest row on this report read "/listing/8548c48d5ea4a731556502091333b5f7",
+     which tells the broker nothing: he cannot know which house that is, and a
+     report he has to decode is a report he will not read. Each listing key is
+     looked up and replaced with the street address. The key stays on the row as
+     a link target, so nothing is lost.
+
+     Looked up in parallel and failure-tolerant: a home that has since left the
+     feed keeps its code rather than taking the whole report down with it. */
+  const label = async ([path, views]) => {
+    const m = /^\/listing\/([0-9a-z]+)$/i.exec(path);
+    if (!m) return { path, views, label: FRIENDLY_PATHS[path] || path };
+    try {
+      const r = await mlsFindByKey(m[1]);
+      const addr = r && (r.UnparsedAddress || '').trim();
+      if (addr) return { path, views, label: addr, city: r.City || '' };
+    } catch (e) { /* fall through to the raw path */ }
+    return { path, views, label: 'A listing no longer in the feed' };
+  };
+  try {
+    out.topPaths = await Promise.all(out.topPaths.map(label));
+  } catch (e) {
+    /* Never lose the numbers over the names. */
+    out.topPaths = out.topPaths.map(([path, views]) => ({ path, views, label: path }));
+  }
   res.json(out);
 });
+
+/* ⚠ Broker only, and it cannot be undone — these counts exist nowhere else.
+   He asked for it because a report he cannot reset is a report he cannot trust:
+   once his own testing is mixed into the numbers there is no way to tell his
+   visits from a buyer's. Clears whole days; there is no per-visit record to
+   delete, because none is kept. */
+app.post('/api/analytics/reset', async (req, res) => {
+  const sess = await requireSession(req, res); if (!sess) return;
+  if (!isStaff(sess)) return res.status(403).json({ error: 'Broker only.' });
+  await pvFlush().catch(() => {});
+  let cleared = 0;
+  try {
+    for (let i = 0; i < 400; i++) {
+      const d = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+      const row = await getSetting(PV_PREFIX + d);
+      if (!row) continue;
+      await setSetting(PV_PREFIX + d, { total: 0, paths: {}, refs: {}, agents: {} });
+      cleared++;
+    }
+  } catch (e) {
+    return res.status(500).json({ error: 'Could not clear all of it. ' + e.message, cleared });
+  }
+  res.json({ ok: true, cleared });
+});
+
+/* The handful of pages that are not listings, in the words the broker uses for
+   them rather than the path the server uses. */
+const FRIENDLY_PATHS = {
+  '/': 'Home page',
+  '/contact': 'Contact page',
+  '/listing': 'Search results',
+  '/sell-your-home': 'Sell your home',
+  '/about': 'About',
+};
 
 /* ================= BROKER WEEKLY STATS =================
    ⚠ The broker asked for this in his own words: "I don't want to baby them but helps me
@@ -10251,7 +10311,7 @@ app.get('/api/health', async (req, res) => {
   res.set('Cache-Control', 'no-store, must-revalidate');
   res.json({
     ok: true,
-    serverVersion: 'v239',
+    serverVersion: 'v240',
     photoHosts: [...photoHostsSeen],
     /* ⚠ Read this when the site has been quiet for a while. `lastAt` more than
        a few hours old, or `lastOk` false, means the heartbeat is not keeping the
