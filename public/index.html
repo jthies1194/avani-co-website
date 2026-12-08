@@ -32177,6 +32177,20 @@ async function anLoad(days){
     + list.map(([k,v]) => '<tr><td>' + escapeHtml(k) + '</td><td class="n">' + v + '</td></tr>').join('')
     + '</table>';
 
+  /* ⚠ The busiest row on this report used to read
+     "/listing/8548c48d5ea4a731556502091333b5f7". The server now sends the street
+     address alongside the path, so the broker reads house numbers instead of
+     decoding keys. The path is kept as a link so a row can still be opened. */
+  const pageRows = (list, label) => '<table><tr><th>' + label + '</th><th class="n">Views</th></tr>'
+    + list.map(p => {
+        const name = escapeHtml(p.label || p.path);
+        const where = p.city ? ' <span style="color:var(--driftwood)">· ' + escapeHtml(p.city) + '</span>' : '';
+        return '<tr><td><a href="' + escapeHtml(p.path) + '" target="_blank" rel="noopener" '
+             + 'style="color:inherit;text-decoration:none;border-bottom:1px solid var(--line)">'
+             + name + '</a>' + where + '</td><td class="n">' + p.views + '</td></tr>';
+      }).join('')
+    + '</table>';
+
   host.innerHTML =
     '<div class="an-cards">'
       + '<div class="an-card"><div class="an-n">' + d.total.toLocaleString() + '</div>'
@@ -32184,7 +32198,7 @@ async function anLoad(days){
       + '<div class="an-card"><div class="an-n">' + perDay.toLocaleString() + '</div>'
         + '<div class="an-l">Average a day</div></div>'
       + '<div class="an-card"><div class="an-n">' + (d.topPaths[0] ? d.topPaths[0][1] : 0) + '</div>'
-        + '<div class="an-l">Best page: ' + escapeHtml(d.topPaths[0] ? d.topPaths[0][0] : '—') + '</div></div>'
+        + '<div class="an-l">Most viewed: ' + escapeHtml(d.topPaths[0] ? (d.topPaths[0].label || d.topPaths[0].path) : '\u2014') + '</div></div>'
     + '</div>'
     + '<div class="an-spark">' + d.daily.map(x =>
         '<i style="height:' + Math.max(2, Math.round((x.total / max) * 46)) + 'px" title="'
@@ -32193,16 +32207,48 @@ async function anLoad(days){
       + escapeHtml(d.daily[0] ? d.daily[0].day : '') + ' to '
       + escapeHtml(d.daily[d.daily.length-1] ? d.daily[d.daily.length-1].day : '') + '</div>'
     + '<div class="an-two">'
-      + '<div>' + rows(d.topPaths, 'Most read') + '</div>'
+      + '<div>' + pageRows(d.topPaths, 'Most viewed pages') + '</div>'
       + '<div>' + rows(d.topRefs, 'Where they came from') + '</div>'
     + '</div>'
     + (staff && d.topAgents.length
         ? '<div style="margin-top:22px">' + rows(d.topAgents, 'Views by agent link') + '</div>'
         : '')
     + '<p style="font-size:12px;color:var(--driftwood);margin-top:16px;line-height:1.6">'
+      + '<strong>How to read this.</strong> A view is one page opened once. '
+      + '"Direct" means the visitor arrived with no referring site \u2014 they typed the '
+      + 'address, used a bookmark, or tapped a link inside an app. The facebook.com, '
+      + 'l.facebook.com, lm.facebook.com and m.facebook.com rows are all Facebook: the '
+      + 'desktop site, its link checker, and its phone apps. Add them together for your '
+      + 'real Facebook total. "Views by agent link" counts visits that arrived through '
+      + 'one agent\u2019s personal link.</p>'
+    + '<p style="font-size:12px;color:var(--driftwood);margin-top:10px;line-height:1.6">'
       + 'Counted on our own server. No cookies and nothing that identifies a person, which '
-      + 'is why there is no consent banner on the site. "Direct" means no referring site '
-      + '\u2014 typed in, a bookmark, or a link from an app.</p>';
+      + 'is why there is no consent banner on the site. Nobody is tracked between visits, '
+      + 'so this cannot tell you who someone was or whether they came back.</p>'
+    + (staff
+        ? '<div style="margin-top:16px"><button type="button" onclick="anReset()" '
+          + 'style="background:none;border:1px solid var(--line);border-radius:2px;'
+          + 'padding:8px 14px;font-family:\'Public Sans\',sans-serif;font-size:12px;'
+          + 'color:var(--driftwood);cursor:pointer">Clear all counts</button>'
+          + '<span style="font-size:11.5px;color:var(--driftwood);margin-left:10px">'
+          + 'Starts the numbers over. Cannot be undone.</span></div>'
+        : '');
+}
+
+/* ⚠ Two steps on purpose. These counts exist nowhere else — there is no per-visit
+   record behind them to rebuild from — so a single mis-tap would quietly destroy
+   the only history the site has. */
+async function anReset(){
+  if(!confirm('Clear every view count and start the numbers over?\n\nThis cannot be undone.')) return;
+  if(!confirm('Last check: the counts are gone for good once this runs.')) return;
+  try{
+    const r = await fetch('/api/analytics/reset', {
+      method: 'POST', headers: { 'Authorization': 'Bearer ' + window.AUTH_TOKEN } });
+    const j = await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(j.error || 'that did not work');
+    showToast('Counts cleared. The numbers start again from now.');
+    anLoad(30);
+  }catch(e){ showToast('Could not clear it: ' + e.message); }
 }
 
 /* ---------- the team report, broker only ---------- */
