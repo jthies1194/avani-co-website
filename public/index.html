@@ -6448,7 +6448,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v433';
+window.BUILD = 'index-v441';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -9997,7 +9997,18 @@ async function loadPropertyTypes(){
 function cityHint(q){
   const box = document.getElementById('city-hint');
   if(!box) return;
-  const s = String(q || '').trim().toLowerCase();
+  /* ⚠ Match on what is being typed NOW, not the whole box. Once the box holds
+     "Gulf Shores, Fo" the whole string matches no town at all, so the list went
+     empty exactly when a second town was being added — making it look as though
+     only one town was allowed. Only the part after the last comma is a search
+     term, and only when everything before it is already a real town (otherwise
+     the box holds an address, where a comma is punctuation, not a separator). */
+  let raw = String(q || '');
+  const parts = raw.split(',');
+  if(parts.length > 1 && allKnownTowns(parts.slice(0, -1).map(p => p.trim()).filter(Boolean))){
+    raw = parts[parts.length - 1];
+  }
+  const s = raw.trim().toLowerCase();
   if(!CITY_LIST.length){ box.classList.remove('on'); return; }
   /* Starts-with first, then contains \u2014 typing "or" should offer Orange Beach before
      anything that merely has "or" in the middle. */
@@ -10085,9 +10096,44 @@ async function cityAddrFetch(t){
   }catch(e){ /* the city suggestions still stand */ }
 }
 
+/* ---------- picking more than one town ----------
+   ⚠ This used to be `inp.value = name` — every pick replaced the whole box. So
+   a broker covering the whole county could never ask about two towns at once:
+   choosing Foley after Gulf Shores simply threw Gulf Shores away. Picking now
+   ADDS to a list of towns.
+
+   It only adds when what is already in the box is itself a list of real towns.
+   If the box holds a street address or a ZIP, a town is not appended to it —
+   "2400 Callaway Road, Gulf Shores, Foley" is not a question anyone is asking —
+   so in that case the pick replaces, exactly as before.
+
+   County-wide always replaces: having asked for the whole county, narrowing it
+   by adding a town beside it would be a contradiction. */
+function cityPieces(v){
+  return String(v || '').split(',').map(p => p.trim()).filter(Boolean);
+}
+function allKnownTowns(pieces){
+  if(!pieces.length) return false;
+  const towns = (typeof knownTowns === 'function') ? knownTowns() : [];
+  if(!towns.length) return false;
+  return pieces.every(p => towns.indexOf(p.toLowerCase()) !== -1);
+}
+function isWideTown(name){
+  return /^all of baldwin county$/i.test(String(name || '').trim());
+}
+
 function cityPick(name){
   const inp = document.getElementById('f-city');
-  if(inp) inp.value = name;
+  if(inp){
+    const current = cityPieces(inp.value);
+    if(isWideTown(name) || !allKnownTowns(current)){
+      inp.value = name;                                   // replace
+    } else if(current.some(p => p.toLowerCase() === String(name).toLowerCase())){
+      inp.value = current.join(', ');                     // already there; just tidy
+    } else {
+      inp.value = current.concat(name).join(', ');        // add
+    }
+  }
   const box = document.getElementById('city-hint');
   if(box){ box.classList.remove('on'); box.innerHTML = ''; }
   if(typeof runSearch === 'function') runSearch();
