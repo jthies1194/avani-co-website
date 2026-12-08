@@ -12486,7 +12486,8 @@ async function renderDashboard(){
           <span style="font-size:12.5px" onclick="event.stopPropagation()">
             <a href="#" onclick="anLoad(7);return false;">7 days</a> &middot;
             <a href="#" onclick="anLoad(30);return false;">30 days</a> &middot;
-            <a href="#" onclick="anLoad(90);return false;">90 days</a></span>
+            <a href="#" onclick="anLoad(90);return false;">90 days</a> &middot;
+            <a href="#" onclick="anLoad('all');return false;">All time</a></span>
         </div>
         <div id="an-body" style="margin-top:14px">
           <button class="btn-sm" onclick="anLoad(30)">Show me the numbers</button></div>
@@ -32301,21 +32302,55 @@ async function anLoad(days){
   if(!host) return;
   anToggle(false);   // asking for numbers means you want to see them
   host.innerHTML = '<div class="probe-wait">Counting…</div>';
+  /* "All time" reads the permanent row rather than a window of days. The request
+     is the same one either way — the lifetime figures ride along with every
+     report — so switching between them costs nothing extra. */
+  const allMode = (days === 'all');
   let d;
   try{
-    const r = await fetch('/api/analytics?days=' + (days || 30));
+    const r = await fetch('/api/analytics?days=' + (allMode ? 30 : (days || 30)));
     if(!r.ok) throw new Error('could not read that');
     d = await r.json();
   }catch(e){ host.innerHTML = '<div class="probe-bad">' + escapeHtml(e.message) + '</div>'; return; }
 
-  if(!d.total){
+  const staff = isAdminOrOwner();
+  const a = d.allTime || null;
+
+  /* Dates the way he says them, not the way the database stores them. */
+  const prettyDay = s => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || ''));
+    if(!m) return String(s || '');
+    return new Date(Date.UTC(+m[1], +m[2]-1, +m[3]))
+      .toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric', timeZone:'UTC'});
+  };
+
+  /* ⚠ The two numbers are different things and the page has to say so, or
+     "Clear all counts" looks like it destroys everything — which is what it
+     used to do. */
+  const resetBtn = staff
+    ? '<div style="margin-top:16px"><button type="button" onclick="anReset()" '
+      + 'style="background:none;border:1px solid var(--line);border-radius:2px;'
+      + 'padding:8px 14px;font-family:\'Public Sans\',sans-serif;font-size:12px;'
+      + 'color:var(--driftwood);cursor:pointer">Clear the report</button>'
+      + '<span style="font-size:11.5px;color:var(--driftwood);margin-left:10px">'
+      + 'Starts 7 / 30 / 90 days over at zero. The all-time total is kept.</span></div>'
+    : '';
+
+  const allLine = !a ? ''
+    : '<p style="font-size:12.5px;color:var(--driftwood);margin-top:14px;line-height:1.6">'
+      + '<strong style="color:var(--ink)">Kept for good:</strong> '
+      + a.total.toLocaleString() + ' page views since ' + escapeHtml(prettyDay(a.since))
+      + (a.lastReset ? ' · report last cleared ' + escapeHtml(prettyDay(a.lastReset)) : '')
+      + '. Clearing the report does not touch it.</p>';
+
+  if(!d.total && !allMode){
     host.innerHTML = '<p style="font-size:13.5px;color:var(--driftwood);line-height:1.6">'
-      + 'No visits counted yet. This starts from the moment the new build goes up, so '
-      + 'there is no history before today — it will fill in from here.</p>';
+      + (a ? 'Nothing counted in the last ' + d.days + ' days.'
+           : 'No visits counted yet. This starts from the moment the new build goes up, so '
+             + 'there is no history before today — it will fill in from here.')
+      + '</p>' + allLine + resetBtn;
     return;
   }
-
-  const staff = isAdminOrOwner();
   const max = Math.max.apply(null, d.daily.map(x => x.total).concat([1]));
   const perDay = Math.round(d.total / Math.max(1, d.days));
   const rows = (list, label) => '<table><tr><th>' + label + '</th><th class="n">Views</th></tr>'
@@ -32336,21 +32371,76 @@ async function anLoad(days){
       }).join('')
     + '</table>';
 
+  /* \u26a0 This card read "undefined" on the live site. The server used to send each
+     row as a [path, views] pair and now sends an object with the street address
+     on it; the label was updated to match and the NUMBER beside it was not, so
+     it went on reading position [1] of an object. Nothing threw \u2014 it just
+     printed the word undefined where the busiest page's view count goes. */
+  const topCard = (list) => '<div class="an-card"><div class="an-n">'
+      + ((list[0] && list[0].views != null) ? Number(list[0].views).toLocaleString() : '0') + '</div>'
+      + '<div class="an-l">Most viewed: '
+      + escapeHtml(list[0] ? (list[0].label || list[0].path) : '\u2014') + '</div></div>';
+
+  if(allMode){
+    if(!a){
+      host.innerHTML = '<p style="font-size:13.5px;color:var(--driftwood);line-height:1.6">'
+        + 'Nothing counted yet. The all-time total starts the first time somebody '
+        + 'opens a page.</p>' + resetBtn;
+      return;
+    }
+    /* Inclusive of the first day, so one day of counting reads as one day. */
+    const sinceMs = Date.parse(String(a.since || '') + 'T00:00:00Z');
+    const sinceDays = isNaN(sinceMs) ? 1
+      : Math.max(1, Math.floor((Date.now() - sinceMs) / 86400000) + 1);
+    host.innerHTML =
+      '<div class="an-cards">'
+        + '<div class="an-card"><div class="an-n">' + a.total.toLocaleString() + '</div>'
+          + '<div class="an-l">Page views, all time</div></div>'
+        + '<div class="an-card"><div class="an-n">'
+          + Math.round(a.total / sinceDays).toLocaleString() + '</div>'
+          + '<div class="an-l">Average a day</div></div>'
+        + topCard(a.topPaths || [])
+      + '</div>'
+      + '<div style="font-size:11.5px;color:var(--driftwood);margin-top:10px">'
+        + 'Counting since ' + escapeHtml(prettyDay(a.since)) + ' \u00b7 ' + sinceDays
+        + (sinceDays === 1 ? ' day' : ' days')
+        + (a.resets ? ' \u00b7 the report has been cleared ' + a.resets
+            + (a.resets === 1 ? ' time' : ' times') + ', which did not affect these numbers' : '')
+        + '</div>'
+      + '<div class="an-two" style="margin-top:18px">'
+        + '<div>' + pageRows(a.topPaths || [], 'Most viewed pages, all time') + '</div>'
+        + '<div>' + rows(a.topRefs || [], 'Where they came from') + '</div>'
+      + '</div>'
+      + (staff && (a.topAgents || []).length
+          ? '<div style="margin-top:22px">' + rows(a.topAgents, 'Views by agent link') + '</div>'
+          : '')
+      + '<p style="font-size:12px;color:var(--driftwood);margin-top:16px;line-height:1.6">'
+        + '<strong>These numbers are permanent.</strong> They are counted in their own '
+        + 'record and "Clear the report" does not touch them, so you can start the '
+        + '7 / 30 / 90 day numbers over whenever your own testing has muddied them '
+        + 'without losing what the site has done overall.'
+        + ((a.pruned)
+            ? ' Only the busiest 300 pages are kept by name here; the total above still '
+              + 'counts every view of every page.' : '')
+        + '</p>'
+      + resetBtn;
+    return;
+  }
+
   host.innerHTML =
     '<div class="an-cards">'
       + '<div class="an-card"><div class="an-n">' + d.total.toLocaleString() + '</div>'
         + '<div class="an-l">Page views, last ' + d.days + ' days</div></div>'
       + '<div class="an-card"><div class="an-n">' + perDay.toLocaleString() + '</div>'
         + '<div class="an-l">Average a day</div></div>'
-      + '<div class="an-card"><div class="an-n">' + (d.topPaths[0] ? d.topPaths[0][1] : 0) + '</div>'
-        + '<div class="an-l">Most viewed: ' + escapeHtml(d.topPaths[0] ? (d.topPaths[0].label || d.topPaths[0].path) : '\u2014') + '</div></div>'
+      + topCard(d.topPaths)
     + '</div>'
     + '<div class="an-spark">' + d.daily.map(x =>
         '<i style="height:' + Math.max(2, Math.round((x.total / max) * 46)) + 'px" title="'
         + x.day + ': ' + x.total + '"></i>').join('') + '</div>'
     + '<div style="font-size:11.5px;color:var(--driftwood);margin-top:5px">'
-      + escapeHtml(d.daily[0] ? d.daily[0].day : '') + ' to '
-      + escapeHtml(d.daily[d.daily.length-1] ? d.daily[d.daily.length-1].day : '') + '</div>'
+      + escapeHtml(prettyDay(d.daily[0] ? d.daily[0].day : '')) + ' to '
+      + escapeHtml(prettyDay(d.daily[d.daily.length-1] ? d.daily[d.daily.length-1].day : '')) + '</div>'
     + '<div class="an-two">'
       + '<div>' + pageRows(d.topPaths, 'Most viewed pages') + '</div>'
       + '<div>' + rows(d.topRefs, 'Where they came from') + '</div>'
@@ -32358,6 +32448,7 @@ async function anLoad(days){
     + (staff && d.topAgents.length
         ? '<div style="margin-top:22px">' + rows(d.topAgents, 'Views by agent link') + '</div>'
         : '')
+    + allLine
     + '<p style="font-size:12px;color:var(--driftwood);margin-top:16px;line-height:1.6">'
       + '<strong>How to read this.</strong> A view is one page opened once. '
       + '"Direct" means the visitor arrived with no referring site \u2014 they typed the '
@@ -32370,28 +32461,23 @@ async function anLoad(days){
       + 'Counted on our own server. No cookies and nothing that identifies a person, which '
       + 'is why there is no consent banner on the site. Nobody is tracked between visits, '
       + 'so this cannot tell you who someone was or whether they came back.</p>'
-    + (staff
-        ? '<div style="margin-top:16px"><button type="button" onclick="anReset()" '
-          + 'style="background:none;border:1px solid var(--line);border-radius:2px;'
-          + 'padding:8px 14px;font-family:\'Public Sans\',sans-serif;font-size:12px;'
-          + 'color:var(--driftwood);cursor:pointer">Clear all counts</button>'
-          + '<span style="font-size:11.5px;color:var(--driftwood);margin-left:10px">'
-          + 'Starts the numbers over. Cannot be undone.</span></div>'
-        : '');
+    + resetBtn;
 }
 
-/* ⚠ Two steps on purpose. These counts exist nowhere else — there is no per-visit
-   record behind them to rebuild from — so a single mis-tap would quietly destroy
-   the only history the site has. */
+/* ⚠ Still two steps, and still worth them: the 7 / 30 / 90 day report has no
+   per-visit record behind it to rebuild from, so clearing it really does end
+   that history. What has changed is that it is no longer ALL the history —
+   the all-time record is written separately and survives this. */
 async function anReset(){
-  if(!confirm('Clear every view count and start the numbers over?\n\nThis cannot be undone.')) return;
-  if(!confirm('Last check: the counts are gone for good once this runs.')) return;
+  if(!confirm('Start the 7 / 30 / 90 day numbers over at zero?\n\nThe all-time total is kept. The day-by-day report cannot be got back.')) return;
+  if(!confirm('Last check: the day-by-day report is gone for good once this runs.')) return;
   try{
     const r = await fetch('/api/analytics/reset', {
       method: 'POST', headers: { 'Authorization': 'Bearer ' + window.AUTH_TOKEN } });
     const j = await r.json().catch(()=>({}));
     if(!r.ok) throw new Error(j.error || 'that did not work');
-    showToast('Counts cleared. The numbers start again from now.');
+    showToast('Report cleared — it starts again from now. '
+      + ((j.kept || 0).toLocaleString()) + ' views kept in the all-time total.');
     anLoad(30);
   }catch(e){ showToast('Could not clear it: ' + e.message); }
 }
