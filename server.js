@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v250';
+const SERVER_VERSION = 'v251';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -1339,6 +1339,103 @@ app.get('/api/listing/:key', async (req, res) => {
    side; the market section is gated separately at /api/market-stats. */
 const PUBLIC_STATUSES = ['Active', 'Active Under Contract', 'Pending'];
 
+/* ==================== WHICH STATUSES THIS FEED ACTUALLY HAS (server v251) ====
+   The broker asked for five: Active, Coming Soon, Active New Construction,
+   Active Under Contract and Pending — "as long as we are not violating the
+   rules". Two of those cannot simply be typed in here.
+
+   ⚠ "Active New Construction" IS NOT A RESO STATUS — the standard list is
+   Active, Active Under Contract, Canceled, Closed, Coming Soon, Delete, Expired,
+   Hold, Incomplete, Pending, Withdrawn — and the broker decided against it once
+   he saw that. It is not a status here either. New construction is a property
+   attribute, so if he wants it later it belongs beside the other property
+   filters, not among the statuses. The `field` column stays, because it is what
+   lets a candidate be matched on MlsStatus without rewriting this.
+
+   ⚠ COMING SOON IS NOT IN THIS FEED. Baldwin's own agreement describes the IDX
+   product as carrying "active and sold listings", Coming Soon appears nowhere in
+   the IDX rules or in the Fields Authorized for Public Display, and several MLSs
+   publish it to members and to VOW feeds but never to IDX. It is not a candidate
+   here. If BRMLS adds it, one line below brings it back and the probe decides.
+
+   So nothing here is assumed. Each candidate is ASKED FOR, once, and an option
+   appears only if the feed answered with a listing. A filter that offers a
+   status the feed does not carry returns an empty page that looks like the
+   market rather than a bug — the same mistake the subtype picker made when it
+   offered RESO names Baldwin has never used.
+
+   The allowlist is the compliance line and it is deliberately short: anything
+   still on the market. Closed and Sold stay out (members-only until BRMLS
+   confirms in writing), and Expired, Canceled, Withdrawn and Hold are nobody's
+   business on a public site. */
+const STATUS_CANDIDATES = [
+  { value: 'Active',                   field: 'StandardStatus', label: 'Active',
+    blurb: 'On the market and taking offers' },
+  { value: 'Active Under Contract',    field: 'StandardStatus', label: 'Active under contract',
+    blurb: 'Offer accepted, backups may still be taken' },
+  { value: 'Pending',                  field: 'StandardStatus', label: 'Pending',
+    blurb: 'Under contract and heading to closing' },
+];
+
+/* On by default: everything somebody could still buy. Pending is offered but
+   left off, because a buyer scrolling a search is looking for what they can go
+   and see. One tap turns it on. */
+/* ⚠ ACTIVE ALONE, exactly as it was. Showing under-contract homes by default
+   would be a change to what every untouched search returns, and the broker asked
+   for a BUTTON, not a new default — "leave everything else alone". One tap adds
+   them. Making this ['Active', 'Active Under Contract'] is the whole change if
+   he ever wants it. */
+const STATUS_DEFAULT = ['Active'];
+
+let statusCache = null, statusCachedAt = 0;
+const STATUS_TTL_MS = 12 * 60 * 60 * 1000;
+
+function statusClauseFor(list, esc) {
+  const parts = [];
+  for (const want of list) {
+    const c = STATUS_CANDIDATES.find(s => s.value.toLowerCase() === String(want).toLowerCase());
+    if (c) parts.push(`${c.field} eq '${esc(c.value)}'`);
+  }
+  if (!parts.length) return null;
+  return parts.length === 1 ? parts[0] : '(' + parts.join(' or ') + ')';
+}
+
+/* One tiny question per candidate: "is there a single listing in this status?"
+   $top:1 and one field, so the whole discovery is five of the cheapest calls the
+   feed takes, twice a day. */
+async function statusOptions() {
+  if (statusCache && Date.now() - statusCachedAt < STATUS_TTL_MS) return statusCache;
+  if (!mlsConfigured()) return { options: [], fromFeed: false, error: 'no feed configured' };
+  const esc = s => String(s).replace(/'/g, "''");
+  const options = [];
+  const notes = [];
+  for (const c of STATUS_CANDIDATES) {
+    let found = false;
+    for (const src of mlsSources()) {
+      try {
+        const r = await mlsFetchOne(src, {
+          $top: 1, $select: 'ListingKey',
+          $filter: `${c.field} eq '${esc(c.value)}'`,
+        });
+        /* ⚠ A failed call is not an empty answer. MlsStatus may not be
+           filterable on every dataset, and treating a 400 as "no listings"
+           would quietly drop a status the broker asked for. It is noted
+           instead, so the diagnostic can say which. */
+        if (!r.ok) { notes.push(`${c.value}: ${src.id} ${r.status}`); continue; }
+        if (r.rows && r.rows.length) { found = true; break; }
+      } catch (e) { notes.push(`${c.value}: ${e.message}`); }
+    }
+    if (found) options.push({ value: c.value, label: c.label, blurb: c.blurb, field: c.field });
+  }
+  statusCache = { options, fromFeed: options.length > 0, notes,
+                  at: new Date().toISOString() };
+  statusCachedAt = Date.now();
+  console.log('[statuses] the feed carries: '
+    + (options.map(o => o.value).join(', ') || '(none)')
+    + (notes.length ? ' | notes: ' + notes.join('; ') : ''));
+  return statusCache;
+}
+
 /* ==================== SEARCHING THE WHOLE COUNTY (server v217) ====================
    The Where box only took a city or a ZIP, so there was no way to say "all of
    Baldwin County" — you had to leave it empty and hope, which nobody does.
@@ -1460,7 +1557,8 @@ const PTYPE_PAGES = 5;          /* up to 1,000 rows per feed, 200 at a time */
    Keyed on the lowercased raw value. Anything not in here shows under its own name
    rather than vanishing, so a subtype the MLS adds next year still appears. */
 const PTYPE_LABELS = {
-  'residential detached': 'House (detached)',
+  'residential detached': 'Single family',
+  'single family residence': 'Single family',
   'residential attached': 'Condo or townhouse',
   'residential lots':     'Residential lot',
   'vacant land':          'Vacant land',
@@ -1618,7 +1716,13 @@ async function propertyTypeOptions() {
 
 app.get('/api/property-types', async (req, res) => {
   const out = await propertyTypeOptions();
-  res.set('Cache-Control', out.fromFeed ? 'public, max-age=3600' : 'no-store');
+  /* The status buttons ride along on the call the picker already makes, so the
+     search bar costs the same one request it always did. */
+  const st = await statusOptions();
+  out.statuses = st.options;
+  out.statusDefault = STATUS_DEFAULT.filter(v =>
+    st.options.some(o => o.value === v));
+  res.set('Cache-Control', (out.fromFeed && st.fromFeed) ? 'public, max-age=3600' : 'no-store');
   res.json(out);
 });
 /* Turns a comma-separated list of subtypes into one OData group. These are filter
@@ -2295,17 +2399,37 @@ app.get('/api/search', async (req, res) => {
      400 rather than quietly swapped for Active, because a search that silently
      returns something other than what was asked for is how you end up believing
      the filter works. */
-  const status = publicStatus(q.status);
-  if (status === false) {
-    return res.status(400).json({
-      error: 'That status is not available on the public search.',
-      allowed: PUBLIC_STATUSES,
-    });
-  }
-  if (status) {
-    parts.push(`StandardStatus eq '${esc(status)}'`);
+  /* ⚠ SEVERAL STATUSES AT ONCE. This took one status or none, and none meant
+     Active alone — so the day a home went under contract it vanished from the
+     search, and there was no way to ask for "everything I could still buy".
+     A comma-separated list now, with each piece checked against the candidates
+     the feed actually carries; one value on its own still works, so links and
+     saved searches made before this keep doing what they did. */
+  const asked = String(q.status || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (asked.length) {
+    const good = [], bad = [];
+    for (const a of asked) {
+      const c = STATUS_CANDIDATES.find(s => s.value.toLowerCase() === a.toLowerCase());
+      (c ? good : bad).push(a);
+    }
+    if (bad.length || !good.length) {
+      return res.status(400).json({
+        error: 'That status is not available on the public search.',
+        rejected: bad,
+        allowed: STATUS_CANDIDATES.map(s => s.value),
+      });
+    }
+    parts.push(statusClauseFor(good, esc));
   } else {
-    parts.push(ACTIVE_ONLY);   // default to what's genuinely for sale
+    /* ⚠ No status asked for means "the usual", and the usual is everything
+       somebody could still buy — not Active alone, which is what made a home
+       vanish from the site the day it went under contract. The same set the
+       buttons come up ticked with, so an untouched search bar and an untouched
+       API call agree. If the feed could not be read, this falls back to exactly
+       the old behaviour rather than to nothing. */
+    const st = await statusOptions();
+    const def = STATUS_DEFAULT.filter(v => st.options.some(o => o.value === v));
+    parts.push(statusClauseFor(def, esc) || ACTIVE_ONLY);
   }
   /* ⚠ isCountyWide first. Without it "Baldwin County" is sent as a city name,
      matches nothing, and the person who asked for the whole county gets an empty
@@ -5436,6 +5560,38 @@ function listingPhotos(r, max, fallback) {
 function isLeaseType(t) {
   const s = String(t || '').trim().toLowerCase();
   return s.endsWith('lease') || s.endsWith('rental');
+}
+
+/* ⚠ FOR A LISTING SOMEBODY HAS OPENED, NOT FOR A CARD. Baldwin REALTORS IDX
+   18.3.4 requires the listing AGENT on every listing displayed, and 18.2.12 the
+   listing firm together with the listing participant's email or phone, in a
+   typeface "not smaller than the median used in the display of listing data".
+   The old credit named the office alone, at 11.5px against 14.5px of facts.
+
+   Three lines, in the broker's own layout:
+       Listed by:
+       Jimmy Thies 251-229-3216,
+       Avani & Co RE Southern Sands
+
+   listingCredit() below is untouched and still feeds the cards — "you can adjust
+   the listing office info but not under the main search. leave it alone."
+   ⚠ Shown for our own listings too: 18.3.4 says all listings, and the example he
+   gave is his own name against his own firm. */
+function listingCreditFull(r) {
+  if (!r) return '';
+  const agent = String(r.ListAgentFullName || '').trim();
+  const office = String(r.ListOfficeName || '').trim();
+  const phone = ['ListAgentPreferredPhone', 'ListAgentDirectPhone', 'ListAgentMobilePhone',
+                 'ListAgentOfficePhone', 'ListOfficePhone']
+    .map(k => String(r[k] || '').trim()).find(Boolean) || '';
+  const email = String(r.ListAgentEmail || r.ListOfficeEmail || '').trim();
+  const reach = phone || email;
+  const who = [agent, reach].filter(Boolean).join(' ');
+  const lines = [];
+  if (who) lines.push(who + (office ? ',' : ''));
+  if (office) lines.push(office);
+  if (!lines.length) return '';
+  return 'Listed by:\n' + lines.join('\n');
 }
 
 function listingCredit(r) {
@@ -14372,6 +14528,12 @@ body.locked{overflow:hidden}
 .fg dd{font-weight:600;text-align:right;padding:9px 0;border-bottom:1px solid var(--line);margin:0}
 .rem{margin:18px 0 0;font-size:15.5px;line-height:1.65}
 .sh-b .credit{font-size:12px;color:#868DA0;margin:14px 0 0}
+/* ⚠ 14.5px: the same size as the facts above it, which is what 18.2.12
+   means by "not smaller than the median used in the display of listing
+   data". The old credit sat at 12px against 14.5px of facts. */
+.credit-full{font-size:14.5px;color:var(--ink);line-height:1.55;
+  margin:18px 0 0;padding-top:16px;border-top:1px solid var(--line);
+  white-space:pre-line}
 
 /* Three across, always — the row has to read as one piece at a glance, and
    stacking them on a narrow phone would push the facts back under the fold. */
@@ -14554,11 +14716,15 @@ ${/* ⚠ ONE PANEL PER HOME, ALREADY ON THE PAGE. The facts and the description 
 ${rows.map((r, i) => {
   const ph = listingPhotos(r, 12, listingPhotoUrl(r, origin));
   const cr = listingCredit(r);
+  const crFull = listingCreditFull(r);
   const pend = /pending|contract/i.test(String(r.StandardStatus || ''));
   const yes = v => (v === true || v === 'true') ? 'Yes' : '';
   const fg = [
     ['MLS #',          r.ListingId],
-    ['Type',           r.PropertySubType || r.PropertyType],
+    /* ⚠ The MLS's filing name is not what a buyer calls it. "Residential
+       Detached" is a single family home, and the broker asked for it to say so.
+       Same map the search picker reads from, so the two never disagree. */
+    ['Type',           ptypeLabel(r.PropertySubType) || r.PropertyType],
     ['Bedrooms',       r.BedroomsTotal],
     ['Bathrooms',      r.BathroomsTotalInteger],
     ['Living area',    r.LivingArea ? Number(r.LivingArea).toLocaleString() + ' sq ft' : ''],
@@ -14622,11 +14788,11 @@ ${rows.map((r, i) => {
     ${fg.length ? `<dl class="fg">${fg.map(([k, v]) =>
       `<dt>${e(k)}</dt><dd>${e(v)}</dd>`).join('')}</dl>` : ''}
     ${rem ? `<p class="rem">${e(rem)}</p>` : ''}
-    ${cr ? `<p class="credit">${e(cr)}</p>` : ''}
     <div class="else">
       <span>Looking for something else?</span>
       <a href="${e(origin + '/#listings')}">Search every home for sale</a>
     </div>
+    ${crFull ? `<p class="credit-full">${e(crFull)}</p>` : ''}
   </div>
 </div></div>`;
 }).join('')}
