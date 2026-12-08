@@ -1895,7 +1895,7 @@ header.stuck .nav-agent:hover{color:var(--gold-deep) !important}
          tap on a control the person cannot see. It looked broken. The list below is
          built and positioned by us, so it behaves the same everywhere. -->
     <input id="f-city" list="city-options"
-      placeholder="Address, city, ZIP, or all of Baldwin County"
+      placeholder="Town, address, ZIP &mdash; or several towns, comma separated"
       autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
       autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false"
       oninput="cityHint(this.value)" onfocus="cityHint(this.value)"
@@ -2037,6 +2037,7 @@ Call Jimmy · 251-229-3216
 <h2>Featured listings</h2>
 <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
 <div class="count mono" id="listing-count">— homes</div>
+<button class="save-search-btn" id="pick-all-btn" onclick="pickAllOnPage()">&#10003; Select all</button>
 <button class="save-search-btn" id="map-toggle" onclick="toggleMap()">&#9906; Map</button>
 <button class="save-search-btn" onclick="saveCurrentSearch()">☆ Save this search</button>
 </div>
@@ -5287,6 +5288,7 @@ function togglePick(key, ev){
   pickSave();
   pickPaintAll();
   pickBar();
+  pickAllLabel();
 }
 
 /* Repaint the boxes in place rather than re-rendering the grid: a full
@@ -5316,7 +5318,66 @@ function pickBar(){
 
 function clearPicked(){
   PICKED = []; window.PICKED = PICKED;
-  pickSave(); pickPaintAll(); pickBar();
+  pickSave(); pickPaintAll(); pickBar(); pickAllLabel();
+}
+
+/* ---------- select everything on the page ----------
+   Picking two dozen homes one tick at a time is the kind of thing that stops
+   people using a feature at all. This takes whatever the grid is currently
+   showing — after the filters, so it is exactly what is on screen — and picks
+   it in one go.
+
+   ⚠ It reads the grid, not the search results. Those differ: the grid shows
+   the first `visibleCount` of a longer result set, and picking rows the person
+   cannot see would be picking things they never chose. What is on the page is
+   what gets picked. */
+function pageKeys(){
+  return Array.from(document.querySelectorAll('#listing-grid [data-pick]'))
+    .map(el => String(el.getAttribute('data-pick')))
+    .filter(Boolean);
+}
+
+function pickAllOnPage(){
+  const keys = pageKeys();
+  if(!keys.length){
+    if(typeof showToast === 'function') showToast('No homes on the page to select yet.');
+    return;
+  }
+  const allOn = keys.every(isPicked);
+
+  if(allOn){
+    /* Everything here is already picked, so the button becomes its own undo —
+       and only for THIS page, leaving anything picked elsewhere alone. */
+    PICKED = PICKED.filter(k => keys.indexOf(k) === -1);
+  } else {
+    const room = PICK_MAX - PICKED.length;
+    const toAdd = keys.filter(k => !isPicked(k));
+    if(room <= 0){
+      if(typeof showToast === 'function')
+        showToast('Your list is already full at ' + PICK_MAX + ' homes.');
+      return;
+    }
+    PICKED = PICKED.concat(toAdd.slice(0, room));
+    /* Say so rather than silently dropping the rest — a list quietly missing
+       six homes is worse than being told it would not fit. */
+    if(toAdd.length > room && typeof showToast === 'function')
+      showToast('Added ' + room + '. A list holds ' + PICK_MAX
+                + ', so ' + (toAdd.length - room) + ' did not fit.');
+  }
+
+  window.PICKED = PICKED;
+  pickSave(); pickPaintAll(); pickBar(); pickAllLabel();
+}
+
+/* The button says what it will do next, not what it did last. */
+function pickAllLabel(){
+  const btn = document.getElementById('pick-all-btn');
+  if(!btn) return;
+  const keys = pageKeys();
+  const allOn = keys.length > 0 && keys.every(isPicked);
+  btn.innerHTML = allOn ? '&#10005; Clear page' : '&#10003; Select all';
+  btn.disabled = keys.length === 0;
+  btn.style.opacity = keys.length === 0 ? '.5' : '';
 }
 
 /* ⚠ The list is created on the SERVER and shared as one short link. The
@@ -5549,7 +5610,7 @@ maybeAutoOpenListingFromURL(filtered);
 
 /* The tray reflects a selection that may have been made in an earlier search,
    or in an earlier visit — it is kept in localStorage on purpose. */
-try{ pickBar(); pickPaintAll(); }catch(e){}
+try{ pickBar(); pickPaintAll(); pickAllLabel(); }catch(e){}
 }
 
 async function maybeAutoOpenListingFromURL(listings){
@@ -10122,12 +10183,40 @@ function clearMoreFilters(){
   runSearch();
 }
 
+/* ---------- several towns in one search ----------
+   You can type "Gulf Shores, Foley" and get both. The server takes places
+   separated by a pipe, so the comma list is translated here.
+
+   ⚠ The translation only happens when EVERY piece is a town this county
+   actually has. A comma is part of ordinary addresses — "2400 Callaway Road,
+   Gulf Shores" — and splitting one of those would search for a street and a
+   town as two unrelated places and return nothing. Checking each piece against
+   the real town list means an address can never be mistaken for a list, and
+   anything unrecognised is left exactly as typed. */
+function knownTowns(){
+  const dl = document.getElementById('city-options');
+  if(!dl) return [];
+  return Array.from(dl.options)
+    .map(o => String(o.value || '').trim().toLowerCase())
+    .filter(Boolean);
+}
+
+function citiesParam(raw){
+  const s = String(raw || '').trim();
+  if(s.indexOf(',') === -1) return s;
+  const pieces = s.split(',').map(p => p.trim()).filter(Boolean);
+  if(pieces.length < 2) return s;
+  const towns = knownTowns();
+  const allTowns = pieces.every(p => towns.indexOf(p.toLowerCase()) !== -1);
+  return allTowns ? pieces.join('|') : s;
+}
+
 async function runServerSearch(append){
   const f = currentFilters();
   if(!append){ SEARCH_SKIP = 0; SEARCH_RESULTS = []; }
   const params = new URLSearchParams(Object.assign({
     ptype: (typeof CURRENT_PTYPE !== 'undefined' ? CURRENT_PTYPE : ''),
-    city: f.city, beds: f.beds, status: f.status,
+    city: citiesParam(f.city), beds: f.beds, status: f.status,
     min: f.min.replace(/[^0-9]/g,''), max: f.max.replace(/[^0-9]/g,''),
     top: SEARCH_PAGE, skip: SEARCH_SKIP,
   }, extraFilters()));
