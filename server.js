@@ -10311,7 +10311,7 @@ app.get('/api/health', async (req, res) => {
   res.set('Cache-Control', 'no-store, must-revalidate');
   res.json({
     ok: true,
-    serverVersion: 'v241',
+    serverVersion: 'v243',
     photoHosts: [...photoHostsSeen],
     /* ⚠ Read this when the site has been quiet for a while. `lastAt` more than
        a few hours old, or `lastOk` false, means the heartbeat is not keeping the
@@ -13903,61 +13903,160 @@ ${hero ? `<meta property="og:image" content="${e(hero)}">` : ''}
 <meta name="twitter:card" content="${hero ? 'summary_large_image' : 'summary'}">
 <link rel="canonical" href="${e(canon)}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Public+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{--ink:#141A3C;--marsh:#171F63;--sand:#FBF9F5;--line:rgba(20,26,60,.14)}
+/* ⚠ This page is NOT a search result. It is one person handing a few homes to
+   another, and it should read that way: the sender named like a human being,
+   the photographs big enough to be worth opening, and the brokerage's own
+   royal blue and gold rather than the neutral grey of a system page.
+   The old version used small thumbnails, an all-caps eyebrow and facts strung
+   together with middle dots — the look of something generated rather than
+   chosen. */
+:root{
+  --navy:#1F2985;        /* measured off the sign */
+  --navy-deep:#161D5E;
+  --gold:#E6BB6E;
+  --gold-ink:#8A6520;
+  --paper:#FCFAF6;
+  --ink:#171A2E;
+  --quiet:#5D6479;
+  --line:rgba(23,26,46,.13);
+}
 *{box-sizing:border-box}
-body{margin:0;background:var(--sand);color:var(--ink);
-  font-family:'Public Sans',system-ui,sans-serif;line-height:1.6}
-.w{max-width:760px;margin:0 auto;padding:34px 22px 64px}
-.eb{font-size:11px;letter-spacing:.17em;text-transform:uppercase;color:#7A8199;margin-bottom:8px}
-h1{font-family:'Fraunces',Georgia,serif;font-weight:400;font-size:31px;line-height:1.18;margin:0 0 6px}
-.sub{color:#5A6178;font-size:15px;margin:0 0 26px}
-.note{background:#fff;border-left:3px solid #C89B4E;padding:13px 16px;margin:0 0 26px;font-size:15px}
-.it{display:flex;gap:16px;background:#fff;border:1px solid var(--line);border-radius:3px;
-  padding:14px;margin:0 0 14px;text-decoration:none;color:inherit}
-.it img{width:132px;height:100px;object-fit:cover;border-radius:2px;flex:0 0 auto;background:#E8EEF2}
-.it .b{flex:1;min-width:0}
-.it h2{font-family:'Fraunces',Georgia,serif;font-weight:400;font-size:18px;margin:0 0 3px}
-.it .p{font-family:'Fraunces',Georgia,serif;font-size:20px;color:var(--marsh);margin:0 0 4px}
-.it .m{font-size:13px;color:#5A6178}
-.it .c{font-size:11.5px;color:#7A8199;margin-top:6px}
-.gone{font-size:13.5px;color:#5A6178;margin:0 0 20px}
-.btn{display:inline-block;background:var(--marsh);color:#fff;text-decoration:none;
-  padding:14px 26px;border-radius:4px;font-weight:700;font-size:15px;margin-top:8px}
-.ft{font-size:13px;color:#5A6178;margin-top:26px;padding-top:18px;
-  border-top:1px solid var(--line);line-height:1.7}
-@media(max-width:520px){.it{flex-direction:column}.it img{width:100%;height:180px}h1{font-size:25px}}
-</style></head><body><div class="w">
-<div class="eb">${e(BROKERAGE_NAME)}</div>
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font-family:'Public Sans',system-ui,-apple-system,sans-serif;
+  font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+
+.masthead{background:var(--navy);color:#fff;padding:26px 22px 24px}
+.masthead .in{max-width:860px;margin:0 auto}
+.mark{font-family:'Fraunces',Georgia,serif;font-weight:400;font-size:27px;
+  letter-spacing:.012em;color:var(--gold);margin:0;line-height:1.1}
+.mark small{display:block;font-family:'Public Sans',sans-serif;font-weight:500;
+  font-size:11.5px;letter-spacing:.2em;color:rgba(255,255,255,.72);margin-top:7px}
+
+.w{max-width:1140px;margin:0 auto;padding:34px 20px 64px}
+
+h1{font-family:'Fraunces',Georgia,serif;font-weight:400;font-size:clamp(25px,4.4vw,34px);
+  line-height:1.15;margin:0 0 8px;letter-spacing:-.005em}
+.from{font-size:15.5px;color:var(--quiet);margin:0 0 24px}
+.from b{font-weight:600;color:var(--ink)}
+
+.note{background:#fff;border:1px solid var(--line);border-left:3px solid var(--gold);
+  border-radius:3px;padding:14px 16px;margin:0 0 26px;font-size:15.5px;line-height:1.6}
+
+/* ⚠ DENSITY IS THE POINT. The first version gave every home a full-width band
+   with a 300px photograph, so six homes made a page nobody scrolled to the end
+   of — the broker's words were "it's too long". Both references he sent are
+   dense: a thumbnail-and-row table, and a multi-column card grid.
+   So: compact rows on a phone, where a column of wide cards is worst, and a
+   grid of small cards on a screen with room for three or four across. */
+.homes{display:grid;gap:10px;margin:0 0 26px}
+
+.it{display:grid;grid-template-columns:112px 1fr;background:#fff;
+  border:1px solid var(--line);border-radius:4px;overflow:hidden;
+  text-decoration:none;color:inherit;
+  transition:border-color .18s ease, box-shadow .18s ease}
+.it:hover,.it:focus-visible{border-color:var(--navy);
+  box-shadow:0 6px 18px rgba(31,41,133,.12)}
+.it:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.shot{display:block;width:100%;height:100%;min-height:96px;object-fit:cover;background:#E7EBF2}
+.noshot{display:flex;align-items:center;justify-content:center;min-height:96px;
+  background:#EEF1F7;color:#8A91A6;font-size:12px;text-align:center;padding:6px}
+.b{padding:11px 13px;min-width:0}
+.price{font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:20px;
+  color:var(--navy);line-height:1.1;margin:0 0 2px}
+.addr{font-family:'Public Sans',sans-serif;font-weight:600;font-size:15px;
+  line-height:1.3;margin:0 0 1px;overflow-wrap:anywhere}
+.town{font-size:13.5px;color:var(--quiet);margin:0}
+.facts{margin:7px 0 0;font-size:13.5px;color:var(--quiet);
+  display:flex;flex-wrap:wrap;gap:3px 15px}
+.facts b{font-weight:600;color:var(--ink)}
+.status{display:inline-block;margin-top:8px;font-size:11.5px;font-weight:600;
+  color:var(--gold-ink);background:#FBF2E1;border-radius:2px;padding:2px 8px}
+.credit{font-size:11.5px;color:#868DA0;margin:8px 0 0;line-height:1.45}
+
+.gone{font-size:14.5px;color:var(--quiet);background:#fff;border:1px solid var(--line);
+  border-radius:3px;padding:12px 14px;margin:0 0 26px}
+
+.more{display:inline-block;background:var(--navy);color:#fff;text-decoration:none;
+  padding:13px 26px;border-radius:3px;font-weight:600;font-size:15px}
+.more:hover{background:var(--navy-deep)}
+.more:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+
+.ft{margin-top:40px;padding-top:20px;border-top:1px solid var(--line);
+  font-size:12.5px;color:var(--quiet);line-height:1.7}
+.ft a{color:var(--navy)}
+.ft .firm{font-weight:600;color:var(--ink)}
+
+/* From here up there is room for columns, so the rows become cards and the
+   photograph goes back on top where it can be seen properly. */
+@media(min-width:680px){
+  .homes{grid-template-columns:repeat(auto-fill,minmax(248px,1fr));gap:16px}
+  .it{display:block}
+  .shot,.noshot{width:100%;height:auto;aspect-ratio:16/10;min-height:0}
+  .b{padding:14px 15px 16px}
+  .price{font-size:22px}
+  .addr{font-size:15.5px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+
+<header class="masthead"><div class="in">
+  <p class="mark">Avani &amp; Co.<small>REAL ESTATE SOUTHERN SANDS</small></p>
+</div></header>
+
+<div class="w">
 <h1>${e(title)}</h1>
-<p class="sub">${rows.length ? e(`${rows.length} ${rows.length === 1 ? 'home' : 'homes'}${by}`) : 'Nothing to show'}</p>
+<p class="from">${rows.length
+  ? (rec.agentName
+      ? `Picked for you by <b>${e(rec.agentName)}</b>`
+      : `${rows.length} ${rows.length === 1 ? 'home' : 'homes'} to look at`)
+  : 'These homes have come off the market.'}</p>
 ${rec.note ? `<div class="note">${e(rec.note)}</div>` : ''}
+
+<div class="homes">
 ${rows.map(r => {
   const img = listingPhotoUrl(r, origin);
-  const bits = [r.BedroomsTotal ? r.BedroomsTotal + ' bd' : '',
-                r.BathroomsTotalInteger ? r.BathroomsTotalInteger + ' ba' : '',
-                r.LivingArea ? Number(r.LivingArea).toLocaleString() + ' sq ft' : '']
-               .filter(Boolean).join(' · ');
+  const facts = [
+    r.BedroomsTotal ? `<span><b>${e(r.BedroomsTotal)}</b> bed</span>` : '',
+    r.BathroomsTotalInteger ? `<span><b>${e(r.BathroomsTotalInteger)}</b> bath</span>` : '',
+    r.LivingArea ? `<span><b>${e(Number(r.LivingArea).toLocaleString())}</b> sq ft</span>` : '',
+    r.YearBuilt ? `<span>Built <b>${e(r.YearBuilt)}</b></span>` : '',
+  ].filter(Boolean).join('');
   const cr = listingCredit(r);
+  const pending = /pending|contract/i.test(String(r.StandardStatus || ''));
   return `<a class="it" href="${e(origin + '/listing/' + encodeURIComponent(r.ListingKey)
       + (rec.agentSlug ? '?agent=' + encodeURIComponent(rec.agentSlug) : ''))}">
-    ${img ? `<img src="${e(img)}" alt="${e(r.UnparsedAddress || 'Listing')}" loading="lazy">` : ''}
+    ${img
+      ? `<img class="shot" src="${e(img)}" alt="${e(r.UnparsedAddress || 'Listing')}" loading="lazy">`
+      : `<div class="noshot">Photo on request</div>`}
     <div class="b">
-      <div class="p">${e(money(r.ListPrice))}</div>
-      <h2>${e(r.UnparsedAddress || 'Address on request')}</h2>
-      <div class="m">${e([r.City, r.StandardStatus].filter(Boolean).join(' · '))}${bits ? ' · ' + e(bits) : ''}</div>
-      ${cr ? `<div class="c">${e(cr)}</div>` : ''}
+      <p class="price">${e(money(r.ListPrice))}</p>
+      <h2 class="addr">${e(r.UnparsedAddress || 'Address on request')}</h2>
+      <p class="town">${e(r.City || '')}</p>
+      ${facts ? `<div class="facts">${facts}</div>` : ''}
+      ${pending ? `<span class="status">Under contract</span>` : ''}
+      ${cr ? `<p class="credit">${e(cr)}</p>` : ''}
     </div></a>`;
 }).join('')}
+</div>
+
 ${/* ⚠ Said out loud. A list is re-read from the feed every time it is opened, so
      a home that sold since it was sent simply is not here — and silently showing
      five where six were sent makes the sender look careless. */''}
 ${gone > 0 ? `<p class="gone">${gone === 1
-  ? 'One home on this list is no longer available.'
-  : `${gone} homes on this list are no longer available.`}</p>` : ''}
-<a class="btn" href="${e(origin + '/#listings')}">See everything for sale</a>
-<div class="ft">${e(BROKERAGE_NAME)} &middot; ${e(BROKERAGE_PHONE)}<br>${e(mlsIdxDisclaimer())}</div>
+  ? 'One home from this list has sold or come off the market since it was sent.'
+  : `${gone} homes from this list have sold or come off the market since it was sent.`}</p>` : ''}
+
+<a class="more" href="${e(origin + '/#listings')}">See everything for sale</a>
+
+<div class="ft">
+  <span class="firm">${e(BROKERAGE_NAME)}</span><br>
+  <a href="tel:${e(String(BROKERAGE_PHONE).replace(/[^0-9]/g, ''))}">${e(BROKERAGE_PHONE)}</a><br><br>
+  ${e(mlsIdxDisclaimer())}
+</div>
 </div></body></html>`);
 });
 
