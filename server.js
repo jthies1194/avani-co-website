@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v246';
+const SERVER_VERSION = 'v248';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -408,6 +408,20 @@ function requireSupabase(res) {
 // let the server enforce who may see what rather than trusting the browser.
 const SESSION_HOURS = 12;
 
+/* ⚠ "REMEMBER ME ON THIS COMPUTER" DID NOTHING ON THIS SIDE.
+   All the tick box ever decided was localStorage over sessionStorage in the
+   browser, so the token survived closing the tab — and then the server expired
+   EVERY session at twelve hours regardless. That is why the broker was signing
+   in again every time he came back, on his phone and his desktop both, having
+   ticked the box on each of them.
+   A remembered session now lasts thirty days, and it SLIDES: any day it is used,
+   the thirty days start again, so a session in regular use never asks twice.
+   Not remembered still means twelve hours, which is the right answer for a
+   borrowed or shared machine. */
+const REMEMBER_DAYS = 30;
+const sessionLifeMs = remember =>
+  remember ? REMEMBER_DAYS * 86400 * 1000 : SESSION_HOURS * 3600 * 1000;
+
 function newToken() {
   return 'sess_' + Date.now().toString(36) + '_' +
     Array.from({ length: 4 }, () => Math.random().toString(36).slice(2, 10)).join('');
@@ -445,13 +459,14 @@ function cacheSession(token, rec) {
 
 function uncacheSession(token) { if (token) sessionCache.delete(token); }
 
-async function createSession(agent) {
+async function createSession(agent, remember) {
   const token = newToken();
   const rec = {
     agentId: agent.id, role: agent.role || 'agent', name: agent.name || '',
     email: agent.email || '',            // so replies to a sent flyer reach the agent
     createdAt: new Date().toISOString(),
-    expiresAt: new Date(Date.now() + SESSION_HOURS * 3600 * 1000).toISOString(),
+    remember: !!remember,
+    expiresAt: new Date(Date.now() + sessionLifeMs(remember)).toISOString(),
   };
   /* ⚠ The return value used to be thrown away. setSetting answers false on a
      failed write, so when the database was refusing writes this function handed
@@ -473,6 +488,23 @@ function sessionLive(rec) {
   return true;
 }
 
+/* A remembered session in regular use is pushed back out to its full thirty days.
+   ⚠ At most once a day, and never awaited. Writing on every authenticated
+   request would put the database back in the path of all of them, which is the
+   thing the session cache above exists to avoid; and a failed renewal is not
+   worth failing a request over, because the session is live either way. */
+function maybeRenew(token, rec) {
+  try {
+    if (!rec || !rec.remember || !rec.expiresAt) return;
+    const left = new Date(rec.expiresAt).getTime() - Date.now();
+    if (!(left < (REMEMBER_DAYS - 1) * 86400 * 1000)) return;   // already renewed today
+    rec.expiresAt = new Date(Date.now() + sessionLifeMs(true)).toISOString();
+    cacheSession(token, rec);
+    Promise.resolve(setSetting('session:' + token, rec)).catch(e =>
+      console.warn('[session] renewal not saved:', e && e.message));
+  } catch (e) { console.warn('[session] renewal threw:', e.message); }
+}
+
 async function getSession(req) {
   const hdr = req.headers.authorization || '';
   const token = hdr.startsWith('Bearer ') ? hdr.slice(7).trim() : '';
@@ -482,7 +514,7 @@ async function getSession(req) {
      so a cached session is not a longer-lived one. */
   const hit = sessionCache.get(token);
   if (hit) {
-    if (sessionLive(hit)) return hit;
+    if (sessionLive(hit)) { maybeRenew(token, hit); return hit; }
     uncacheSession(token);
     return null;
   }
@@ -490,6 +522,7 @@ async function getSession(req) {
   const rec = await getSetting('session:' + token);
   if (!sessionLive(rec)) return null;
   cacheSession(token, rec);
+  maybeRenew(token, rec);
   return rec;
 }
 
@@ -7607,7 +7640,8 @@ app.post('/api/agent/setup', async (req, res) => {
     const password_hash = hashPassword(password);
     const { error } = await supabase.from('agents').insert({ id, name, email: normalizedEmail, password_hash, role: 'broker' });
     if (error) return res.status(500).json({ error: error.message });
-    const sess = await createSession({ id, name, role: 'broker' });
+    const sess = await createSession({ id, name, role: 'broker' },
+                                     !!(req.body || {}).remember);
     res.json({ ok: true, agent: { id, name, email: normalizedEmail, phone: '', role: 'broker' }, token: sess.token, expiresAt: sess.expiresAt });
   } catch (e) {
     res.status(500).json({ error: e.message });
@@ -7752,7 +7786,8 @@ app.post('/api/agent/login', async (req, res) => {
       if (stampErr) console.warn('[login] last_login not stamped:', stampErr.message);
     } catch (e) { console.warn('[login] last_login threw:', e.message); }
 
-    const sess = await createSession(data);
+    /* The tick box on the sign-in form, honored at last. */
+    const sess = await createSession(data, !!(req.body || {}).remember);
     res.json({
       ok: true, agent: agentPublic(data), token: sess.token, expiresAt: sess.expiresAt,
       /* False means the session is held in this process only: it works now and
@@ -14094,10 +14129,26 @@ app.get('/list/:id', async (req, res, next) => {
   const rentalsDropped = (leases && leases < rows.length) ? leases : 0;
   if (rentalsDropped) rows = rows.filter(r => !isLeaseType(r.PropertyType));
 
-  /* ⚠ Rentals removed are NOT "no longer available". That line tells the
-     recipient a home has sold or come off the market; counting a rental we chose
-     not to show would make it say something untrue. */
-  const gone = rec.keys.length - rows.length - rentalsDropped;
+  /* ⚠ A FORWARDED SELECTION. The person who received the list ticks the homes
+     worth passing on and shares them; that share is this same page with
+     ?only=<keys>. No new record is written and no new id is minted — a share
+     cannot create anything, which keeps a public page from being a way to fill
+     the database. The keys are honored only where they are already IN this list,
+     so the address bar cannot be edited into a viewer for anything else.
+     The broker's name travels with it, so a list forwarded from friend to friend
+     still carries his contact form rather than becoming an anonymous screenshot. */
+  const onlyAsked = String(req.query.only || '').split(',')
+    .map(s => s.trim()).filter(Boolean).slice(0, LIST_MAX);
+  const onlySet = new Set(onlyAsked.filter(k => rec.keys.includes(k)));
+  const allCount = rows.length;
+  if (onlySet.size) rows = rows.filter(r => onlySet.has(r.ListingKey));
+  const subset = onlySet.size > 0 && rows.length < allCount;
+
+  /* ⚠ Rentals removed are NOT "no longer available", and neither is a home the
+     sender chose not to forward. That line tells the recipient a home has sold or
+     come off the market; counting either of these would make it say something
+     untrue. */
+  const gone = subset ? 0 : rec.keys.length - rows.length - rentalsDropped;
   /* Whoever sent the list is who the recipient should be able to reach from it. */
   const sender = await agentBySlugFull(String(rec.agentSlug || '').trim());
   const senderName = (sender && sender.name) || rec.agentName || '';
@@ -14158,7 +14209,7 @@ body{margin:0;background:var(--paper);color:var(--ink);
 .mark small{display:block;font-family:'Public Sans',sans-serif;font-weight:500;
   font-size:11.5px;letter-spacing:.2em;color:rgba(255,255,255,.72);margin-top:7px}
 
-.w{max-width:1140px;margin:0 auto;padding:34px 20px 64px}
+.w{max-width:1140px;margin:0 auto;padding:34px 20px 96px}  /* foot room for the share bar */
 
 h1{font-family:'Fraunces',Georgia,serif;font-weight:400;font-size:clamp(25px,4.4vw,34px);
   line-height:1.15;margin:0 0 8px;letter-spacing:-.005em}
@@ -14167,6 +14218,21 @@ h1{font-family:'Fraunces',Georgia,serif;font-weight:400;font-size:clamp(25px,4.4
 
 .note{background:#fff;border:1px solid var(--line);border-left:3px solid var(--gold);
   border-radius:3px;padding:14px 16px;margin:0 0 26px;font-size:15.5px;line-height:1.6}
+
+/* ⚠ THE HEADER WAS COSTING MOST OF THE FIRST SCREEN. The homes themselves are
+   compact — 163px each — but the masthead, the title, the sender's line and the
+   note between them pushed the first home 630px down a 844px phone screen, so
+   only two homes were in front of somebody who had just opened the link. Trimmed
+   on a phone only; a desktop has the room and keeps the larger setting. */
+@media(max-width:679px){
+  .masthead{padding:16px 18px 15px}
+  .mark{font-size:22px}
+  .mark small{font-size:10px;letter-spacing:.17em;margin-top:5px}
+  .w{padding:18px 16px 92px}
+  h1{font-size:21px;margin:0 0 4px}
+  .from{font-size:14.5px;margin:0 0 14px}
+  .note{padding:11px 13px;margin:0 0 14px;font-size:14.5px;line-height:1.5}
+}
 
 /* ⚠ DENSITY IS THE POINT. The first version gave every home a full-width band
    with a 300px photograph, so six homes made a page nobody scrolled to the end
@@ -14320,6 +14386,46 @@ form.ask button{background:var(--navy);color:#fff;border:0;border-radius:3px;
 .lb-c{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);color:#fff;
   font-size:13px;background:rgba(255,255,255,.14);border-radius:2px;padding:5px 11px}
 
+/* ---------- tick a home, pass it on ---------- */
+.row{position:relative;display:block}
+.pick{position:absolute;top:7px;left:7px;z-index:3;width:36px;height:36px;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+  background:rgba(255,255,255,.93);border-radius:3px;
+  box-shadow:0 1px 4px rgba(20,26,60,.28)}
+.pick input{width:19px;height:19px;margin:0;cursor:pointer;accent-color:#1F2985}
+.subset{margin:0 0 18px;font-size:13.5px;color:var(--quiet)}
+.subset a{color:var(--navy);font-weight:600}
+
+#bar{position:fixed;left:12px;right:12px;bottom:12px;z-index:20;
+  background:var(--navy);color:#fff;border-radius:4px;padding:11px 12px 11px 16px;
+  display:flex;align-items:center;gap:12px;box-shadow:0 6px 20px rgba(20,26,60,.32)}
+#bar[hidden]{display:none}
+#bar-n{flex:1;font-size:14.5px;font-weight:600}
+#bar button{border:0;border-radius:3px;cursor:pointer;font-family:inherit;
+  font-size:14.5px;font-weight:600;padding:11px 16px}
+#bar-go{background:#fff;color:var(--navy)}
+#bar-clear{background:rgba(255,255,255,.16);color:#fff;padding:11px 13px}
+@media(min-width:780px){ #bar{left:auto;right:24px;bottom:24px;min-width:340px} }
+
+#cp{position:fixed;inset:0;z-index:70;background:rgba(10,13,30,.6);display:flex;
+  align-items:center;justify-content:center;padding:18px}
+#cp[hidden]{display:none}
+.cp-in{background:#fff;border-radius:5px;padding:20px;width:100%;max-width:520px}
+.cp-h{margin:0 0 12px;font-weight:600;font-size:16px}
+#cp-t{width:100%;font-family:inherit;font-size:15px;padding:12px;
+  border:1px solid var(--line);border-radius:3px;background:#FBFAF7;
+  word-break:break-all;resize:none}
+.cp-a{display:flex;gap:9px;margin-top:12px}
+.cp-a button{flex:1;border:1px solid var(--navy);border-radius:3px;cursor:pointer;
+  font-family:inherit;font-size:15px;font-weight:600;padding:13px}
+#cp-copy{background:var(--navy);color:#fff}
+#cp-x{background:#fff;color:var(--navy)}
+.cp-s{margin:10px 0 0;font-size:13.5px;color:var(--gold-ink);min-height:18px}
+
+.btn-send{display:block;width:100%;margin:10px 0 0;background:#fff;color:var(--navy);
+  border:1px solid var(--line);border-radius:3px;padding:14px;cursor:pointer;
+  font-family:inherit;font-size:15px;font-weight:600}
+
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 
@@ -14335,6 +14441,8 @@ form.ask button{background:var(--navy);color:#fff;border:0;border-radius:3px;
       : `${rows.length} ${rows.length === 1 ? 'home' : 'homes'} to look at`)
   : 'These homes have come off the market.'}</p>
 ${rec.note ? `<div class="note">${e(rec.note)}</div>` : ''}
+${subset ? `<p class="subset">Showing ${rows.length} of ${allCount} homes ·
+  <a href="${e('/list/' + rec.id + (rec.agentSlug ? '?agent=' + encodeURIComponent(rec.agentSlug) : ''))}">see all ${allCount}</a></p>` : ''}
 
 <div class="homes">
 ${rows.map((r, i) => {
@@ -14360,7 +14468,14 @@ ${rows.map((r, i) => {
     rec.agentSlug ? 'agent=' + encodeURIComponent(rec.agentSlug) : '',
     'list=' + encodeURIComponent(rec.id),
   ].filter(Boolean).join('&');
-  return `<a class="it" data-i="${i}" href="${e(origin + '/listing/' + encodeURIComponent(r.ListingKey) + q)}">
+  /* ⚠ THE TICK BOX IS A SIBLING OF THE LINK, NOT A CHILD OF IT. A form control
+     inside an <a> is invalid HTML and behaves differently browser to browser —
+     and the one behaviour nobody wants is a tick that follows the link. */
+  return `<div class="row">
+  <label class="pick" title="Pick this home to share">
+    <input type="checkbox" data-k="${e(r.ListingKey)}" aria-label="Pick ${e(r.UnparsedAddress || 'this home')} to share">
+  </label>
+  <a class="it" data-i="${i}" href="${e(origin + '/listing/' + encodeURIComponent(r.ListingKey) + q)}">
     ${img
       ? `<img class="shot" src="${e(img)}" alt="${e(r.UnparsedAddress || 'Listing')}" loading="lazy">`
       : `<div class="noshot">Photo on request</div>`}
@@ -14371,7 +14486,7 @@ ${rows.map((r, i) => {
       ${facts ? `<div class="facts">${facts}</div>` : ''}
       ${pending ? `<span class="status">Under contract</span>` : ''}
       ${cr ? `<p class="credit">${e(cr)}</p>` : ''}
-    </div></a>`;
+    </div></a></div>`;
 }).join('')}
 </div>
 
@@ -14449,6 +14564,7 @@ ${rows.map((r, i) => {
         senderName ? ' ' + e(String(senderName).split(' ')[0]) : ''} &middot; ${e(senderPhone)}</a>
       <button class="btn-ask" type="button" data-ask>Ask about this home</button>
     </div>
+    <button class="btn-send" type="button" data-send="${e(r.ListingKey)}">Send this home to someone</button>
     <form class="ask" data-key="${e(r.ListingKey)}" hidden>
       <p class="ask-h">About ${e(r.UnparsedAddress || 'this home')}</p>
       <input name="name" placeholder="Your name" autocomplete="name" required>
@@ -14466,6 +14582,30 @@ ${rows.map((r, i) => {
   </div>
 </div></div>`;
 }).join('')}
+
+${/* ⚠ A list that cannot be passed on is a dead end of a different kind. The
+     person who receives it wants to send two of the six to their husband, and
+     until now there was nothing on the page to do it with — no tick boxes, no
+     share, not even the plain address once a home was open. */''}
+<div id="bar">
+  <span id="bar-n">Share all ${rows.length} ${rows.length === 1 ? 'home' : 'homes'}</span>
+  <button id="bar-clear" type="button" hidden>Clear</button>
+  <button id="bar-go" type="button">Share</button>
+</div>
+
+<div id="cp" hidden><div class="cp-in">
+  <p class="cp-h">Copy this link and send it to anyone</p>
+  ${/* ⚠ A TEXTAREA, not an input. The manual fallback on the main site was a
+       one-line box that showed the front half of the address and hid the rest,
+       so what people pasted was a broken link — and they had no way to see that
+       it was broken. This shows the whole thing at once. */''}
+  <textarea id="cp-t" rows="3" readonly></textarea>
+  <div class="cp-a">
+    <button id="cp-copy" type="button">Copy it</button>
+    <button id="cp-x" type="button">Close</button>
+  </div>
+  <p class="cp-s" aria-live="polite"></p>
+</div></div>
 
 <div id="lb" hidden><img id="lb-img" alt="">
 <button class="lb-x" type="button" aria-label="Close photo">&times;</button>
@@ -14514,6 +14654,8 @@ ${rows.map((r, i) => {
     s.hidden = false;
     paint(s.querySelector('.gal'));
     body.classList.add('locked');
+    /* The list's share bar belongs to the list; the open home has its own. */
+    if(bar) bar.hidden = true;
     s.scrollTop = 0;
     if(push){ try{ history.pushState({ sh: i }, '', '#home-' + i); }catch(e){} }
   }
@@ -14522,6 +14664,7 @@ ${rows.map((r, i) => {
     var s = sheet(open); if(s) s.hidden = true;
     open = -1;
     closeLb();
+    if(bar) bar.hidden = false;
     body.classList.remove('locked');
     window.scrollTo(0, atY);
     /* ⚠ Only unwind the history entry we added. Calling back() on an entry we
@@ -14560,6 +14703,14 @@ ${rows.map((r, i) => {
     if(t.closest('.lb-a.p')){ stepLb(-1); return; }
     if(t.closest('.lb-a.n')){ stepLb(1); return; }
     if(t.closest('.lb-x') || t === lb){ closeLb(); return; }
+    var send = t.closest('[data-send]');
+    if(send){
+      var one = send.getAttribute('data-send');
+      var where = send.closest('.sh-b');
+      var what = where && where.querySelector('.addr') ? where.querySelector('.addr').textContent : '';
+      share([one], what);
+      return;
+    }
     var ask = t.closest('[data-ask]');
     if(ask){
       var f = ask.closest('.sh-b').querySelector('form.ask');
@@ -14570,7 +14721,11 @@ ${rows.map((r, i) => {
   });
 
   document.addEventListener('keydown', function(ev){
-    if(ev.key === 'Escape'){ if(!lb.hidden) closeLb(); else hide(false); }
+    if(ev.key === 'Escape'){
+      if(cp && !cp.hidden){ cp.hidden = true; }
+      else if(!lb.hidden) closeLb();
+      else hide(false);
+    }
     if(open < 0) return;
     if(ev.key === 'ArrowLeft'){ if(!lb.hidden) stepLb(-1); else step(gal(open), -1); }
     if(ev.key === 'ArrowRight'){ if(!lb.hidden) stepLb(1); else step(gal(open), 1); }
@@ -14625,8 +14780,92 @@ ${rows.map((r, i) => {
       .catch(function(e){ btn.disabled = false; say.textContent = e.message; });
   });
 
+  /* ------------------ ticking homes and passing them on ------------------ */
+  var LIST_URL = ${JSON.stringify(origin + '/list/' + rec.id)};
+  var AGENT_Q = AGENT ? '?agent=' + encodeURIComponent(AGENT) : '';
+  var bar = document.getElementById('bar');
+  var barN = document.getElementById('bar-n');
+  var barClear = document.getElementById('bar-clear');
+  var cp = document.getElementById('cp'), cpT = document.getElementById('cp-t');
+  var HOMES = ${JSON.stringify(rows.length)};
+
+  function picked(){
+    return Array.prototype.slice
+      .call(document.querySelectorAll('.pick input:checked'))
+      .map(function(b){ return b.getAttribute('data-k'); });
+  }
+  function paintBar(){
+    var n = picked().length;
+    barClear.hidden = n === 0;
+    barN.textContent = n
+      ? n + (n === 1 ? ' home picked' : ' homes picked')
+      : 'Share all ' + HOMES + (HOMES === 1 ? ' home' : ' homes');
+  }
+  /* The whole list when nothing is ticked, just the ticked ones when some are.
+     ⚠ Built from the same page's own address, so a link that has been forwarded
+     twice still works and still carries whoever sent the first one. */
+  function shareUrl(keys){
+    if(!keys || !keys.length) return LIST_URL + AGENT_Q;
+    var sep = AGENT_Q ? '&' : '?';
+    return LIST_URL + AGENT_Q + sep + 'only=' + keys.map(encodeURIComponent).join(',');
+  }
+  function copyBox(url){
+    cpT.value = url;
+    cp.querySelector('.cp-s').textContent = '';
+    cp.hidden = false;
+    try { cpT.focus(); cpT.setSelectionRange(0, url.length); } catch(e){}
+  }
+  /* ⚠ The phone's own share sheet first — that is how anybody actually sends a
+     link to their husband. The copy box is the fallback, and on a desktop it is
+     the only thing there is. A share the person cancels is not a failure and
+     must not then throw a dialog at them. */
+  function share(keys, what){
+    var url = shareUrl(keys);
+    if(navigator.share){
+      navigator.share({ title: what || 'Homes on the Alabama Gulf Coast', url: url })
+        .catch(function(err){
+          if(err && (err.name === 'AbortError' || /abort|cancel/i.test(String(err.message||'')))) return;
+          copyBox(url);
+        });
+      return;
+    }
+    copyBox(url);
+  }
+
+  document.addEventListener('change', function(ev){
+    if(ev.target && ev.target.matches && ev.target.matches('.pick input')) paintBar();
+  });
+
+  document.getElementById('bar-go').addEventListener('click', function(){
+    share(picked(), 'Homes on the Alabama Gulf Coast');
+  });
+  barClear.addEventListener('click', function(){
+    Array.prototype.slice.call(document.querySelectorAll('.pick input'))
+      .forEach(function(b){ b.checked = false; });
+    paintBar();
+  });
+  document.getElementById('cp-x').addEventListener('click', function(){ cp.hidden = true; });
+  cp.addEventListener('click', function(ev){ if(ev.target === cp) cp.hidden = true; });
+  document.getElementById('cp-copy').addEventListener('click', function(){
+    var say = cp.querySelector('.cp-s');
+    function done(){ say.textContent = 'Copied. Paste it into a text or an email.'; }
+    try {
+      cpT.focus(); cpT.setSelectionRange(0, cpT.value.length);
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(cpT.value).then(done, function(){
+          say.textContent = 'Press and hold the link above, then choose Copy.'; });
+      } else if(document.execCommand('copy')) { done(); }
+      else { say.textContent = 'Press and hold the link above, then choose Copy.'; }
+    } catch(e){ say.textContent = 'Press and hold the link above, then choose Copy.'; }
+  });
+
+  paintBar();
+
   /* Opened straight onto a home — a link somebody forwarded with #home-2 on it. */
   if(/^#home-\\d+$/.test(location.hash)) show(+location.hash.slice(6), false);
+  /* One home forwarded on its own opens straight onto it — there is nothing to
+     choose between on a page holding a single home. */
+  else if(HOMES === 1 && ${JSON.stringify(subset)}) show(0, false);
 })();
 </script>
 </body></html>`);
