@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v245';
+const SERVER_VERSION = 'v246';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -2359,8 +2359,22 @@ app.get('/api/search', async (req, res) => {
                                     detail: first.detail, sources: r.sources });
     }
 
-    /* The feed answered the bounding box; trim to the shape actually drawn. */
+    /* ⚠ RENTALS OUT, UNLESS RENTALS WERE ASKED FOR. With no property type chosen
+       the filter above adds no PropertyType clause, so the feed returns leases
+       too — which is how rentals ended up inside a list of homes for sale.
+       Dropped here in code rather than excluded in the feed query on purpose: an
+       OData filter ruling out those two types would also rule out any listing
+       whose PropertyType came through blank, and losing a house that IS for sale
+       is a far worse fault than showing one that is not. */
     let rows = r.value;
+    let rentalsHidden = 0;
+    if (ptype !== 'lease') {
+      const before = rows.length;
+      rows = rows.filter(x => !isLeaseType(x.PropertyType));
+      rentalsHidden = before - rows.length;
+    }
+
+    /* The feed answered the bounding box; trim to the shape actually drawn. */
     let trimmed = 0;
     if (poly) {
       const before = rows.length;
@@ -2386,6 +2400,7 @@ app.get('/api/search', async (req, res) => {
       totalApprox: r.totalApprox,
       partial: r.partial,
       sources: r.sources,
+      rentalsHidden,
       top, skip,
       ...(isMap ? {
         map: {
@@ -5378,6 +5393,18 @@ function listingPhotos(r, max, fallback) {
   return out;
 }
 
+/* ⚠ A RENTAL IS NOT FOR SALE. The feed carries Residential Lease and Commercial
+   Lease next to everything else, and the public search added no PropertyType
+   clause at all unless somebody picked one — so a plain search for homes handed
+   back rentals mixed in with them, and they travelled on into a list of homes
+   the broker shared with a buyer.
+   Matched on the ending rather than a fixed list of two, so Land Lease or any
+   other lease type the feed starts sending is covered without another release. */
+function isLeaseType(t) {
+  const s = String(t || '').trim().toLowerCase();
+  return s.endsWith('lease') || s.endsWith('rental');
+}
+
 function listingCredit(r) {
   const office = String((r && (r.ListOfficeName || r.listOfficeName)) || '').trim();
   if (!office) return '';
@@ -5455,7 +5482,13 @@ async function searchRun(criteria, sinceISO){
       orderby: 'OnMarketDate desc',
       count: false,
     });
-    const rows = r.value || [];
+    /* ⚠ The same rental leak, on the path that sends email. A saved search with
+       no property type set added no PropertyType clause, so the alert a buyer
+       received could carry rentals — worse here than on the search page, because
+       nobody is standing there to notice. A saved search for leases still gets
+       them. */
+    let rows = r.value || [];
+    if (!isLeaseType(c.type)) rows = rows.filter(x => !isLeaseType(x.PropertyType));
     return rows.slice().sort((a, b) =>
       new Date(b.OnMarketDate || 0) - new Date(a.OnMarketDate || 0)).slice(0, 12);
   } catch (e) { console.error('[search] failed:', e.message); return []; }
@@ -14039,7 +14072,7 @@ app.get('/list/:id', async (req, res, next) => {
   const e = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;')
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-  const rows = [];
+  let rows = [];
   for (const k of rec.keys.slice(0, LIST_MAX)) {
     try {
       const r = await mlsFindByKey(k);
@@ -14051,7 +14084,20 @@ app.get('/list/:id', async (req, res, next) => {
     } catch (err) { /* one bad key must not take the page down */ }
   }
 
-  const gone = rec.keys.length - rows.length;
+  /* ⚠ FIXES LINKS ALREADY SENT OUT. Rentals got into the search results, so they
+     got into lists built from them — the broker found them in a link a buyer was
+     already holding, and a list lives at its id for good, so fixing the search
+     alone would have left that link wrong forever.
+     A list that is ENTIRELY rentals is left alone: that one was meant. Rentals
+     sitting among homes for sale were not, and they come out. */
+  const leases = rows.filter(r => isLeaseType(r.PropertyType)).length;
+  const rentalsDropped = (leases && leases < rows.length) ? leases : 0;
+  if (rentalsDropped) rows = rows.filter(r => !isLeaseType(r.PropertyType));
+
+  /* ⚠ Rentals removed are NOT "no longer available". That line tells the
+     recipient a home has sold or come off the market; counting a rental we chose
+     not to show would make it say something untrue. */
+  const gone = rec.keys.length - rows.length - rentalsDropped;
   /* Whoever sent the list is who the recipient should be able to reach from it. */
   const sender = await agentBySlugFull(String(rec.agentSlug || '').trim());
   const senderName = (sender && sender.name) || rec.agentName || '';
