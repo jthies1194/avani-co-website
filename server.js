@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v254';
+const SERVER_VERSION = 'v255';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -10765,6 +10765,74 @@ app.get('/api/mls-test', async (req, res) => {
     console.error('[mls-test] FAILED:', e.message);
     res.status(500).json({ ok: false, error: e.message });
   }
+});
+
+/* ⚠ WHAT THE FEED ACTUALLY SAID WHEN THE MAP ASKED.
+   The map has now failed twice with "Could not load homes for this area", and
+   both fixes were aimed at a cause inferred from here rather than observed on
+   the live feed. This asks Baldwin the three questions that matter and prints
+   the answers in plain words: can it be filtered by coordinates, does it answer
+   without that filter, and do its listings carry coordinates at all.
+   Plain text, no sign-in, no listing data — statuses and counts only, the same
+   footing as /version. Open bamacoast.com/mapcheck. */
+app.get('/mapcheck', async (req, res) => {
+  res.set('Cache-Control', 'no-store, must-revalidate');
+  const out = [];
+  const say = (...a) => out.push(a.join(' '));
+  try {
+    if (!mlsConfigured()) { say('no MLS feed is configured'); return res.type('text/plain').send(out.join('\n')); }
+
+    /* A small box over Orange Beach — the same clause the map sends. */
+    const box = { w: -87.62, s: 30.24, e: -87.48, n: 30.34 };
+    const status = ACTIVE_ONLY;
+    const withBox = `${status} and ${bboxClause(box)}`;
+
+    say('MAP CHECK  ' + new Date().toLocaleString('en-US', { timeZone: 'America/Chicago' }) + ' central');
+    say('');
+    say('1. asking the feed to filter by coordinates');
+    say('   ' + bboxClause(box));
+    let anyBoxOk = false;
+    for (const src of mlsSources()) {
+      const r = await mlsFetchOne(src, { $top: 5, $select: 'ListingKey', $filter: withBox });
+      if (r.ok) anyBoxOk = true;
+      say('   ' + String(src.id).padEnd(10)
+        + (r.ok ? 'OK   ' + r.rows.length + ' row(s)'
+                : 'FAILED ' + r.status + '  ' + String(r.detail || '').replace(/\s+/g, ' ').slice(0, 160)));
+    }
+
+    say('');
+    say('2. the same search without the coordinate filter');
+    let rows = [];
+    for (const src of mlsSources()) {
+      const r = await mlsFetchOne(src, { $top: 50, $filter: status });
+      say('   ' + String(src.id).padEnd(10)
+        + (r.ok ? 'OK   ' + r.rows.length + ' row(s)'
+                : 'FAILED ' + r.status + '  ' + String(r.detail || '').replace(/\s+/g, ' ').slice(0, 160)));
+      if (r.ok) rows = rows.concat(r.rows);
+    }
+
+    say('');
+    say('3. do the listings carry coordinates');
+    const withCoords = rows.filter(coordsOf);
+    say('   ' + withCoords.length + ' of ' + rows.length + ' listings have a position on them');
+    if (rows.length && !withCoords.length) {
+      const one = rows[0] || {};
+      const near = Object.keys(one).filter(k => /lat|lon|lng|coord|geo/i.test(k));
+      say('   fields on a listing that look like coordinates: '
+        + (near.length ? near.join(', ') : 'none at all'));
+    }
+
+    say('');
+    say('VERDICT');
+    if (!rows.length) say('   the feed is not answering at all right now — this is not a map problem');
+    else if (anyBoxOk && withCoords.length) say('   coordinates work. A drawn shape should find homes.');
+    else if (!anyBoxOk && withCoords.length) say('   the feed refuses coordinate FILTERS but the listings do carry positions, so the map falls back and works');
+    else if (anyBoxOk && !withCoords.length) say('   the filter is accepted but no listing has a position, so a shape can never match. Ask BRMLS to include Latitude and Longitude.');
+    else say('   no coordinate filtering and no positions on the listings. Searching by area cannot work until BRMLS adds them.');
+  } catch (e) {
+    say('mapcheck threw: ' + e.message);
+  }
+  res.type('text/plain').send(out.join('\n') + '\n');
 });
 
 /* ⚠ THE ONE-TAP ANSWER TO "DID MY UPLOAD LAND?"
