@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v253';
+const SERVER_VERSION = 'v254';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -2553,7 +2553,25 @@ app.get('/api/search', async (req, res) => {
   const skip = num(q.skip) || 0;
 
   try {
-    const r = await mlsQuery({ filter: parts.join(' and '), top, skip });
+    let r = await mlsQuery({ filter: parts.join(' and '), top, skip });
+
+    /* ⚠ A FEED THAT WILL NOT BE ASKED ABOUT COORDINATES. The drawn shape is sent
+       as Latitude/Longitude bounds, and a feed that does not carry those fields
+       REFUSES THE WHOLE QUERY rather than returning nothing — so every source
+       failed, the route answered 502, and the map said "Could not load homes for
+       this area" every single time. That is what the broker was looking at.
+       One retry without the coordinate bounds, narrowed here instead. It costs a
+       second call only on a map search that has already failed, and it turns a
+       dead feature into a working one on any feed that carries coordinates in
+       its records even if it will not filter on them. */
+    let mapRetried = false, mapNoCoords = false;
+    if (isMap && r.sources.length && !r.sources.some(s => s.ok)) {
+      console.warn('[map] the feed refused a coordinate filter — retrying without it');
+      try {
+        const r2 = await mlsQuery({ filter: partsNoBox.join(' and '), top, skip });
+        if (r2.sources.some(s => s.ok)) { r = r2; mapRetried = true; }
+      } catch (e) { console.warn('[map] retry failed too:', e.message); }
+    }
 
     /* ⚠ Every live feed failing is a 502. ONE of two failing is not — the visitor
        gets the feed that answered, flagged partial, rather than an error page.
@@ -2583,25 +2601,27 @@ app.get('/api/search', async (req, res) => {
        So an empty map answer is tried once more WITHOUT the coordinate bounds,
        and narrowed here instead. If the rows that come back have no coordinates
        on them at all, the answer says so rather than inventing an empty market. */
-    let mapRetried = false, mapNoCoords = false;
-    if (isMap && rows.length === 0) {
+    if (isMap && rows.length === 0 && !mapRetried) {
+      /* The other shape of the same fault: a feed that accepts the coordinate
+         filter and answers with nothing, because the values are blank. */
       try {
         const r2 = await mlsQuery({ filter: partsNoBox.join(' and '), top, skip });
-        const all = r2.value || [];
-        if (all.length) {
-          mapRetried = true;
-          const withCoords = all.filter(x => coordsOf(x));
-          if (!withCoords.length) {
-            mapNoCoords = true;
-            rows = [];
-          } else {
-            rows = withCoords.filter(x => {
-              const c = coordsOf(x);
-              return c.lat >= box.s && c.lat <= box.n && c.lng >= box.w && c.lng <= box.e;
-            });
-          }
-        }
+        if ((r2.value || []).length) { r = r2; rows = r2.value; mapRetried = true; }
       } catch (e) { console.warn('[map] retry without coordinate bounds:', e.message); }
+    }
+
+    /* ⚠ When the bounds could not be sent to the feed, the narrowing happens
+       here. One place, both retry paths, so a map that fell back cannot quietly
+       return listings from the other end of the county. */
+    if (mapRetried && box) {
+      const withCoords = rows.filter(coordsOf);
+      if (rows.length && !withCoords.length) { mapNoCoords = true; rows = []; }
+      else {
+        rows = withCoords.filter(x => {
+          const c = coordsOf(x);
+          return c.lat >= box.s && c.lat <= box.n && c.lng >= box.w && c.lng <= box.e;
+        });
+      }
     }
 
     let rentalsHidden = 0;
