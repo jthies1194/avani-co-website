@@ -6758,7 +6758,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v451';
+window.BUILD = 'index-v452';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -34662,8 +34662,15 @@ async function mapRefresh(){
     if(m.capped){
       mapNote('Showing the first ' + rows.length + ' — zoom in to see them all.', true);
     }else{
-      mapNote(rows.length === 0 ? 'No homes in this area.'
-            : rows.length + (rows.length === 1 ? ' home here' : ' homes here'));
+      /* ⚠ "No homes in this area" is a claim about the market, and it was being
+         made whenever the feed could not answer on coordinates at all. Those are
+         different things and the person deserves to know which one they are
+         looking at. */
+      mapNote(m.noCoordinates
+            ? 'This MLS feed has no map coordinates on its listings, so searching by area cannot work yet.'
+            : rows.length === 0 ? 'No homes in this area.'
+            : rows.length + (rows.length === 1 ? ' home here' : ' homes here'),
+            !!m.noCoordinates);
     }
 
     /* Keep the list under the map in step with the pins. */
@@ -34730,7 +34737,9 @@ function mapDrawToggle(){
   const b = document.getElementById('map-draw');
   if(b){
     b.setAttribute('aria-pressed', MAPX.drawing ? 'true' : 'false');
-    b.innerHTML = MAPX.drawing ? '&#10003; Finish shape' : '&#9998; Draw a shape';
+    /* ⚠ "Finish shape" told nobody what happens next. His words: "when you draw
+       a shape there is nothing to say search". It searches — so it says so. */
+    b.innerHTML = MAPX.drawing ? '&#10003; Search this shape' : '&#9998; Draw a shape';
   }
   const el = document.getElementById('map');
   if(el) el.classList.toggle('drawing', MAPX.drawing);
@@ -34817,7 +34826,7 @@ function mapPointerUp(ev){
   mapPaintDraft();
   mapNote(MAPX.pts.length < 3
     ? MAPX.pts.length + (MAPX.pts.length === 1 ? ' corner — keep tapping.' : ' corners — one more.')
-    : MAPX.pts.length + ' corners — tap Finish to search inside.');
+    : MAPX.pts.length + ' corners \u2014 tap "Search this shape" above.');
 }
 
 /* Put the button back to "Draw a shape" when a traced loop ends the gesture. */
