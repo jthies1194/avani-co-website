@@ -6758,7 +6758,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v452';
+window.BUILD = 'index-v453';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -34682,8 +34682,13 @@ async function mapRefresh(){
       if(typeof renderListings === 'function') renderListings();
     }
   }catch(e){
+    /* ⚠ SAY WHAT WENT WRONG. "Could not load homes for this area." was all this
+       ever said, so two rounds of fixes were aimed at a cause guessed from the
+       outside. The server already sends its reason; showing it turns a shrug
+       into something somebody can act on. */
     console.error('[map] search failed:', e);
-    mapNote('Could not load homes for this area.', true);
+    const why = String((e && e.message) || '').trim();
+    mapNote('Could not load homes for this area.' + (why ? ' (' + why + ')' : ''), true);
   }
   const b = document.getElementById('map-here'); if(b) b.hidden = true;
 }
