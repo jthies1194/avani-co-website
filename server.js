@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v255';
+const SERVER_VERSION = 'v256';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -2624,12 +2624,16 @@ app.get('/api/search', async (req, res) => {
       }
     }
 
+    /* ⚠ v256 — DO NOT put a lease filter back here.
+       v255 stripped every lease row from any search that was not sitting on the
+       "For lease" tab. That was the right fix applied in the wrong place: the
+       complaint was that a SHARED LIST carried rentals the original search never
+       asked for, and that belongs where the list is built (sharedListRows, which
+       still does it). Here it meant "All listings", every saved search and every
+       search run from the panel quietly dropped lease units — so there was no way
+       left to search for a rental at all. The tab scopes to lease by itself via
+       the PropertyType clause above; nothing else needs to. */
     let rentalsHidden = 0;
-    if (ptype !== 'lease') {
-      const before = rows.length;
-      rows = rows.filter(x => !isLeaseType(x.PropertyType));
-      rentalsHidden = before - rows.length;
-    }
 
     /* The feed answered the bounding box; trim to the shape actually drawn. */
     let trimmed = 0;
