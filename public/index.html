@@ -109,9 +109,20 @@ html,body{margin:0;padding:0;max-width:100%;overflow-x:hidden}body{background:va
 #city-hint .hint-head{padding:7px 12px 4px;font-size:10.5px;letter-spacing:.08em;
   text-transform:uppercase;color:#9AA2B6;font-weight:700;
   border-top:1px solid var(--line);margin-top:3px}
-#city-hint{display:none;position:absolute;z-index:60;left:0;right:0;top:calc(100% + 4px);
-  background:#fff;border:1px solid var(--line);border-radius:5px;overflow:hidden;
-  box-shadow:0 14px 34px rgba(21,65,196,.16);max-height:340px;overflow-y:auto;overscroll-behavior:contain}
+/* ⚠ FIXED, AND MOVED OUT OF THE SEARCH PANEL. It used to be absolutely placed
+   inside .search-panel, which carries overflow:hidden to keep its rounded
+   corners clean — so every row past the bottom edge of the panel was CLIPPED
+   AWAY, not merely hidden. There was nothing to scroll to: the list ended at
+   Point Clear because that is where the panel ends. Positioned against the
+   window instead, and reparented to the page body on open, so no ancestor can
+   crop it.
+   ⚠ Do not write a literal body tag in this stylesheet, here or anywhere. The
+   server splices its no-script fallback at the first text in the document that
+   looks like one; it is anchored after </head> now, but the habit is cheap. */
+#city-hint{display:none;position:fixed;z-index:9400;
+  background:#fff;border:1px solid var(--line);border-radius:5px;
+  box-shadow:0 14px 34px rgba(21,65,196,.16);max-height:340px;overflow-y:auto;
+  overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 #city-hint.on{display:block}
 #city-hint button{display:flex;width:100%;align-items:center;justify-content:space-between;
   gap:10px;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);
@@ -6747,7 +6758,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v450';
+window.BUILD = 'index-v451';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -10459,8 +10470,35 @@ function cityPaint(){
     html += row(r, r.note || '');
   }
   box.innerHTML = html;
+  if(box.parentNode !== document.body) document.body.appendChild(box);
   box.classList.add('on');
+  placeCityHint();
 }
+
+/* Put the list under the box it belongs to, and never off the bottom of the
+   screen. ⚠ Measured every time it is shown: the search bar moves as the page
+   scrolls, and a fixed element does not follow it on its own. */
+function placeCityHint(){
+  const box = document.getElementById('city-hint');
+  const inp = document.getElementById('f-city');
+  if(!box || !inp || !box.classList.contains('on')) return;
+  const r = inp.getBoundingClientRect();
+  const vh = window.innerHeight || document.documentElement.clientHeight;
+  const gap = 4, edge = 12;
+  const below = vh - r.bottom - gap - edge;
+  const above = r.top - gap - edge;
+  /* Open upward only when there is really no room below — flipping too eagerly
+     is more disorienting than a shorter list. */
+  const up = below < 180 && above > below;
+  const room = Math.max(120, Math.min(340, up ? above : below));
+  box.style.left = Math.round(r.left) + 'px';
+  box.style.width = Math.round(r.width) + 'px';
+  box.style.maxHeight = Math.round(room) + 'px';
+  if(up){ box.style.top = ''; box.style.bottom = Math.round(vh - r.top + gap) + 'px'; }
+  else  { box.style.bottom = ''; box.style.top = Math.round(r.bottom + gap) + 'px'; }
+}
+window.addEventListener('scroll', placeCityHint, { passive: true });
+window.addEventListener('resize', placeCityHint);
 
 /* Debounced, because every one of these reaches the MLS. */
 function cityAddrWanted(q){
