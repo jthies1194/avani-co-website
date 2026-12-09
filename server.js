@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v251';
+const SERVER_VERSION = 'v253';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -1480,7 +1480,35 @@ function placeVariants(v) {
    County-wide among several terms wins outright: asking for "all of Baldwin
    County or Foley" is asking for the county, and ANDing it down to Foley would
    quietly return less than either term alone. */
-function placeClause(term, esc) {
+/* ⚠ HALF THIS COAST IS NOT A CITY. Ono Island, Fort Morgan, Bon Secour, Point
+   Clear, Battles Wharf, Josephine, Seminole — people here name the place they
+   mean, and the MLS files every one of them under Orange Beach, Gulf Shores or
+   Fairhope. Searching City and the street address found none of them: choosing
+   Ono Island returned an empty page, which reads as "nothing for sale on Ono
+   Island" rather than "this box cannot look there".
+   SubdivisionName is where the MLS keeps the community, so that is the third
+   field. Probed once rather than assumed — see subdivOk() — because a filter the
+   feed refuses would take the whole search down with it, and an empty result is
+   a far better failure than no results at all. */
+let subdivMemo = null;
+async function subdivOk() {
+  if (subdivMemo !== null) return subdivMemo;
+  if (!mlsConfigured()) return (subdivMemo = false);
+  for (const src of mlsSources()) {
+    try {
+      const r = await mlsFetchOne(src, {
+        $top: 1, $select: 'ListingKey', $filter: "contains(SubdivisionName,'a')",
+      });
+      if (r.ok) { console.log('[places] the feed can search by community name');
+                  return (subdivMemo = true); }
+      console.warn('[places] the feed refuses SubdivisionName (' + r.status
+        + ') — community names will only match city and address');
+    } catch (e) { console.warn('[places] SubdivisionName probe:', e.message); }
+  }
+  return (subdivMemo = false);
+}
+
+function placeClause(term, esc, withSubdivision) {
   const terms = String(term || '').split('|')
     .map(s => s.trim()).filter(Boolean);
   if (!terms.length) return null;
@@ -1492,6 +1520,7 @@ function placeClause(term, esc) {
     for (const v of placeVariants(t)) {
       parts.push(`contains(City,'${esc(v)}')`);
       parts.push(`contains(UnparsedAddress,'${esc(v)}')`);
+      if (withSubdivision) parts.push(`contains(SubdivisionName,'${esc(v)}')`);
     }
     /* A bare five-digit number is a ZIP, and PostalCode is an exact field. */
     if (/^\d{5}$/.test(t)) parts.push(`PostalCode eq '${esc(t)}'`);
@@ -2068,7 +2097,7 @@ app.get('/api/prospect', async (req, res) => {
   const parts = [];
 
   if (q.city && String(q.city).trim() && !isCountyWide(q.city)) {
-    const clause = placeClause(String(q.city).trim(), esc);
+    const clause = placeClause(String(q.city).trim(), esc, await subdivOk());
     if (clause) parts.push(clause);
   }
   const ptype = String(q.ptype || '').trim();
@@ -2364,6 +2393,23 @@ function bboxOf(poly) {
   return { w, s, e, n };
 }
 
+/* ⚠ Where a listing's coordinates live, whichever way this feed spells it. The
+   map read x.Latitude and x.Longitude and nothing else, so a feed using any
+   other shape silently had no listings anywhere on earth. */
+function coordsOf(x) {
+  if (!x) return null;
+  const pair = (lat, lng) => {
+    const a = Number(lat), b = Number(lng);
+    if (!isFinite(a) || !isFinite(b) || (a === 0 && b === 0)) return null;
+    return { lat: a, lng: b };
+  };
+  return pair(x.Latitude, x.Longitude)
+      || pair(x.latitude, x.longitude)
+      || (Array.isArray(x.Coordinates) && x.Coordinates.length >= 2
+            ? pair(x.Coordinates[1], x.Coordinates[0]) : null)
+      || null;
+}
+
 function bboxClause({ w, s, e, n }) {
   /* toFixed(6) is ~11cm — far finer than any listing's coordinate — and it also
      guarantees a plain decimal rather than exponential notation, which OData
@@ -2437,7 +2483,7 @@ app.get('/api/search', async (req, res) => {
   if (q.city && q.city.trim() && !isCountyWide(q.city)) {
     /* One box, three kinds of answer: a city, a street address or a ZIP — in
        whatever capitalisation the person used. */
-    const clause = placeClause(q.city.trim(), esc);
+    const clause = placeClause(q.city.trim(), esc, await subdivOk());
     if (clause) parts.push(clause);
   }
   // property type — the feed uses Residential, Land, Commercial Sale, Commercial Lease
@@ -2492,6 +2538,9 @@ app.get('/api/search', async (req, res) => {
     if (!box) shapeError = 'Map bounds were not understood.';
   }
   if (shapeError) return res.status(400).json({ error: shapeError });
+  /* Kept aside: if the feed will not answer on coordinates, the same search has
+     to be runnable without them. */
+  const partsNoBox = parts.slice();
   if (box) parts.push(bboxClause(box));
 
   /* ⚠ A map is not a page of results. Asking for 24 would draw 24 pins over an
@@ -2524,6 +2573,37 @@ app.get('/api/search', async (req, res) => {
        whose PropertyType came through blank, and losing a house that IS for sale
        is a far worse fault than showing one that is not. */
     let rows = r.value;
+
+    /* ⚠ AN EMPTY SHAPE IS USUALLY NOT AN EMPTY AREA. The drawn shape goes to the
+       feed as Latitude/Longitude bounds. A feed that does not carry those fields,
+       or carries them blank, answers with no rows — and the map then says "No
+       homes in this area", which is a lie about the market and looks exactly
+       like the feature being broken. The broker drew a shape over Orange Beach
+       and was told there was nothing there.
+       So an empty map answer is tried once more WITHOUT the coordinate bounds,
+       and narrowed here instead. If the rows that come back have no coordinates
+       on them at all, the answer says so rather than inventing an empty market. */
+    let mapRetried = false, mapNoCoords = false;
+    if (isMap && rows.length === 0) {
+      try {
+        const r2 = await mlsQuery({ filter: partsNoBox.join(' and '), top, skip });
+        const all = r2.value || [];
+        if (all.length) {
+          mapRetried = true;
+          const withCoords = all.filter(x => coordsOf(x));
+          if (!withCoords.length) {
+            mapNoCoords = true;
+            rows = [];
+          } else {
+            rows = withCoords.filter(x => {
+              const c = coordsOf(x);
+              return c.lat >= box.s && c.lat <= box.n && c.lng >= box.w && c.lng <= box.e;
+            });
+          }
+        }
+      } catch (e) { console.warn('[map] retry without coordinate bounds:', e.message); }
+    }
+
     let rentalsHidden = 0;
     if (ptype !== 'lease') {
       const before = rows.length;
@@ -2533,10 +2613,22 @@ app.get('/api/search', async (req, res) => {
 
     /* The feed answered the bounding box; trim to the shape actually drawn. */
     let trimmed = 0;
-    if (poly) {
+    if (poly && !mapNoCoords) {
       const before = rows.length;
-      rows = rows.filter(x => pointInPolygon(Number(x.Latitude), Number(x.Longitude), poly));
+      rows = rows.filter(x => {
+        const c = coordsOf(x);
+        return c && pointInPolygon(c.lat, c.lng, poly);
+      });
       trimmed = before - rows.length;
+    }
+
+    /* ⚠ THE OTHER WAY THE SAME FAULT ARRIVES. Above catches a feed that answers
+       a coordinate filter with nothing. A feed that IGNORES the filter instead
+       hands back rows with no coordinates on them, which the shape then trims to
+       nothing — and that would be reported as an empty area. Judged on what the
+       feed returned, not on what survived the shape. */
+    if (isMap && !rows.length && (r.value || []).length && !(r.value || []).some(coordsOf)) {
+      mapNoCoords = true;
     }
 
     // with no city specified, rank by market so the beach leads
@@ -2566,6 +2658,10 @@ app.get('/api/search', async (req, res) => {
           shown: ordered.length,
           outsideShape: trimmed,
           capped,
+          /* So the page can tell the difference between "nothing for sale here"
+             and "this feed cannot be searched by area". */
+          retried: mapRetried,
+          noCoordinates: mapNoCoords,
         },
       } : {}),
     });
@@ -13236,19 +13332,43 @@ async function listingAppShell({ origin, key, agent, back, title, desc, image, c
     list: back && back.id ? String(back.id) : '',
     listFrom: back && back.from ? String(back.from) : '',
   })};</script>`;
-  html = html.replace(/<\/head>/i, boot + '</head>');
 
-  /* ⚠ With scripting off, a 1.9MB application renders nothing at all. The
+
+  /* ⚠ ONE SPLICE, ANCHORED ON STRUCTURE, NOT ON THE FIRST TEXT THAT LOOKS LIKE A
+     TAG. Both of these were plain replaces against the first match anywhere in
+     the document, and index.html is two megabytes of markup, CSS and script —
+     any comment or string that spells out a closing head tag or an opening body
+     tag was a decoy. One CSS comment mentioning them put the boot script and the
+     no-script fallback into the middle of the stylesheet: the injected style
+     element closed the page's own one early, every rule after it stopped
+     existing, and window.__OPEN_LISTING never ran, so a shared listing opened to
+     a half-styled page that never opened the home. Nothing in the file connected
+     the two.
+     A closing head tag followed by an opening body tag, with only whitespace
+     between, occurs once and is the real boundary.
+
+     ⚠ With scripting off, a 1.9MB application renders nothing at all. The
      simplified page's body goes in as the fallback, so the listing, its photo,
      its details, the disclaimer and a way to make contact are all still there. */
+  let noscript = '';
   if (lite) {
-    const body = (lite.match(/<body[^>]*>([\s\S]*?)<\/body>/i) || [])[1] || '';
-    const styles = (lite.match(/<style>([\s\S]*?)<\/style>/i) || [])[1] || '';
-    if (body) {
-      html = html.replace(/<body([^>]*)>/i,
-        `<body$1><noscript><style>${styles}</style>${body}</noscript>`);
-    }
+    const liteBody = (lite.match(/<body[^>]*>([\s\S]*?)<\/body>/i) || [])[1] || '';
+    const liteStyles = (lite.match(/<style>([\s\S]*?)<\/style>/i) || [])[1] || '';
+    if (liteBody) noscript = `<noscript><style>${liteStyles}</style>${liteBody}</noscript>`;
   }
+
+  const split = /<\/head\s*>(\s*)<body([^>]*)>/i.exec(html);
+  if (split) {
+    html = html.slice(0, split.index)
+         + boot + '</head>' + split[1] + `<body${split[2]}>` + noscript
+         + html.slice(split.index + split[0].length);
+  } else {
+    /* A shell without that boundary is not one we recognise; the boot script
+       still has to get in, so fall back to the end of the document. */
+    console.warn('[shell] no </head><body> boundary found — appending instead');
+    html = html.replace(/<\/body>/i, noscript + '</body>').replace(/<\/html>/i, boot + '</html>');
+  }
+
   return html;
 }
 
