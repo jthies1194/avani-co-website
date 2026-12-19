@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v257';
+const SERVER_VERSION = 'v258';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -9986,7 +9986,15 @@ app.get('/api/crm/campaign-center', async (req,res) => {
       queue.push({id:l.id,name:l.name||'Unnamed',source,sequence:c.name,state:l.unsubscribed?'Unsubscribed':d.stopped?'Stopped':c.paused?'Paused':l.lane==='conversation'?'In conversation':outstanding.length?'Running':'Complete',next,reminders,history:d.history||[],completed:(d.done||[]).length});
     }
     queue.sort((a,b)=>Number(b.reminders.length>0)-Number(a.reminders.length>0)||String(a.next?.at||'z').localeCompare(String(b.next?.at||'z')));
-    res.json({campaigns:campaigns.map(c=>({...c,stats:tally[c.id]||{enrolled:0,active:0,due:0,reminders:0}})),queue,sources,stages,leadCount:leads.length,system:{mailer:!!mailer,marketingReady:MARKETING_READY,lastAt:DRIP_LAST_AT,lastSent:DRIP_LAST_SENT,error:DRIP_LAST_ERR?'Check follow-up diagnostics.':''}});
+    // Site traffic is a page-view count, not unique visitors or a conversion denominator.
+    // Existing analytics counters only; no new tracking, no changes to campaigns.
+    let pageViews30=null;
+    try {
+      const days=Array.from({length:30},(_,i)=>new Date(now-i*86400000).toISOString().slice(0,10));
+      const {data,error}=await supabase.from(KV_TABLE).select('key,value').in('key',days.map(day=>PV_PREFIX+day));
+      if(!error) pageViews30=(data||[]).reduce((n,r)=>n+(Number(r.value?.total)||0),0)+days.reduce((n,day)=>n+(Number(PV_BUFFER[day]?.total)||0),0);
+    }catch(e){}
+    res.json({pageViews30,campaigns:campaigns.map(c=>({...c,stats:tally[c.id]||{enrolled:0,active:0,due:0,reminders:0}})),queue,sources,stages,leadCount:leads.length,system:{mailer:!!mailer,marketingReady:MARKETING_READY,lastAt:DRIP_LAST_AT,lastSent:DRIP_LAST_SENT,error:DRIP_LAST_ERR?'Check follow-up diagnostics.':''}});
   }catch(e){res.status(500).json({error:'Could not load campaigns.'});}
 });
 app.post('/api/crm/campaign-pause',async(req,res)=>{
