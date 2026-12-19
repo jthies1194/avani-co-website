@@ -6773,7 +6773,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v459';
+window.BUILD = 'index-v460';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -34184,49 +34184,89 @@ let PR_LAST = null;
 function renderProspectSection(){
  const el=document.getElementById('sec-prospect');if(!el)return;
  el.innerHTML=`<div id="pr-wrap"><h2 style="margin:0 0 6px;font-size:21px">Prospecting</h2>
- <div class="bc-panel"><h3>Find off-market listings</h3><p>Open your saved BamaCoast expired-activity search in Perchwell. It identifies historical expiration activity and sends daily alerts to you. Review each property’s current status and history, including other listing IDs for the same address, unit or parcel, before outreach.</p>
- <div class="bc-actions"><a class="btn-sm primary" href="https://www.perchwell.com/baldwin-mls-relevate" target="_blank" rel="noopener noreferrer">Open Perchwell ↗</a><a class="btn-sm" href="https://baldwinrealtors.com/members-login" target="_blank" rel="noopener noreferrer">Baldwin member portal / CRS ↗</a></div>
- <small>Screening is assisted, not a live MLS integration. Perchwell may return relisted records in the expired search. Verify the latest status and any existing exclusive representation before saving an interested seller. No listings are imported or scraped.</small></div>
- <div class="bc-panel"><h3>Add an interested seller</h3><p>Only save information supplied by an owner who has expressed interest. Verify their current listing status and authorization to follow up before saving.</p>
- <form id="pr-seller-form" onsubmit="prSaveSeller(event)" autocomplete="off">
- <div class="pr-row"><div class="pr-f wide"><label for="pr-owner">Owner name</label><input id="pr-owner" required maxlength="120" placeholder="Owner-provided name"></div><div class="pr-f wide"><label for="pr-property">Property address (owner supplied)</label><input id="pr-property" required maxlength="300"></div></div>
+ <div class="bc-panel"><h3>Find off-market listings</h3><p>Search Baldwin’s broker-only feed. Matching listings are checked against current MLS property history in the background. Active, pending, withdrawn, sold or unverifiable properties are never eligible.</p>
+ <form id="pr-bbo-filter" onsubmit="event.preventDefault();prBrokerScan(0)"><div class="pr-row" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
+ <div class="pr-f"><label for="pr-city">City or ZIP</label><input id="pr-city" placeholder="All Baldwin"></div>
+ <div class="pr-f"><label for="pr-days">Came off within</label><select id="pr-days"><option value="30">30 days</option><option value="90">90 days</option><option value="180">6 months</option><option value="365">1 year</option><option value="730">2 years</option></select></div>
+ <div class="pr-f"><label for="pr-kind">Kind</label><select id="pr-kind"><option value="">Any</option><option value="homes">Homes</option><option value="land">Land</option><option value="commercial">Commercial</option></select></div>
+ <div class="pr-f"><label for="pr-min">Price from</label><input id="pr-min" type="number" min="0"></div>
+ <div class="pr-f"><label for="pr-max">to</label><input id="pr-max" type="number" min="0"></div>
+ <button type="submit" class="btn-sm primary" id="pr-bbo-go">Search &amp; screen</button></div></form>
+ <div id="pr-bbo-note" role="status" style="margin:12px 0;color:#5a6378">Searching in the background…</div><div id="pr-bbo-results"></div><div id="pr-bbo-page" class="bc-actions"></div>
+ </div>
+ <div class="bc-panel"><h3>Add an interested seller</h3><p>Choose a screened prospect above after the owner expresses interest. The server will recheck the current listing before saving. Confirm the owner has no exclusive representation and agrees to follow-up.</p>
+ <form id="pr-seller-form" onsubmit="prSaveSeller(event)" autocomplete="off"><input type="hidden" id="pr-listing-key">
+ <div class="pr-row"><div class="pr-f wide"><label for="pr-owner">Owner name</label><input id="pr-owner" required maxlength="120" placeholder="Owner-provided name"></div><div class="pr-f wide"><label for="pr-property">Screened property address</label><input id="pr-property" required maxlength="300" readonly></div></div>
  <div class="pr-row"><div class="pr-f wide"><label for="pr-email">Email (if owner agreed to email follow-up)</label><input id="pr-email" type="email" maxlength="254" autocomplete="off"></div><div class="pr-f wide"><label for="pr-phone">Phone (owner provided)</label><input id="pr-phone" type="tel" maxlength="40" autocomplete="off"></div></div>
- <div class="pr-row"><div class="pr-f wide"><label for="pr-status">Current verified status</label><select id="pr-status" required onchange="prScreenStatus()"><option value="">Not yet verified</option><option value="Expired">Expired</option><option value="Canceled">Canceled / terminated</option><option value="Unlisted">Not currently listed</option><option value="Active">Relisted / active / coming soon</option><option value="Pending">Pending / under contract</option><option value="Withdrawn">Withdrawn / temporarily off market</option><option value="Closed">Sold / closed</option><option value="Unknown">Unable to verify</option></select></div><div class="pr-f wide"><label for="pr-notes">Conversation / follow-up notes</label><input id="pr-notes" maxlength="600" placeholder="What the owner requested"></div></div>
- <div id="pr-screen-result" role="status">Hold — current status not verified.</div><label style="display:flex;gap:8px;align-items:flex-start;margin:12px 0"><input id="pr-verify" type="checkbox" required onchange="prScreenStatus()" style="width:auto;margin-top:3px"> I checked current property status and history in Perchwell today (including other MLS IDs for the same property), confirmed no active exclusive representation, and the owner expressed interest and agreed to follow-up via the information provided.</label>
+ <div class="pr-row"><div class="pr-f wide"><label for="pr-status">Current verified status</label><select id="pr-status" required disabled><option value="">Not yet verified</option><option value="Expired">Expired</option><option value="Canceled">Canceled / terminated</option><option value="Unlisted">Not currently listed</option><option value="Active">Relisted / active / coming soon</option><option value="Pending">Pending / under contract</option><option value="Withdrawn">Withdrawn / temporarily off market</option><option value="Closed">Sold / closed</option><option value="Unknown">Unable to verify</option></select></div><div class="pr-f wide"><label for="pr-notes">Conversation / follow-up notes</label><input id="pr-notes" maxlength="600" placeholder="What the owner requested"></div></div>
+ <div id="pr-screen-result" role="status">Hold — current status not verified.</div><label style="display:flex;gap:8px;align-items:flex-start;margin:12px 0"><input id="pr-verify" type="checkbox" required onchange="prScreenStatus()" style="width:auto;margin-top:3px"> I confirmed the owner’s identity and property address, no active exclusive representation, and the owner expressed interest and agreed to follow-up via the information provided.</label>
  <button type="submit" id="pr-save" class="btn-sm primary" disabled>Add to Leads</button><small style="display:block;margin-top:8px">Saves a contacted seller. No campaign starts or message is sent automatically.</small><div id="pr-say"></div>
  </form></div>
  <details class="bc-panel"><summary>Property history (IDX display only)</summary>${typeof phBoxHtml === 'function' ? phBoxHtml() : ''}</details><div class="bc-panel"><h3>Share tracked lead-generation links</h3><div class="bc-actions">${[['seller','Home value'],['buyer','Listing alerts'],['condos','Condos'],['waterfront','Waterfront'],['luxury','Luxury'],['affordable','Under $400k'],['new','New construction'],['land','Land']].map(([k,v])=>`<button class="btn-sm" onclick="bcCopyMarketingLink('${k}')">Copy ${v} link</button>`).join('')}</div></div>
  </div>`;
+ prBrokerScan(0);
 }
 function prScreenStatus(){
  const sel=document.getElementById('pr-status'), verified=document.getElementById('pr-verify'), result=document.getElementById('pr-screen-result'), submit=document.getElementById('pr-save');
  if(!sel||!verified||!result||!submit)return;
- const allowed=['Expired','Canceled','Unlisted'].includes(sel.value);
+ const allowed=['Expired','Canceled'].includes(sel.value)&&!!document.getElementById('pr-listing-key')?.value;
  if(!allowed)verified.checked=false;
  verified.disabled=!allowed;
  result.className=allowed?'candidate':sel.value?'blocked':'';
- result.textContent=allowed?(verified.checked?'Eligible for CRM entry — agent verified today.':'Potential seller — confirm current property history, representation and owner follow-up permission.'):(sel.value==='Unknown'||!sel.value?'Hold — current status not verified.':'Excluded — do not add or initiate seller outreach.');
+ result.textContent=allowed?(verified.checked?'Eligible for CRM entry — owner confirmation recorded; MLS rechecked on save.':'MLS screening complete — confirm representation and owner follow-up permission.'):(sel.value==='Unknown'||!sel.value?'Hold — current status not verified.':'Excluded — do not add or initiate seller outreach.');
  submit.disabled=!allowed||!verified.checked;
 }
 async function prSaveSeller(e){
  e.preventDefault();const f=e.currentTarget;if(!f.reportValidity())return;
  const val=id=>document.getElementById(id).value.trim();const b=document.getElementById('pr-save');b.disabled=true;
  try{
- const r=await fetch('/api/crm/interested-seller',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:val('pr-owner'),address:val('pr-property'),email:val('pr-email'),phone:val('pr-phone'),status:val('pr-status'),notes:val('pr-notes'),confirmed:document.getElementById('pr-verify').checked})});
+ const r=await fetch('/api/crm/interested-seller',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:val('pr-owner'),address:val('pr-property'),email:val('pr-email'),phone:val('pr-phone'),status:val('pr-status'),listingKey:val('pr-listing-key'),notes:val('pr-notes'),confirmed:document.getElementById('pr-verify').checked})});
  const d=await r.json();if(!r.ok)throw Error(d.error||'Could not save seller.');
  f.reset();prScreenStatus();showToast('Interested seller saved. No message sent.');await bfOpenLead(d.id);
  }catch(err){prSay(err.message,true);}finally{prScreenStatus();}
 }
 
-function prToggle(st){
-  PR_STATUSES[st] = !PR_STATUSES[st];
-  /* At least one has to stay on, or the search is meaningless. */
-  if(!Object.values(PR_STATUSES).some(Boolean)) PR_STATUSES[st] = true;
-  const chips = document.getElementById('pr-chips');
-  if(chips) chips.querySelectorAll('button').forEach(b =>
-    b.classList.toggle('on', !!PR_STATUSES[b.textContent.trim()]));
+let prBrokerEpoch=0,prBrokerRows=[],prBrokerSkip=0;
+async function prBrokerScan(skip){
+ const epoch=++prBrokerEpoch,host=document.getElementById('pr-bbo-results'),note=document.getElementById('pr-bbo-note'),go=document.getElementById('pr-bbo-go'),pager=document.getElementById('pr-bbo-page');
+ if(!host||!note||!go||!pager)return;
+ prBrokerSkip=skip;prBrokerRows=[];host.innerHTML='';pager.innerHTML='';go.disabled=true;note.textContent='Checking the broker feed and current property histories…';
+ const f=document.getElementById('pr-seller-form');if(f)f.reset();prScreenStatus();
+ const v=id=>document.getElementById(id)?.value||'';
+ const q=new URLSearchParams({skip:String(skip),city:v('pr-city'),days:v('pr-days'),kind:v('pr-kind'),min:v('pr-min'),max:v('pr-max')});
+ try{
+  const r=await fetch('/api/prospect?'+q,{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error||'Broker search failed.');
+  for(let attempt=0;attempt<45;attempt++){
+   if(epoch!==prBrokerEpoch||!host.isConnected)return;
+   const rr=await fetch('/api/prospect/job/'+encodeURIComponent(d.jobId),{cache:'no-store'}),job=await rr.json();if(!rr.ok||job.state==='error')throw Error(job.error||'Scan failed.');
+   if(epoch!==prBrokerEpoch||!host.isConnected)return;
+   prBrokerRows=job.rows||[];prBrokerRender(job,skip);
+   if(job.state==='done'){go.disabled=false;return;}
+   await new Promise(resolve=>setTimeout(resolve,2000));
+  }
+  throw Error('Scan time limit reached. Please retry.');
+ }catch(e){if(epoch===prBrokerEpoch&&host.isConnected){note.textContent=e.message;host.innerHTML='';pager.innerHTML='';}}
+ finally{if(epoch===prBrokerEpoch&&go.isConnected)go.disabled=false;}
 }
-
+function prBrokerRender(job,skip){
+ const note=document.getElementById('pr-bbo-note'),host=document.getElementById('pr-bbo-results'),pager=document.getElementById('pr-bbo-page');
+ if(!note||!host||!pager)return;
+ const rows=prBrokerRows, good=rows.filter(x=>x.screen?.eligible).length;
+ note.textContent=(job.state==='done'?'Screened ':'Screening — ')+rows.length+' records on this page · '+good+' potential sellers · '+(job.total??'…')+' search matches'+(job.completedAt?' · '+new Date(job.completedAt).toLocaleTimeString():'');
+ host.innerHTML=rows.map((x,i)=>{const e=escapeHtml,good=x.screen?.eligible,reason=x.screen?.reason||'Unverified';return '<div class="pr-card '+(good?'':'unk')+'"><div class="pr-main"><div class="pr-addr">'+e(x.address||'Address unavailable')+'</div><div>'+e(x.city)+' '+e(x.zip)+' · MLS '+e(x.listingKey)+'</div><div>'+e(x.status)+' · '+e(String(x.offMarketDate||'').slice(0,10))+(x.price?' · $'+Number(x.price).toLocaleString():'')+'</div><span class="pr-flag '+(good?'call':'unk')+'">'+e(reason)+'</span></div>'+(good?'<button class="btn-sm primary" onclick="prBrokerChoose('+i+')">Interested seller</button>':'')+'</div>';}).join('');
+ if(job.state==='done'){
+  if(!rows.length)host.textContent='No matches for these filters.';
+  pager.innerHTML=(skip>0?'<button class="btn-sm" onclick="prBrokerScan('+Math.max(0,skip-12)+')">Previous</button>':'')+(skip+rows.length<job.total&&rows.length?'<button class="btn-sm" onclick="prBrokerScan('+(skip+12)+')">Next 12</button>':'');
+ }
+}
+function prBrokerChoose(i){
+ const x=prBrokerRows[i];if(!x?.screen?.eligible)return;
+ const f=document.getElementById('pr-seller-form');f.reset();
+ document.getElementById('pr-listing-key').value=x.listingKey;
+ document.getElementById('pr-property').value=x.address;
+ document.getElementById('pr-status').value=/cancel/i.test(x.status)?'Canceled':'Expired';
+ prScreenStatus();f.scrollIntoView({behavior:'smooth',block:'start'});document.getElementById('pr-owner').focus();
+}
 function prSay(msg, bad){
   const el = document.getElementById('pr-say');
   if(!el) return;

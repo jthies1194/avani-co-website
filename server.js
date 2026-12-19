@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v259';
+const SERVER_VERSION = 'v260';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -2087,22 +2087,118 @@ app.get('/api/prospect/feed-check', async (req, res) => {
   });
 });
 
-app.get('/api/prospect', async (req,res)=>{
-  res.set('Cache-Control','no-store');
-  const sess=await requireSession(req,res);if(!sess)return;
-  return res.status(403).json({error:'The public IDX feed is not authorized for CRM prospecting. Use your Baldwin MLS member tools and verify the seller independently.'});
+/* Broker-only prospecting. Scope the current Baldwin token to the documented BBO
+   feed type. Never query the default/IDX feed or guess availability from absence.
+   Separate token may be provided if the approved BBO application uses one. */
+const BBO_FIELDS='ListingKey,UnparsedAddress,City,PostalCode,StateOrProvince,StreetNumber,ParcelNumber,UnitNumber,StandardStatus,MlsStatus,ListPrice,PropertyType,OffMarketDate,CloseDate,ModificationTimestamp';
+function bboSource(){const dataset=process.env.BRIDGE_BBO_DATASET||process.env.BRIDGE_BALDWIN_DATASET,token=process.env.BRIDGE_BBO_TOKEN||process.env.BRIDGE_BALDWIN_TOKEN;return dataset&&token?{dataset,token}:null;}
+const bboQuote=v=>"'"+String(v).replace(/'/g,"''")+"'";
+function bboStatus(row){return String(row.StandardStatus||'').trim().toLowerCase().replace(/cancelled/,'canceled');}
+const BBO_ELIGIBLE=new Set(['expired','canceled']), BBO_BLOCKED=new Set(['active','active under contract','pending','coming soon','withdrawn','temporarily off market','withdrawn conditional','hold']);
+async function bboFetch(params){
+ const src=bboSource();if(!src)throw new Error('Baldwin broker connection is not configured.');
+ let response;
+ for(const resource of ['Properties','Property']){
+  const url=new URL('https://api.bridgedataoutput.com/api/v2/OData/'+encodeURIComponent(src.dataset)+'/bbo/'+resource);
+  url.searchParams.set('access_token',src.token);for(const [k,v] of Object.entries(params))url.searchParams.set(k,String(v));
+  try{response=await fetch(url.toString(),{signal:AbortSignal.timeout(9000)});}catch(e){throw Error('Broker feed temporarily unavailable. No property has been cleared.');}
+  if(response.status!==404||resource==='Property')break;
+ }
+ if(!response.ok){if([401,403,404].includes(response.status))throw Error('The broker-only feed did not authorize this request. No IDX fallback was used.');throw Error('Broker feed query failed (HTTP '+response.status+'). No property has been cleared.');}
+ let data;try{data=await response.json();}catch(e){throw Error('Broker feed returned an invalid response.');}
+ if(!Array.isArray(data.value))throw Error('Broker feed did not return listing records.');
+ return {rows:data.value,count:Number.isInteger(data['@odata.count'])?data['@odata.count']:null};
+}
+const bboParcel=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const bboZip=s=>String(s||'').trim().slice(0,5);
+function bboAddress(row){return addrKey(row.UnparsedAddress,row.City)+'|'+bboZip(row.PostalCode);}
+function bboDate(s){return s?Date.parse(s):NaN;}
+async function bboScreen(row,query=bboFetch){
+ const status=bboStatus(row),off=bboDate(row.OffMarketDate),parcel=bboParcel(row.ParcelNumber),addr=String(row.UnparsedAddress||'').trim(),zip=bboZip(row.PostalCode),street=String(row.StreetNumber||'').trim();
+ const hold=reason=>({eligible:false,state:'hold',reason});
+ const excluded=reason=>({eligible:false,state:'excluded',reason});
+ if(!BBO_ELIGIBLE.has(status))return excluded('Current status is '+(row.StandardStatus||'unknown'));
+ if(!Number.isFinite(off)||!addr||!parcel||!street||!/^\d{5}$/.test(zip)||!row.City||!row.ListingKey)return hold('Missing property identity or expiration date');
+ const criteria='(ParcelNumber eq '+bboQuote(row.ParcelNumber)+' or UnparsedAddress eq '+bboQuote(addr)+' or (StreetNumber eq '+bboQuote(street)+' and PostalCode eq '+bboQuote(zip)+'))';
+ let history;try{history=await query({$filter:criteria,$top:200,$count:'true',$select:BBO_FIELDS});}catch(e){return hold('Property history query failed');}
+ if(history.count===null||history.count!==history.rows.length||history.count>200)return hold('Property history incomplete');
+ const matches=history.rows.filter(x=>bboParcel(x.ParcelNumber)===parcel||bboAddress(x)===bboAddress(row)||String(x.ListingKey)===String(row.ListingKey));
+ if(!matches.some(x=>String(x.ListingKey)===String(row.ListingKey)))return hold('Original listing missing in current history');
+ for(const item of matches){
+  const st=bboStatus(item);if(BBO_BLOCKED.has(st))return excluded('Current or related listing is '+item.StandardStatus);
+  if(st==='closed'||st==='sold'||st==='leased'){
+   const closed=bboDate(item.CloseDate);if(!Number.isFinite(closed))return hold('Sale date unavailable');if(closed>=off)return excluded('Closed or leased after expiration');
+  }else if(BBO_ELIGIBLE.has(st)){
+   if(String(item.ListingKey)!==String(row.ListingKey)&&!Number.isFinite(bboDate(item.OffMarketDate)))return hold('Related listing has no off-market date');
+   if(String(item.ListingKey)!==String(row.ListingKey)&&bboDate(item.OffMarketDate)>off)return hold('A newer off-market listing exists; review the latest record');
+  }else return hold('Unknown related listing status');
+ }
+ return {eligible:true,state:'candidate',reason:'No disqualifying related MLS record found',checkedAt:new Date().toISOString()};
+}
+function bboSearchParams(q){
+ const integer=(v,def,min,max)=>Math.max(min,Math.min(max,Number.isFinite(Number(v))&&String(v).trim()!==''?Math.trunc(Number(v)):def));
+ const days=integer(q.days,30,1,730),skip=integer(q.skip,0,0,10000),city=String(q.city||'').trim().slice(0,100),kind=String(q.kind||'');
+ const parts=[prospectClause('StandardStatus',['Expired','Canceled']),"OffMarketDate ge "+new Date(Date.now()-days*86400000).toISOString().slice(0,10)];
+ if(city)parts.push(/^\d{5}$/.test(city)?'PostalCode eq '+bboQuote(city):'City eq '+bboQuote(city));
+ if(kind==='homes')parts.push("PropertyType eq 'Residential'");if(kind==='land')parts.push("PropertyType eq 'Land'");if(kind==='commercial')parts.push("(PropertyType eq 'Commercial Sale' or PropertyType eq 'Commercial Lease')");
+ const min=integer(q.min,0,0,100000000),max=integer(q.max,0,0,100000000);if(min)parts.push('ListPrice ge '+min);if(max)parts.push('ListPrice le '+max);
+ return {$filter:parts.join(' and '),$orderby:'OffMarketDate desc,ListingKey asc',$top:12,$skip:skip,$count:'true',$select:BBO_FIELDS};
+}
+const bboJobs=new Map();const BBO_TTL=5*60*1000;
+function bboOwner(sess){return String(sess.agentId||'');}
+function bboAuthorized(sess){return !!sess&&['broker','agent'].includes(sess.role)&&!!bboOwner(sess);}
+async function bboRun(job,params){
+ try{
+  const page=await bboFetch(params);if(page.count===null)throw Error('Broker feed did not report a complete search count.');
+  if(page.count===0){const probe=await bboFetch({$filter:prospectClause('StandardStatus',['Expired','Canceled']),$top:1,$count:'true',$select:'ListingKey,StandardStatus'});
+   if(probe.count===null||probe.count===0)throw Error('The scoped broker feed returned no expired/canceled records; access remains unverified.');}
+  job.total=page.count;
+  // Small batches of concurrent lookups, no database copy of the MLS.
+  for(let i=0;i<page.rows.length;i+=3){
+   const batch=await Promise.all(page.rows.slice(i,i+3).map(async row=>({listingKey:String(row.ListingKey||''),address:String(row.UnparsedAddress||''),city:String(row.City||''),zip:String(row.PostalCode||''),status:String(row.StandardStatus||''),offMarketDate:row.OffMarketDate||'',price:row.ListPrice||null,screen:await bboScreen(row)})));
+   job.rows.push(...batch);
+  }
+  job.state='done';job.completedAt=new Date().toISOString();
+ }catch(e){job.state='error';job.error=e.message;job.rows=[];}
+}
+app.get('/api/prospect',async(req,res)=>{
+ res.set('Cache-Control','no-store');const sess=await requireSession(req,res);if(!sess)return;if(!bboAuthorized(sess))return res.status(403).json({error:'Broker or agent only.'});
+ if(!bboSource())return res.status(503).json({error:'Baldwin broker feed not configured.'});
+ for(const [id,j] of bboJobs)if(Date.now()-j.started>BBO_TTL)bboJobs.delete(id);
+ const owner=bboOwner(sess),params=bboSearchParams(req.query||{}),key=JSON.stringify(params);
+ const existing=[...bboJobs.values()].find(j=>j.owner===owner&&j.key===key&&j.state==='running');
+ if(existing)return res.json({jobId:existing.id});
+ if([...bboJobs.values()].filter(j=>j.state==='running').length>=4)return res.status(429).json({error:'Another scan is running. Try again shortly.'});
+ if(bboJobs.size>=80)return res.status(429).json({error:'Please wait briefly before starting another scan.'});
+ const id=require('crypto').randomUUID(),job={id,owner,key,started:Date.now(),state:'running',rows:[],total:null};
+ bboJobs.set(id,job);void bboRun(job,params);res.json({jobId:id});
+});
+app.get('/api/prospect/job/:id',async(req,res)=>{
+ res.set('Cache-Control','no-store');const sess=await requireSession(req,res);if(!sess)return;if(!bboAuthorized(sess))return res.status(403).json({error:'Broker or agent only.'});
+ const j=bboJobs.get(req.params.id);if(!j||j.owner!==bboOwner(sess)||Date.now()-j.started>BBO_TTL)return res.status(404).json({error:'Scan expired. Run a new search.'});
+ res.json({state:j.state,total:j.total,rows:j.rows,completedAt:j.completedAt,error:j.error});
 });
 
 app.post('/api/crm/interested-seller',async(req,res)=>{
   res.set('Cache-Control','no-store');
   const sess=await requireSession(req,res);if(!sess)return;
-  if(sess.role==='admin')return res.status(403).json({error:'Not permitted.'});
+  if(!bboAuthorized(sess))return res.status(403).json({error:'Not permitted.'});
   if(!requireSupabase(res))return;
   const b=req.body||{},val=(v,n)=>String(v||'').trim().slice(0,n);
   const name=val(b.name,120),address=val(b.address,300),email=val(b.email,254).toLowerCase(),phone=val(b.phone,40),status=val(b.status,30);
-  if(b.confirmed!==true||!name||!address||!['Expired','Canceled','Unlisted'].includes(status)||(!email&&!phone)|| (email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))return res.status(400).json({error:'Confirm status and follow-up permission, provide name, property and valid contact information.'});
+  if(b.confirmed!==true||!name||!address||!['Expired','Canceled'].includes(status)||(!email&&!phone)|| (email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))return res.status(400).json({error:'Confirm status and follow-up permission, provide name, property and valid contact information.'});
+  const listingKey=val(b.listingKey,100);
+  if(!listingKey)return res.status(400).json({error:'Choose a screened listing first.'});
+  if(listingKey){
+    try{
+      const src=await bboFetch({$filter:'ListingKey eq '+bboQuote(listingKey),$top:2,$count:'true',$select:BBO_FIELDS});
+      if(src.count!==1||src.rows.length!==1) return res.status(409).json({error:'Listing is no longer verifiable.'});
+      const row=src.rows[0],screen=await bboScreen(row);
+      if(!screen.eligible||bboStatus(row)!==status.toLowerCase()||addrKey(address,row.City)!==addrKey(row.UnparsedAddress,row.City))return res.status(409).json({error:'Listing status or address changed. Run a fresh scan.'});
+    }catch(e){return res.status(409).json({error:'Could not reverify the broker listing. No lead was saved.'});}
+  }
   const now=new Date().toISOString(),id='lead_'+Date.now()+'_'+require('crypto').randomBytes(8).toString('hex');
-  const lead={id,name,email,phone,type:'seller',source:'seller-contact',listingLabel:address,stage:'Contacted',message:val(b.notes,600),notes:'Owner provided contact information; agent recorded independent status and follow-up verification.',assignedAgentId:sess.agentId,createdAt:now,firstTouchAt:now,sellerContact:{status,verificationSource:'Perchwell agent attestation',verifiedAt:now,verifiedBy:sess.agentId,ownerFollowupConfirmed:true}};
+  const lead={id,name,email,phone,type:'seller',source:'seller-contact',listingLabel:address,stage:'Contacted',message:val(b.notes,600),notes:'Owner provided contact information; current broker listing was screened at save and agent confirmed follow-up permission.',assignedAgentId:sess.agentId,createdAt:now,firstTouchAt:now,sellerContact:{status,verificationSource:'Baldwin BBO live recheck',verifiedAt:now,verifiedBy:sess.agentId,ownerFollowupConfirmed:true}};
   // The contact record is user-supplied, not a copy of IDX or other MLS data. No notification, auto-enrolment or outbound send.
   try{
     const {error}=await supabase.from(KV_TABLE).insert({key:'lead:'+id,value:lead,updated_at:now});
