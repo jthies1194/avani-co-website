@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v258';
+const SERVER_VERSION = 'v259';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -2087,221 +2087,28 @@ app.get('/api/prospect/feed-check', async (req, res) => {
   });
 });
 
-app.get('/api/prospect', async (req, res) => {
-  res.set('Cache-Control', 'no-store, must-revalidate');
-  /* The one line that makes the rest of this route lawful. */
-  const sess = await requireSession(req, res); if (!sess) return;
-  if (!mlsConfigured()) return res.status(503).json({ error: 'MLS not configured.' });
+app.get('/api/prospect', async (req,res)=>{
+  res.set('Cache-Control','no-store');
+  const sess=await requireSession(req,res);if(!sess)return;
+  return res.status(403).json({error:'The public IDX feed is not authorized for CRM prospecting. Use your Baldwin MLS member tools and verify the seller independently.'});
+});
 
-  const q = req.query || {};
-  const esc = v => String(v).replace(/'/g, "''");
-  const num = v => { const n = parseInt(String(v || '').replace(/[^0-9]/g, ''), 10); return isNaN(n) ? null : n; };
-
-  /* Which off-market statuses. Anything not on the list is ignored rather than
-     passed to the feed. */
-  const wanted = String(q.statuses || PROSPECT_STATUSES.join(','))
-    .split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
-  const statuses = PROSPECT_STATUSES.filter(s => wanted.includes(s.toLowerCase()));
-  if (!statuses.length) {
-    return res.status(400).json({ error: 'Pick at least one of Expired, Withdrawn or Canceled.',
-                                  allowed: PROSPECT_STATUSES });
-  }
-
-  /* The status clause is decided below, once we know which field answers. */
-  const parts = [];
-
-  if (q.city && String(q.city).trim() && !isCountyWide(q.city)) {
-    const clause = placeClause(String(q.city).trim(), esc, await subdivOk());
-    if (clause) parts.push(clause);
-  }
-  const ptype = String(q.ptype || '').trim();
-  if (ptype === 'land') parts.push(`PropertyType eq 'Land'`);
-  else if (ptype === 'commercial') parts.push(`(PropertyType eq 'Commercial Sale' or PropertyType eq 'Commercial Lease')`);
-  else if (ptype === 'residential') parts.push(`PropertyType eq 'Residential'`);
-  const subClause = subTypeClause(q.subtype, esc);
-  if (subClause) parts.push(subClause);
-
-  const min = num(q.min); if (min) parts.push(`ListPrice ge ${min}`);
-  const max = num(q.max); if (max) parts.push(`ListPrice le ${max}`);
-  const beds = num(q.beds); if (beds) parts.push(`BedroomsTotal ge ${beds}`);
-
-  /* How far back to look. Default a year: older than that and the seller has
-     usually either moved on or forgotten they ever listed. */
-  const days = Math.max(1, Math.min(1825, num(q.days) || 365));
-  const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
-
-  const top = Math.min(num(q.top) || 100, 200);
-
-  let offMarket = [];
-  let dateFiltered = true;
-  let matchedOn = null;
-  const attempts = [];
-  try {
-    /* ⚠ TWO LADDERS, and both exist because a query that returns nothing looks
-       identical to a market with nothing in it.
-
-       The outer one is the FIELD. StandardStatus is the normalised value and the
-       right first choice; MlsStatus carries the MLS's own wording and some feeds
-       populate only that. A field the feed does not support answers 400, which is
-       caught per attempt rather than failing the whole request.
-
-       The inner one is the DATE BOUND. OffMarketDate is not reliably populated,
-       and a bound on an empty field removes the row — the same thing that bit the
-       closed-comps query with CloseDate. */
-    for (const field of PROSPECT_FIELDS) {
-      const clause = prospectClause(field, statuses);
-      const base = [clause, ...parts];
-      let r = null, dated = true;
-      try {
-        r = await mlsQuery({
-          filter: [...base, `OffMarketDate ge ${since}`].join(' and '),
-          top, orderby: 'OffMarketDate desc', count: false, select: PROSPECT_SELECT, county: true,
-        });
-      } catch (e) { attempts.push({ field, dated: true, error: e.message }); r = null; }
-
-      if (!r || !r.value.length) {
-        dated = false;
-        try {
-          r = await mlsQuery({
-            filter: base.join(' and '), top,
-            orderby: 'ModificationTimestamp desc', count: false, select: PROSPECT_SELECT, county: true,
-          });
-        } catch (e) { attempts.push({ field, dated: false, error: e.message }); r = null; }
-      }
-
-    /* ⚠ mlsQuery DOES NOT THROW when a feed rejects the query — it catches per
-       source and returns zero rows with the failure recorded in `sources`. So a
-       feed that REFUSES to filter this field looked exactly like a feed that has
-       none of these listings, which is the one ambiguity this whole route exists
-       to remove. Read the per-source result, not just the row count. */
-      const refused = r ? (r.sources || []).filter(x => !x.ok) : [];
-      attempts.push({
-        field, dated,
-        rows: r ? r.value.length : 0,
-        refusedBy: refused.map(x => `${x.id}: ${x.status || '?'}`),
-        error: refused.length
-          ? `the feed would not filter on ${field}` : undefined,
-      });
-      if (r && r.value.length) {
-        offMarket = r.value;
-        dateFiltered = dated;
-        matchedOn = field;
-        break;
-      }
-    }
-  } catch (e) {
-    console.error('[prospect] off-market query failed:', e.message);
-    return res.status(502).json({ error: 'The MLS would not answer that search: ' + e.message });
-  }
-
-  if (!dateFiltered) {
-    const cut = Date.now() - days * 86400000;
-    offMarket = offMarket.filter(x => {
-      const t = Date.parse(x.OffMarketDate || x.ModificationTimestamp || '');
-      return !Number.isFinite(t) || t >= cut;
-    });
-  }
-
-  /* ---------- is it back on the market? ----------
-     One query per distinct city rather than one per listing. */
-  const cities = [...new Set(offMarket.map(x => String(x.City || '').trim()).filter(Boolean))].slice(0, 12);
-  const current = new Map();
-  let relistChecked = true;
-  try {
-    const clause = '(' + PROSPECT_CURRENT.map(x => `StandardStatus eq '${x}'`).join(' or ') + ')';
-    for (const city of cities) {
-      const r = await mlsQuery({
-        filter: [clause, `City eq '${esc(city)}'`].join(' and '),
-        top: 200, orderby: 'ModificationTimestamp desc', count: false,
-        select: PROSPECT_SELECT, county: true,
-      });
-      for (const row of (r.value || [])) {
-        const k = addrKey(row.UnparsedAddress, row.City);
-        if (!k) continue;
-        /* Keep the most telling one. A house that is Closed outranks one that is
-           merely Active, because "it sold" is the thing you most need to know. */
-        const prev = current.get(k);
-        const rank = x => PROSPECT_CURRENT.indexOf(String(x.StandardStatus || ''));
-        if (!prev || rank(row) > rank(prev)) current.set(k, row);
-      }
-    }
-  } catch (e) {
-    /* ⚠ A failed check must not be reported as "not relisted" — that is the
-       answer that gets an agent to make the wrong call. Say it was not checked. */
-    console.error('[prospect] relist check failed:', e.message);
-    relistChecked = false;
-  }
-
-  const WORD = { 'Active':'back on the market', 'Active Under Contract':'back on, under contract',
-                 'Pending':'back on, pending', 'Closed':'sold' };
-
-  const rows = offMarket.map(x => {
-    const key = addrKey(x.UnparsedAddress, x.City);
-    const now = relistChecked && key ? current.get(key) : null;
-    const offAt = x.OffMarketDate || x.ModificationTimestamp || '';
-    /* ⚠ The seller's address opt-out (s.18.2.3) strips UnparsedAddress server-side,
-       so there is nothing to match on. Reporting that as "not relisted" would be
-       the single most expensive mistake this route could make — it is the answer
-       that gets an agent to phone the owner of a house that sold in August. A row
-       that could not be checked says so. */
-    const noAddress = !key;
-    return {
-      listingKey: x.ListingKey, address: x.UnparsedAddress || '', city: x.City || '',
-      postalCode: x.PostalCode || '', state: x.StateOrProvince || '',
-      status: x.StandardStatus || '', listPrice: x.ListPrice || null,
-      originalListPrice: x.OriginalListPrice || null,
-      ptype: x.PropertyType || '', subType: x.PropertySubType || '',
-      beds: x.BedroomsTotal || null, baths: x.BathroomsTotalInteger || null,
-      sqft: x.LivingArea || null, acres: x.LotSizeAcres || null,
-      yearBuilt: x.YearBuilt || null,
-      onMarketDate: x.OnMarketDate || '', offMarketDate: offAt,
-      daysOffMarket: offAt && Number.isFinite(Date.parse(offAt))
-        ? Math.round((Date.now() - Date.parse(offAt)) / 86400000) : null,
-      listAgent: x.ListAgentFullName || '', listOffice: x.ListOfficeName || '',
-      lat: x.Latitude || null, lng: x.Longitude || null,
-      /* The part that decides whether this is a lead at all. */
-      addressWithheld: !!x._addressWithheld,
-      relist: noAddress ? { checked: false, why: 'the seller withheld the address' }
-        : !relistChecked ? { checked: false, why: 'the check could not be run' }
-        : now ? {
-            checked: true, found: true,
-            status: now.StandardStatus,
-            word: WORD[now.StandardStatus] || now.StandardStatus,
-            listingKey: now.ListingKey,
-            price: now.StandardStatus === 'Closed' ? (now.ClosePrice || null) : (now.ListPrice || null),
-            closeDate: now.CloseDate || '',
-            office: now.ListOfficeName || '',
-            sameOffice: !!now.ListOfficeName && now.ListOfficeName === BROKERAGE_NAME,
-          }
-        : { checked: true, found: false },
-    };
-  });
-
-  /* Checked and genuinely off market first — those are the only ones worth a phone
-     call. Then the ones nobody could check. Relisted and sold last. */
-  const weight = r => (r.relist.found ? 2 : r.relist.checked ? 0 : 1);
-  rows.sort((a, b) => weight(a) - weight(b)
-    || String(b.offMarketDate).localeCompare(String(a.offMarketDate)));
-
-  /* Three counts, not two. "Still off market" means CHECKED and not found; a row
-     that could not be checked is its own number so it cannot pad the good one. */
-  const open      = rows.filter(r => r.relist.checked && !r.relist.found).length;
-  const back      = rows.filter(r => r.relist.found).length;
-  const unchecked = rows.filter(r => !r.relist.checked).length;
-  console.log(`[prospect] ${sess.name || sess.agentId}: ${rows.length} off-market, `
-    + `${open} still off market, ${back} back on, ${unchecked} unverified, `
-    + `cities checked ${cities.length}`);
-
-  res.json({
-    ok: true, statuses, days, dateFiltered,
-    matchedOn, attempts,
-    count: rows.length,
-    stillOffMarket: open,
-    relisted: back,
-    unchecked,
-    relistChecked, citiesChecked: cities.length,
-    rows,
-  });
+app.post('/api/crm/interested-seller',async(req,res)=>{
+  res.set('Cache-Control','no-store');
+  const sess=await requireSession(req,res);if(!sess)return;
+  if(sess.role==='admin')return res.status(403).json({error:'Not permitted.'});
+  if(!requireSupabase(res))return;
+  const b=req.body||{},val=(v,n)=>String(v||'').trim().slice(0,n);
+  const name=val(b.name,120),address=val(b.address,300),email=val(b.email,254).toLowerCase(),phone=val(b.phone,40),status=val(b.status,30);
+  if(b.confirmed!==true||!name||!address||!['Expired','Canceled','Unlisted'].includes(status)||(!email&&!phone)|| (email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))return res.status(400).json({error:'Confirm status and follow-up permission, provide name, property and valid contact information.'});
+  const now=new Date().toISOString(),id='lead_'+Date.now()+'_'+require('crypto').randomBytes(8).toString('hex');
+  const lead={id,name,email,phone,type:'seller',source:'seller-contact',listingLabel:address,stage:'Contacted',message:val(b.notes,600),notes:'Owner provided contact information; agent recorded independent status and follow-up verification.',assignedAgentId:sess.agentId,createdAt:now,firstTouchAt:now,sellerContact:{status,verificationSource:'Perchwell agent attestation',verifiedAt:now,verifiedBy:sess.agentId,ownerFollowupConfirmed:true}};
+  // The contact record is user-supplied, not a copy of IDX or other MLS data. No notification, auto-enrolment or outbound send.
+  try{
+    const {error}=await supabase.from(KV_TABLE).insert({key:'lead:'+id,value:lead,updated_at:now});
+    if(error)return res.status(500).json({error:'Could not save seller.'});
+    res.json({ok:true,id});
+  }catch(e){res.status(500).json({error:'Could not save seller.'});}
 });
 
 // Diagnostic: what does this dataset actually put in CountyOrParish / City?
