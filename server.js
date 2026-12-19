@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v260';
+const SERVER_VERSION = 'v261';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -592,7 +592,7 @@ function publicReadAllowed(key) {
 }
 
 function protectedKvKey(key) {
-  return /^(session|clientSession|clientReset|agentHR|trackerTok|ohTok|ssTok|doc|dripDispatch):/i.test(String(key || ''));
+  return /^(session|clientSession|clientReset|agentHR|trackerTok|ohTok|ssTok|doc|dripDispatch|prospectPrefs):/i.test(String(key || ''));
 }
 function adminBlocked(key) {
   const k = String(key || '');
@@ -2163,21 +2163,116 @@ async function bboRun(job,params){
 }
 app.get('/api/prospect',async(req,res)=>{
  res.set('Cache-Control','no-store');const sess=await requireSession(req,res);if(!sess)return;if(!bboAuthorized(sess))return res.status(403).json({error:'Broker or agent only.'});
- if(!bboSource())return res.status(503).json({error:'Baldwin broker feed not configured.'});
+ if(!bboSource()&&!['saved','dismissed'].includes(req.query.view))return res.status(503).json({error:'Baldwin broker feed not configured.'});
  for(const [id,j] of bboJobs)if(Date.now()-j.started>BBO_TTL)bboJobs.delete(id);
- const owner=bboOwner(sess),params=bboSearchParams(req.query||{}),key=JSON.stringify(params);
+ const owner=bboOwner(sess),params=bboSearchParams(req.query||{}),view=['saved','dismissed'].includes(req.query.view)?req.query.view:'',key=JSON.stringify([params,view]);
  const existing=[...bboJobs.values()].find(j=>j.owner===owner&&j.key===key&&j.state==='running');
  if(existing)return res.json({jobId:existing.id});
  if([...bboJobs.values()].filter(j=>j.state==='running').length>=4)return res.status(429).json({error:'Another scan is running. Try again shortly.'});
  if(bboJobs.size>=80)return res.status(429).json({error:'Please wait briefly before starting another scan.'});
  const id=require('crypto').randomUUID(),job={id,owner,key,started:Date.now(),state:'running',rows:[],total:null};
- bboJobs.set(id,job);void bboRun(job,params);res.json({jobId:id});
+ bboJobs.set(id,job);if(view)void prospectBookmarkRun(job,view,params.$skip);else void bboRun(job,params);res.json({jobId:id});
 });
 app.get('/api/prospect/job/:id',async(req,res)=>{
  res.set('Cache-Control','no-store');const sess=await requireSession(req,res);if(!sess)return;if(!bboAuthorized(sess))return res.status(403).json({error:'Broker or agent only.'});
  const j=bboJobs.get(req.params.id);if(!j||j.owner!==bboOwner(sess)||Date.now()-j.started>BBO_TTL)return res.status(404).json({error:'Scan expired. Run a new search.'});
  res.json({state:j.state,total:j.total,rows:j.rows,completedAt:j.completedAt,error:j.error});
 });
+
+/* Saved city workflow. Preferences and bookmark IDs only; listing data stays
+   in short-lived memory. Daily search requires explicit authorized-feed opt-in. */
+const PROSPECT_CITIES=['Gulf Shores','Orange Beach','Foley','Fairhope','Daphne','Spanish Fort','Robertsdale','Elberta','Summerdale','Loxley','Bay Minette','Magnolia Springs','Silverhill','Lillian','Bon Secour','Stockton','Seminole','Perdido Beach'];
+const prospectDailyCache=new Map(), prospectPrefsLock=new Map();
+const prospectPrefKey=id=>'prospectPrefs:'+id;
+const prospectDailyEnabled=()=>process.env.BBO_DAILY_ENABLED==='true'&&!!bboSource()&&!!process.env.BRIDGE_BBO_TOKEN;
+function prospectDay(){return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
+function prospectPrefs(v){
+ const cities=Array.isArray(v?.cities)?[...new Set(v.cities.filter(x=>PROSPECT_CITIES.includes(x)))]:PROSPECT_CITIES.slice();
+ const days=[7,30,90,180,365,730].includes(Number(v?.days))?Number(v.days):30;
+ return {cities,days,enabled:v?.enabled===true,marks:Array.isArray(v?.marks)?v.marks.filter(x=>x&&typeof x.key==='string'&&['saved','dismissed'].includes(x.state)).slice(0,1000):[]};
+}
+async function prospectRead(id){
+ const {data,error}=await supabase.from(KV_TABLE).select('value').eq('key',prospectPrefKey(id)).maybeSingle();
+ if(error)throw Error('Could not read prospecting preferences.');
+ return prospectPrefs(data?.value);
+}
+async function prospectChange(id,fn){
+ const prior=prospectPrefsLock.get(id)||Promise.resolve();
+ const task=prior.catch(()=>{}).then(async()=>{const p=await prospectRead(id);fn(p);if(!await setSetting(prospectPrefKey(id),p))throw Error('Could not save prospecting preferences.');return p;});
+ prospectPrefsLock.set(id,task);try{return await task;}finally{if(prospectPrefsLock.get(id)===task)prospectPrefsLock.delete(id);}
+}
+function prospectDailySummary(owner){
+ const d=prospectDay();return PROSPECT_CITIES.map(city=>{const j=prospectDailyCache.get(owner+'|'+city);return {city,state:j?.day===d?j.state:'not-run',total:j?.day===d?j.total:null,checked:j?.day===d?j.rows.length:0,eligible:j?.day===d?j.rows.filter(x=>x.screen?.eligible).length:0,reason:j?.day===d?j.error:null,completedAt:j?.day===d?j.completedAt:null};});
+}
+app.get('/api/prospect/preferences',async(req,res)=>{
+ res.set('Cache-Control','no-store');const s=await requireSession(req,res);if(!s)return;if(!bboAuthorized(s))return res.status(403).json({error:'Broker or agent only.'});if(!requireSupabase(res))return;
+ try{const p=await prospectRead(bboOwner(s));res.json({preferences:p,cities:PROSPECT_CITIES,automationAvailable:prospectDailyEnabled(),daily:prospectDailySummary(bboOwner(s)),day:prospectDay()});}catch(e){res.status(503).json({error:'Prospecting preferences unavailable.'});}
+});
+app.post('/api/prospect/preferences',async(req,res)=>{
+ res.set('Cache-Control','no-store');const s=await requireSession(req,res);if(!s)return;if(!bboAuthorized(s))return res.status(403).json({error:'Broker or agent only.'});if(!requireSupabase(res))return;
+ try{const body=req.body||{};const p=await prospectChange(bboOwner(s),p=>{const c=prospectPrefs(body);p.cities=c.cities;p.days=c.days;p.enabled=c.enabled;});res.json({preferences:p,automationAvailable:prospectDailyEnabled()});}catch(e){res.status(503).json({error:e.message});}
+});
+app.post('/api/prospect/mark',async(req,res)=>{
+ res.set('Cache-Control','no-store');const s=await requireSession(req,res);if(!s)return;if(!bboAuthorized(s))return res.status(403).json({error:'Broker or agent only.'});if(!requireSupabase(res))return;
+ const owner=bboOwner(s),key=String(req.body?.listingKey||'').trim().slice(0,100),state=req.body?.state;
+ if(!key||!['saved','dismissed','restore'].includes(state))return res.status(400).json({error:'Invalid prospect action.'});
+ try{
+  const current=await prospectRead(owner);
+  const previously=current.marks.some(m=>m.key===key);
+  const visible=[...bboJobs.values()].some(j=>j.owner===owner&&Date.now()-j.started<BBO_TTL&&j.rows.some(x=>x.listingKey===key))||[...prospectDailyCache.entries()].some(([k,j])=>k.startsWith(owner+'|')&&j.day===prospectDay()&&j.rows.some(x=>x.listingKey===key));
+  if(!previously&&!visible)return res.status(409).json({error:'Search for this property again before saving or dismissing it.'});
+  const p=await prospectChange(owner,p=>{p.marks=p.marks.filter(m=>m.key!==key);if(state!=='restore'){if(p.marks.length>=1000)throw Error('Bookmark limit reached; restore or remove old bookmarks first.');p.marks.push({key,state});}});
+  res.json({marks:p.marks});
+ }catch(e){res.status(503).json({error:e.message});}
+});
+app.get('/api/prospect/daily',async(req,res)=>{
+ res.set('Cache-Control','no-store');const s=await requireSession(req,res);if(!s)return;if(!bboAuthorized(s))return res.status(403).json({error:'Broker or agent only.'});
+ const city=String(req.query.city||'');if(!PROSPECT_CITIES.includes(city))return res.status(400).json({error:'Choose a city.'});
+ const j=prospectDailyCache.get(bboOwner(s)+'|'+city);if(!prospectDailyEnabled()||!j||j.day!==prospectDay())return res.json({state:'not-run',rows:[],total:null,automationAvailable:prospectDailyEnabled()});
+ res.json({state:j.state,rows:j.rows,total:j.total,error:j.error,completedAt:j.completedAt});
+});
+async function prospectBookmarkRun(job,view,skip){
+ try{
+  const p=await prospectRead(job.owner),marks=p.marks.filter(m=>m.state===view);job.total=marks.length;
+  let unavailable=false;
+  for(const m of marks.slice(skip,skip+12)){
+   let r;try{if(unavailable)throw Error('Connection unavailable');r=await bboFetch({$filter:'ListingKey eq '+bboQuote(m.key),$top:2,$count:'true',$select:BBO_FIELDS});}catch(e){unavailable=true;job.rows.push({listingKey:m.key,address:'Bookmarked listing — data unavailable',screen:{eligible:false,state:'hold',reason:'Broker connection unavailable; bookmark can still be managed'}});continue;}
+   if(r.count!==1||r.rows.length!==1){job.rows.push({listingKey:m.key,address:'Listing no longer available',screen:{eligible:false,state:'hold',reason:'Listing not verifiable'}});continue;}
+   const row=r.rows[0];job.rows.push({listingKey:m.key,address:String(row.UnparsedAddress||''),city:String(row.City||''),zip:String(row.PostalCode||''),status:String(row.StandardStatus||''),offMarketDate:row.OffMarketDate||'',price:row.ListPrice||null,screen:await bboScreen(row)});
+  }
+  job.state='done';job.completedAt=new Date().toISOString();
+ }catch(e){job.state='error';job.error=e.message;job.rows=[];}
+}
+let prospectDailyRunning=false;
+async function prospectDailySweep(){
+ if(!prospectDailyEnabled()||prospectDailyRunning||!supabase)return;
+ const hour=Number(new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hour:'numeric',hourCycle:'h23'}).format(new Date()));if(hour<6)return;
+ prospectDailyRunning=true;
+ try{
+  const day=prospectDay();for(const [k,j] of prospectDailyCache)if(j.day!==day)prospectDailyCache.delete(k);
+  const {data,error}=await supabase.from('agents').select('id,role,active').eq('active',true);if(error)return;
+  for(const agent of (data||[]).filter(x=>['broker','agent'].includes(x.role))){
+   let p;try{p=await prospectRead(String(agent.id));}catch(e){continue;}if(!p.enabled)continue;
+   for(const city of p.cities){
+    if(!prospectDailyEnabled())return;
+    const key=agent.id+'|'+city;if(prospectDailyCache.get(key)?.day===day)continue;
+    const j={day,state:'running',rows:[],total:null};prospectDailyCache.set(key,j);
+    const seen=new Set();
+    for(let offset=0;offset<120;offset+=12){
+     const page={rows:[],state:'running'};await bboRun(page,bboSearchParams({city,days:p.days,skip:offset}));
+     if(page.state==='error'){j.state='error';j.error=page.error;j.rows=[];break;}
+     j.total=page.total;for(const row of page.rows){if(!seen.has(row.listingKey)){seen.add(row.listingKey);j.rows.push(row);}}
+     if(offset+page.rows.length>=page.total){j.state='done';break;}
+     if(page.rows.length!==12){j.state='partial';j.error='Feed returned an incomplete page; use manual search for remaining results.';break;}
+    }
+    if(j.state==='running'){j.state='partial';j.error='Daily limit of 120 matches per city reached; use manual search for remaining results.';}
+    j.completedAt=new Date().toISOString();
+    if(j.state==='error')return; // don't fan out unauthorized requests
+   }
+  }
+ }catch(e){console.warn('[prospect] daily scan could not finish');}finally{prospectDailyRunning=false;}
+}
+if(prospectDailyEnabled()){const timer=setInterval(()=>{void prospectDailySweep();},5*60*1000);timer.unref?.();}
 
 app.post('/api/crm/interested-seller',async(req,res)=>{
   res.set('Cache-Control','no-store');

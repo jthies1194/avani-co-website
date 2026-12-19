@@ -6773,7 +6773,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v460';
+window.BUILD = 'index-v461';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -34184,14 +34184,21 @@ let PR_LAST = null;
 function renderProspectSection(){
  const el=document.getElementById('sec-prospect');if(!el)return;
  el.innerHTML=`<div id="pr-wrap"><h2 style="margin:0 0 6px;font-size:21px">Prospecting</h2>
+ <div class="bc-panel"><h3>Daily city searches</h3>
+ <p id="pr-daily-status" role="status">Loading your daily prospecting preferences…</p>
+ <div id="pr-city-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin:12px 0"></div>
+ <details style="margin:10px 0"><summary>Manage daily searches</summary><div id="pr-city-prefs" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin:12px 0"></div>
+ <div class="pr-row" style="display:flex;flex-wrap:wrap;gap:10px;align-items:end"><label>Daily lookback <select id="pr-auto-days"><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option><option value="180">6 months</option><option value="365">1 year</option><option value="730">2 years</option></select></label><label><input type="checkbox" id="pr-auto-enabled"> Run daily at 6 AM Central</label><button class="btn-sm" onclick="prSaveCityPrefs()">Save preferences</button></div>
+ <div id="pr-pref-msg" role="status"></div></details></div>
  <div class="bc-panel"><h3>Find off-market listings</h3><p>Search Baldwin’s broker-only feed. Matching listings are checked against current MLS property history in the background. Active, pending, withdrawn, sold or unverifiable properties are never eligible.</p>
- <form id="pr-bbo-filter" onsubmit="event.preventDefault();prBrokerScan(0)"><div class="pr-row" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
+ <form id="pr-bbo-filter" onsubmit="event.preventDefault();prOpenProspectView('current')"><div class="pr-row" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
  <div class="pr-f"><label for="pr-city">City or ZIP</label><input id="pr-city" placeholder="All Baldwin"></div>
- <div class="pr-f"><label for="pr-days">Came off within</label><select id="pr-days"><option value="30">30 days</option><option value="90">90 days</option><option value="180">6 months</option><option value="365">1 year</option><option value="730">2 years</option></select></div>
+ <div class="pr-f"><label for="pr-days">Came off within</label><select id="pr-days"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="180">6 months</option><option value="365">1 year</option><option value="730">2 years</option></select></div>
  <div class="pr-f"><label for="pr-kind">Kind</label><select id="pr-kind"><option value="">Any</option><option value="homes">Homes</option><option value="land">Land</option><option value="commercial">Commercial</option></select></div>
  <div class="pr-f"><label for="pr-min">Price from</label><input id="pr-min" type="number" min="0"></div>
  <div class="pr-f"><label for="pr-max">to</label><input id="pr-max" type="number" min="0"></div>
  <button type="submit" class="btn-sm primary" id="pr-bbo-go">Search &amp; screen</button></div></form>
+ <div class="bc-actions" style="margin:12px 0"><button class="btn-sm" data-pr-view="current" onclick="prOpenProspectView('current')">Opportunities</button><button class="btn-sm" data-pr-view="saved" onclick="prOpenProspectView('saved')">Saved</button><button class="btn-sm" data-pr-view="dismissed" onclick="prOpenProspectView('dismissed')">Dismissed</button><button class="btn-sm" data-pr-view="excluded" onclick="prOpenProspectView('excluded')">Excluded / unverified</button></div>
  <div id="pr-bbo-note" role="status" style="margin:12px 0;color:#5a6378">Searching in the background…</div><div id="pr-bbo-results"></div><div id="pr-bbo-page" class="bc-actions"></div>
  </div>
  <div class="bc-panel"><h3>Add an interested seller</h3><p>Choose a screened prospect above after the owner expresses interest. The server will recheck the current listing before saving. Confirm the owner has no exclusive representation and agrees to follow-up.</p>
@@ -34204,7 +34211,7 @@ function renderProspectSection(){
  </form></div>
  <details class="bc-panel"><summary>Property history (IDX display only)</summary>${typeof phBoxHtml === 'function' ? phBoxHtml() : ''}</details><div class="bc-panel"><h3>Share tracked lead-generation links</h3><div class="bc-actions">${[['seller','Home value'],['buyer','Listing alerts'],['condos','Condos'],['waterfront','Waterfront'],['luxury','Luxury'],['affordable','Under $400k'],['new','New construction'],['land','Land']].map(([k,v])=>`<button class="btn-sm" onclick="bcCopyMarketingLink('${k}')">Copy ${v} link</button>`).join('')}</div></div>
  </div>`;
- prBrokerScan(0);
+ prLastJob=null;prCityData=null;prLoadCityPrefs();prScreenStatus();prOpenProspectView("current");
 }
 function prScreenStatus(){
  const sel=document.getElementById('pr-status'), verified=document.getElementById('pr-verify'), result=document.getElementById('pr-screen-result'), submit=document.getElementById('pr-save');
@@ -34226,14 +34233,42 @@ async function prSaveSeller(e){
  }catch(err){prSay(err.message,true);}finally{prScreenStatus();}
 }
 
-let prBrokerEpoch=0,prBrokerRows=[],prBrokerSkip=0;
+let prBrokerEpoch=0,prBrokerRows=[],prBrokerSkip=0,prView='current',prLastJob=null,prLastSkip=0,prMarkBusy=false,prCityData=null;
+function prMarks(){return new Map((prCityData?.preferences?.marks||[]).map(m=>[m.key,m.state]));}
+function prSetView(view){prView=view;document.querySelectorAll('[data-pr-view]').forEach(b=>b.classList.toggle('primary',b.dataset.prView===view));}
+function prOpenProspectView(view){if(!['current','excluded','saved','dismissed'].includes(view))return;prSetView(view);prBrokerScan(0);}
+function prCityButtons(){
+ const grid=document.getElementById('pr-city-grid'),prefs=document.getElementById('pr-city-prefs'),note=document.getElementById('pr-daily-status');if(!grid||!prefs||!note||!prCityData)return;
+ const d=prCityData,p=d.preferences,summary=new Map(d.daily.map(x=>[x.city,x]));
+ note.textContent=d.automationAvailable?(p.enabled?'Daily search enabled for 6 AM Central.':'Daily search is paused.'):'Daily automation pending authorized MLS connection. Manual search remains available.';
+ grid.innerHTML='';prefs.innerHTML='';
+ for(const city of d.cities){const j=summary.get(city),b=document.createElement('button');b.type='button';b.className='btn-sm';b.style.textAlign='left';b.style.whiteSpace='normal';b.textContent=city+' · '+(j?.state==='done'?j.eligible+' screened':j?.state==='partial'?j.eligible+' (partial)':j?.state==='running'?'scanning':j?.state==='error'?'unavailable':'Search');b.onclick=()=>prChooseCity(city);grid.append(b);
+ const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.value=city;check.checked=p.cities.includes(city);label.append(check,document.createTextNode(' '+city));prefs.append(label);}
+ document.getElementById('pr-auto-days').value=String(p.days);document.getElementById('pr-auto-enabled').checked=p.enabled;
+}
+async function prLoadCityPrefs(){try{const r=await fetch('/api/prospect/preferences',{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error||'Could not load city settings.');prCityData=d;prCityButtons();if(prLastJob)prBrokerRender(prLastJob,prLastSkip);}catch(e){const x=document.getElementById('pr-daily-status');if(x)x.textContent=e.message;}}
+async function prSaveCityPrefs(){const out=document.getElementById('pr-pref-msg');try{let r=await fetch('/api/prospect/preferences',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cities:[...document.querySelectorAll('#pr-city-prefs input:checked')].map(x=>x.value),days:Number(document.getElementById('pr-auto-days').value),enabled:document.getElementById('pr-auto-enabled').checked})});let d=await r.json();if(!r.ok)throw Error(d.error||'Could not save.');await prLoadCityPrefs();if(out)out.textContent='Preferences saved.';}catch(e){if(out)out.textContent=e.message;}}
+async function prChooseCity(city){
+ document.getElementById('pr-city').value=city;document.getElementById('pr-days').value=String(prCityData?.preferences?.days||30);document.getElementById('pr-kind').value='';document.getElementById('pr-min').value='';document.getElementById('pr-max').value='';
+ prSetView('current');const f=document.getElementById('pr-seller-form');if(f)f.reset();prScreenStatus();
+ const epoch=++prBrokerEpoch,host=document.getElementById('pr-bbo-results');if(host)host.innerHTML='';document.getElementById('pr-bbo-page').innerHTML='';prLastJob=null;document.getElementById('pr-bbo-note').textContent='Loading today’s '+city+' results…';
+ try{const r=await fetch('/api/prospect/daily?city='+encodeURIComponent(city),{cache:'no-store'}),j=await r.json();if(epoch!==prBrokerEpoch||!host?.isConnected)return;
+ if(r.ok&&['done','partial','running'].includes(j.state)){const f=document.getElementById('pr-seller-form');if(f)f.reset();prScreenStatus();prBrokerRows=j.rows||[];document.getElementById('pr-bbo-go').disabled=false;prBrokerRender({...j,daily:true},0);return;}
+ }catch(e){}
+ if(epoch===prBrokerEpoch&&host?.isConnected)prBrokerScan(0);
+}
+async function prSetMark(i,state){const x=prBrokerRows[i];if(!x?.listingKey||prMarkBusy)return;prMarkBusy=true;const selected=document.getElementById('pr-listing-key');if(state==='dismissed'&&selected?.value===x.listingKey){document.getElementById('pr-seller-form').reset();prScreenStatus();}
+ try{const r=await fetch('/api/prospect/mark',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({listingKey:x.listingKey,state})}),d=await r.json();if(!r.ok)throw Error(d.error||'Could not update bookmark.');if(prCityData)prCityData.preferences.marks=d.marks;showToast(state==='saved'?'Prospect saved.':state==='dismissed'?'Prospect dismissed.':'Prospect restored.');if(prLastJob)prBrokerRender(prLastJob,prLastSkip);
+ }catch(e){showToast(e.message);}finally{prMarkBusy=false;}
+}
+
 async function prBrokerScan(skip){
  const epoch=++prBrokerEpoch,host=document.getElementById('pr-bbo-results'),note=document.getElementById('pr-bbo-note'),go=document.getElementById('pr-bbo-go'),pager=document.getElementById('pr-bbo-page');
  if(!host||!note||!go||!pager)return;
- prBrokerSkip=skip;prBrokerRows=[];host.innerHTML='';pager.innerHTML='';go.disabled=true;note.textContent='Checking the broker feed and current property histories…';
+ prBrokerSkip=skip;prLastJob=null;prBrokerRows=[];host.innerHTML='';pager.innerHTML='';go.disabled=true;note.textContent='Checking the broker feed and current property histories…';
  const f=document.getElementById('pr-seller-form');if(f)f.reset();prScreenStatus();
  const v=id=>document.getElementById(id)?.value||'';
- const q=new URLSearchParams({skip:String(skip),city:v('pr-city'),days:v('pr-days'),kind:v('pr-kind'),min:v('pr-min'),max:v('pr-max')});
+ const q=new URLSearchParams({skip:String(skip),view:prView,city:v('pr-city'),days:v('pr-days'),kind:v('pr-kind'),min:v('pr-min'),max:v('pr-max')});
  try{
   const r=await fetch('/api/prospect?'+q,{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error||'Broker search failed.');
   for(let attempt=0;attempt<45;attempt++){
@@ -34251,16 +34286,17 @@ async function prBrokerScan(skip){
 function prBrokerRender(job,skip){
  const note=document.getElementById('pr-bbo-note'),host=document.getElementById('pr-bbo-results'),pager=document.getElementById('pr-bbo-page');
  if(!note||!host||!pager)return;
- const rows=prBrokerRows, good=rows.filter(x=>x.screen?.eligible).length;
- note.textContent=(job.state==='done'?'Screened ':'Screening — ')+rows.length+' records on this page · '+good+' potential sellers · '+(job.total??'…')+' search matches'+(job.completedAt?' · '+new Date(job.completedAt).toLocaleTimeString():'');
- host.innerHTML=rows.map((x,i)=>{const e=escapeHtml,good=x.screen?.eligible,reason=x.screen?.reason||'Unverified';return '<div class="pr-card '+(good?'':'unk')+'"><div class="pr-main"><div class="pr-addr">'+e(x.address||'Address unavailable')+'</div><div>'+e(x.city)+' '+e(x.zip)+' · MLS '+e(x.listingKey)+'</div><div>'+e(x.status)+' · '+e(String(x.offMarketDate||'').slice(0,10))+(x.price?' · $'+Number(x.price).toLocaleString():'')+'</div><span class="pr-flag '+(good?'call':'unk')+'">'+e(reason)+'</span></div>'+(good?'<button class="btn-sm primary" onclick="prBrokerChoose('+i+')">Interested seller</button>':'')+'</div>';}).join('');
- if(job.state==='done'){
-  if(!rows.length)host.textContent='No matches for these filters.';
-  pager.innerHTML=(skip>0?'<button class="btn-sm" onclick="prBrokerScan('+Math.max(0,skip-12)+')">Previous</button>':'')+(skip+rows.length<job.total&&rows.length?'<button class="btn-sm" onclick="prBrokerScan('+(skip+12)+')">Next 12</button>':'');
- }
+ prLastJob=job;prLastSkip=skip;
+ const marks=prMarks(),rows=prBrokerRows,good=rows.filter(x=>x.screen?.eligible&&marks.get(x.listingKey)!=='dismissed').length;
+ const visible=rows.map((x,i)=>({x,i})).filter(({x})=>prView==='current'?x.screen?.eligible&&marks.get(x.listingKey)!=='dismissed':prView==='excluded'?!x.screen?.eligible&&marks.get(x.listingKey)!=='dismissed':prView==='saved'?marks.get(x.listingKey)==='saved':marks.get(x.listingKey)==='dismissed');
+ note.textContent=(job.daily?'Daily snapshot · ':'')+(job.state==='done'?'Screened ':'Screening / partial — ')+rows.length+' records · '+good+' potential sellers · '+(job.total??'…')+' search matches'+(job.completedAt?' · '+new Date(job.completedAt).toLocaleString():'')+(job.error?' · '+job.error:'');
+ host.innerHTML=visible.map(({x,i})=>{const e=escapeHtml,ok=x.screen?.eligible&&marks.get(x.listingKey)!=='dismissed',mark=marks.get(x.listingKey),reason=x.screen?.reason||'Unverified';return '<div class="pr-card '+(ok?'':'unk')+'"><div class="pr-main"><div class="pr-addr">'+e(x.address||'Address unavailable')+'</div><div>'+e(x.city||'')+' '+e(x.zip||'')+' · MLS '+e(x.listingKey)+'</div><div>'+e(x.status||'')+' · '+e(String(x.offMarketDate||'').slice(0,10))+(x.price?' · $'+Number(x.price).toLocaleString():'')+'</div><span class="pr-flag '+(ok?'call':'unk')+'">'+e(reason)+'</span></div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">'+(ok?'<button class="btn-sm primary" onclick="prBrokerChoose('+i+')">Interested seller</button>':'')+(mark==='dismissed'?'<button class="btn-sm" onclick="prSetMark('+i+',&quot;restore&quot;)">Restore</button>':(mark==='saved'?'<button class="btn-sm" onclick="prSetMark('+i+',&quot;restore&quot;)">Unsave</button>':'<button class="btn-sm" onclick="prSetMark('+i+',&quot;saved&quot;)">Save</button>')+'<button class="btn-sm" onclick="prSetMark('+i+',&quot;dismissed&quot;)">Dismiss</button>')+'</div></div>';}).join('');
+ if(!visible.length)host.textContent='No '+prView+' results on this page.';
+ if(job.daily){pager.innerHTML='<button class="btn-sm" onclick="prOpenProspectView(&quot;current&quot;)">Refresh live search</button>';return;}
+ if(job.state==='done')pager.innerHTML=(skip>0?'<button class="btn-sm" onclick="prBrokerScan('+Math.max(0,skip-12)+')">Previous</button>':'')+(skip+rows.length<job.total&&rows.length?'<button class="btn-sm" onclick="prBrokerScan('+(skip+12)+')">Next 12</button>':'');
 }
 function prBrokerChoose(i){
- const x=prBrokerRows[i];if(!x?.screen?.eligible)return;
+ const x=prBrokerRows[i];if(!x?.screen?.eligible||prMarks().get(x.listingKey)==='dismissed')return;
  const f=document.getElementById('pr-seller-form');f.reset();
  document.getElementById('pr-listing-key').value=x.listingKey;
  document.getElementById('pr-property').value=x.address;
