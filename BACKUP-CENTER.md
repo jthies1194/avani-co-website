@@ -23,3 +23,15 @@ Using a compatible Node version and repository package lock:
 - Review the UI and run a real full isolated restoration before treating this as the only backup.
 
 No database or server settings are changed by the tests. Never run the simulated tests with production credentials.
+
+## Recovery testing
+
+A private synthetic recovery rehearsal passed. The database layout and test materials are deliberately kept out of the public repository. This is not a full platform disaster recovery test.
+
+## Deployment checklist (not yet deployed)
+
+- Confirm the current main commit and running versions; keep the previous commit available for rollback. Confirm the GoDaddy Node runtime, free temporary disk, memory and request timeout support the measured export. A GitHub push alone does not deploy.
+- When authorized, merge the reviewed branch, Pull from GitHub in GoDaddy, Publish, then Restart. Initially leave BACKUP_CENTER_ENABLED unset; check /version, public search/listing pages, sign-in and CRM with the feature disabled.
+- Enable BACKUP_CENTER_ENABLED=1 only through the existing host environment settings and restart. Confirm /version, broker-only access, that a real backup downloads directly to the owner's PC, and that the verification page accepts it with the recovery passphrase. Do not upload the backup or passphrase to a chat or GitHub.
+- Disable by removing BACKUP_CENTER_ENABLED or setting it to 0 and restarting. For a code rollback use the known-good main commit, Pull, Publish, Restart and verify /version. No database migrations are required.
+- Backups remain manual; Windows sign-in scheduling requires local computer setup and a secure noninteractive credential solution that is not implemented. Do not embed the broker password or recovery phrase into scheduled tasks. Store recovery information separately and consider an offline copy; one PC alone is vulnerable to loss. Supabase recommends separate database dumps for free-tier recovery (https://supabase.com/docs/guides/platform/backups).
