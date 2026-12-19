@@ -6758,7 +6758,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v453';
+window.BUILD = 'index-v454';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -33518,12 +33518,51 @@ function stoSay(msg, kind){
   el.textContent = msg || '';
 }
 
+// A manual check only: no data updates, no background polling, no public-page requests.
+async function crmRunSystemCheck(button, output){
+  if(!isOwner() || !window.AUTH_TOKEN || button.disabled) return;
+  button.disabled = true;
+  output.textContent = 'Checking server and CRM database…';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 11000);
+  try {
+    const response = await fetch('/api/crm/system-check', {cache:'no-store', signal:controller.signal});
+    if(!(response.headers.get('content-type') || '').includes('application/json'))
+      throw new Error('System check is unavailable on this server version.');
+    const result = await response.json();
+    if(!response.ok) throw new Error(result.error || 'System check could not be completed.');
+    if(result.database !== 'reachable' || !result.serverVersion || !result.checkedAt)
+      throw new Error('System check returned an incomplete response.');
+    if(!isOwner() || !output.isConnected) return;
+    const loaded = String(window.BUILD || 'unknown');
+    const published = result.pageVersion || 'unknown';
+    const versionMatch = published === loaded;
+    output.textContent = 'CRM database: reachable · Server: ' + result.serverVersion +
+      ' · Loaded page: ' + loaded + ' · Published page: ' + published +
+      (versionMatch ? '' : ' · Page versions differ — reload the CRM.') +
+      ' · Checked ' + new Date(result.checkedAt).toLocaleTimeString();
+  } catch(error) {
+    if(isOwner() && output.isConnected) output.textContent = error.name === 'AbortError'
+      ? 'System check timed out. Try again later.' : error.message;
+  } finally {
+    clearTimeout(timer);
+    if(button.isConnected) button.disabled = false;
+  }
+}
+
 function renderStorageSection(){
   const el = document.getElementById('sec-storage');
   if(!el) return;
   el.innerHTML = `
     <div id="sto-wrap">
       <h2 style="margin:0 0 6px;font-size:21px;letter-spacing:-.3px">Storage</h2>
+      ${isOwner() ? `<section id="crm-system-check" style="border:1px solid #d7deea;border-radius:8px;padding:14px;margin:12px 0;background:#fff;color:#122949">
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">
+          <h3 style="margin:0;font-size:16px">CRM System Check</h3>
+          <button type="button" id="crm-system-check-button" style="background:#23447B;color:white;border:0;border-radius:5px;padding:8px 12px;cursor:pointer;font-weight:600">Check system</button>
+        </div>
+        <p id="crm-system-check-result" role="status" aria-live="polite" style="margin:8px 0 0;font-size:13px;overflow-wrap:anywhere">Check the running version and CRM database connection.</p>
+      </section>` : ''}
       <p class="sto-lead">Every file uploaded to the site — agent documents, CMA PDFs,
         receipt photos — is stored inside the database rather than in a separate
         file store. That keeps everything in one backup, but it means photos count
@@ -33538,6 +33577,8 @@ function renderStorageSection(){
       <div id="sto-move"></div>
       <div id="sto-groups"></div>
     </div>`;
+  const check = el.querySelector('#crm-system-check-button');
+  if(check) check.addEventListener('click', () => crmRunSystemCheck(check, el.querySelector('#crm-system-check-result')));
   stoLoad();
 }
 
