@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v256';
+const SERVER_VERSION = 'v258';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -10859,6 +10859,32 @@ app.get('/version', (req, res) => {
     'started  ' + BOOTED_AT.toLocaleString('en-US', { timeZone: 'America/Chicago' })
                 + ' central (' + up + ' minutes ago)\n'
   );
+});
+
+// Broker's on-demand read-only check. Do not renew sessions or run any maintenance jobs.
+app.get('/api/crm/system-check', async (req, res) => {
+  res.set('Cache-Control', 'no-store, private');
+  const header = req.get('authorization') || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (!token || token.length > 256) return res.status(401).json({error:'Sign in again to run this check.'});
+  if (!supabase) return res.status(503).json({error:'CRM database is unavailable; the check could not be completed.'});
+  try {
+    const sr = await withDbTimeout(supabase.from('kv_store').select('value').eq('key', 'session:' + token).maybeSingle(), 'crm-check-session', DIAG_TIMEOUT_MS);
+    if (sr.error) throw new Error('session check unavailable');
+    const s = sr.data?.value;
+    if (!s || !s.agentId || !Number.isFinite(Date.parse(s.expiresAt)) || Date.parse(s.expiresAt) <= Date.now())
+      return res.status(401).json({error:'Sign in again to run this check.'});
+    if (s.role !== 'broker') return res.status(403).json({error:'Broker access required.'});
+    const ar = await withDbTimeout(supabase.from('agents').select('id,role,active').eq('id', s.agentId).maybeSingle(), 'crm-check-account', DIAG_TIMEOUT_MS);
+    if (ar.error) throw new Error('account check unavailable');
+    if (!ar.data || ar.data.role !== 'broker' || ar.data.active !== true)
+      return res.status(403).json({error:'Active broker access required.'});
+    const stamp = /window\.BUILD\s*=\s*'([^']+)'/.exec(loadAppShell() || '');
+    return res.json({serverVersion:SERVER_VERSION, pageVersion:stamp ? stamp[1] : null,
+      database:'reachable', checkedAt:new Date().toISOString()});
+  } catch (_) {
+    return res.status(503).json({error:'CRM database did not complete the check. Try again later.'});
+  }
 });
 
 app.get('/api/health', async (req, res) => {
