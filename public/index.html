@@ -1642,7 +1642,7 @@ header.stuck .nav-agent:hover{color:var(--gold-deep) !important}
 #view-site .hero-v2{min-height:590px;padding-top:145px;padding-bottom:95px}
 #hero-quick-search{max-width:590px}
 .home-category{min-height:158px;position:relative;isolation:isolate;background:#203b60 center/cover!important;color:#fff!important;border-top-color:#c7a466;overflow:hidden}
-.home-category:before{content:'';position:absolute;inset:0;background:linear-gradient(0deg,rgba(8,20,43,.94),rgba(8,20,43,.2));z-index:-1}
+.home-category{background-image:url('assets/hero.jpg')!important}.home-category:nth-child(2n){background-position:32% 50%!important}.home-category:nth-child(3n){background-position:78% 50%!important}.home-category:before{content:'';position:absolute;inset:0;background:linear-gradient(0deg,rgba(8,20,43,.94),rgba(8,20,43,.2));z-index:-1}
 .home-category strong,.home-category span{color:#fff}
 .home-category span{opacity:1}
 @media(min-width:821px){.utility .wc-us{gap:clamp(8px,1vw,17px)}.utility .wc-one{margin-left:12px;padding-left:12px;min-width:130px}.utility a.u-agent{margin-left:10px}}
@@ -5854,16 +5854,6 @@ const grid = document.getElementById('listing-grid');
 if(typeof visibleCount === 'undefined') window.visibleCount = 12;
 const source = serverMode ? SEARCH_RESULTS : filtered;
 const pageItems = serverMode ? source : source.slice(0, window.visibleCount);
-try {
-  const pool=typeof ALL_LISTINGS!=='undefined' ? ALL_LISTINGS : [];
-  const predicates=[l=>/condo|attached|townhouse/i.test(l.PropertySubType||''),l=>l.WaterfrontYN===true||l.WaterfrontYN==='Yes',l=>Number(l.ListPrice)>=1000000,l=>Number(l.ListPrice)>0&&Number(l.ListPrice)<=400000,l=>l.NewConstructionYN===true||l.NewConstructionYN==='Yes',l=>/land/i.test(l.PropertyType||'')];
-  document.querySelectorAll('.home-category').forEach((el,i)=>{
-    if(el.dataset.photoSet)return;
-    const l=pool.find(x=>x.photo&&predicates[i](x));
-    if(l){el.style.setProperty('background-image','url('+JSON.stringify(String(l.photo))+')','important');el.dataset.photoSet='1';}
-    else el.style.setProperty('background-image','url("assets/hero.jpg")','important');
-  });
-}catch(e){}
 grid.innerHTML = pageItems.map((l,i)=>{
 const qrImg = 'https://api.qrserver.com/v1/create-qr-code/?size=192x192&margin=0&color=1B3670&bgcolor=FFFFFF&qzone=4&data=' + encodeURIComponent(location.origin + '/listing/' + encodeURIComponent(l.ListingKey) + (()=>{const r=typeof getAgentReferral==='function'?getAgentReferral():null;return r&&r.slug?'?agent='+encodeURIComponent(r.slug):'';})());
 return `
@@ -12944,6 +12934,7 @@ async function renderDashboard(){
     <div id="ce-nudge-slot"></div>
     <div id="wn-slot"></div>
     <div id="bf-slot"></div>
+    <div id="bc-calendar-today"></div>
     ${goalCardHtml(goalData)}
     <!-- \u26a0 On Today, not on a screen of their own. The broker asked for this because it
          "motivates them to see what is working" \u2014 numbers on a page nobody opens motivate
@@ -13075,6 +13066,12 @@ async function renderDashboard(){
                that is about <strong>${earn.deals && earn.net ? Math.ceil((goal - earn.net) / (earn.net/earn.deals)) : '\u2014'}</strong> more.`}</p>` : ''}
       </div>
     </div>`;
+  if(canSeeLeads()) loadCalendar().then(()=>{
+    const host=document.getElementById('bc-calendar-today');if(!host||gen!==__dashGen)return;
+    const today=new Date();const date=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0');
+    const events=calAll().filter(e=>String(e.date||'').slice(0,10)===date);
+    host.innerHTML=`<div class="bc-panel bc-center"><h3>Today's calendar · ${events.length}</h3>${events.length?events.map(e=>`<div class="bc-row"><b>${escapeHtml(String(e.title||'Appointment'))}</b><small>${escapeHtml(String(e.time||''))}</small></div>`).join(''):'<p>No calendar events today.</p>'}<button class="btn-sm" onclick="showCrmSection('sec-calendar')">Open calendar</button></div>`;
+  }).catch(()=>{const h=document.getElementById('bc-calendar-today');if(h)h.textContent='Calendar could not be loaded.'});
 }
 
 function saveGoal(){
@@ -24435,24 +24432,26 @@ async function renderCampaignCenter(){
     <div class="bc-panel"><b>${d.system.mailer?'Email sender configured':'Email sender not configured'}</b> · Last sweep: ${bcDate(d.system.lastAt)} · Last sweep sent: ${d.system.lastSent}
     <p>Calls and texts are manual reminders. New campaigns are saved paused. Existing campaigns retain their settings. ${bcSafe(d.system.error)}</p>
     <div class="bc-actions"><button class="btn-sm" onclick="renderCampaignCenter()">Refresh</button><button class="btn-sm" onclick="showCrmSection('sec-leads')">Leads & individual controls</button><button class="btn-sm" onclick="showCrmSection('sec-content')">Email & social drafts</button>${broker?'<button class="btn-sm primary" onclick="bcCreateDraft()">New paused campaign</button>':''}</div></div>
-    ${broker?`<div class="bc-panel"><h3>Draft campaign templates</h3><p>Choose a starting point. Review and edit before activating; none is installed or started automatically.</p><div class="bc-actions">${[['buyer','Buyer'],['seller','Seller'],['military','Military / VA'],['investor','Investor'],['relocation','Relocation'],['past','Past clients'],['dormant','Inactive leads']].map(([k,v])=>`<button class="btn-sm" onclick="bcCreateDraft('${k}')">${v}</button>`).join('')}</div></div>`:''}
-    <div class="bc-panel"><h3>Lead generation links</h3><p>Copy a tracked link to share in an organic post. No automatic publishing.</p><div class="bc-actions">${[['seller','Home value'],['buyer','Listing alerts'],['condos','Condos'],['waterfront','Waterfront'],['luxury','Luxury'],['affordable','Under $400k'],['new','New construction'],['land','Land']].map(([k,v])=>`<button class="btn-sm" onclick="bcCopyMarketingLink('${k}')">Copy ${v} link</button>`).join('')}</div></div>
+    ${broker?`<details class="bc-panel"><summary style="font-weight:700;cursor:pointer">Draft campaign templates</summary><p>Choose a starting point. Review and edit before activating; none is installed or started automatically.</p><div class="bc-actions">${[['buyer','Buyer'],['seller','Seller'],['military','Military / VA'],['investor','Investor'],['relocation','Relocation'],['past','Past clients'],['dormant','Inactive leads']].map(([k,v])=>`<button class="btn-sm" onclick="bcCreateDraft('${k}')">${v}</button>`).join('')}</div></details>`:''}
+    <details class="bc-panel"><summary style="font-weight:700;cursor:pointer">Lead generation links</summary><p>Copy a tracked link to share in an organic post. No automatic publishing.</p><div class="bc-actions">${[['seller','Home value'],['buyer','Listing alerts'],['condos','Condos'],['waterfront','Waterfront'],['luxury','Luxury'],['affordable','Under $400k'],['new','New construction'],['land','Land']].map(([k,v])=>`<button class="btn-sm" onclick="bcCopyMarketingLink('${k}')">Copy ${v} link</button>`).join('')}</div></details>
     <div class="bc-columns"><div class="bc-panel"><h3>Campaigns & message previews</h3>
     ${d.campaigns.map((c,i)=>`<details class="bc-row"><summary>${bcSafe(c.name)} <span class="bc-pill">${c.paused?'Paused':c.isDefault?'Built-in':c.trigger==='manual'?'Manual':'Enabled'}</span></summary>
     <small>${c.stats.enrolled} enrolled · ${c.stats.active} active · ${c.stats.due} due · Trigger: ${bcSafe(c.trigger)}</small>
     <ol class="bc-steps">${(c.steps||[]).map(st=>`<li><b>Day ${Number(st.day)||0} · ${st.type==='email'?'Automatic email':'Manual reminder'}</b><div>${bcSafe(st.subject)}</div><small style="white-space:pre-wrap">${bcSafe(st.body)}</small></li>`).join('')}</ol>
-    ${broker&&!c.isDefault?`<button class="btn-sm" data-edit="${i}">Edit</button> <button class="btn-sm" data-pause="${i}">${c.paused?'Activate':'Pause'}</button>`:''}</details>`).join('')}</div>
+    ${broker?`${!c.isDefault?`<button class="btn-sm" data-edit="${i}">Edit</button> `:''}<button class="btn-sm" data-pause="${i}">${c.paused?'Activate':'Pause'}</button>`:''}</details>`).join('')}</div>
     <div><div class="bc-panel"><h3>Lead follow-up queue</h3>${d.queue.length?d.queue.map((q,i)=>`<div class="bc-row"><b>${bcSafe(q.name)}</b> <span class="bc-pill">${bcSafe(q.state)}</span><small>${bcSafe(q.sequence)} · source: ${bcSafe(q.source)} · ${q.completed} steps processed</small>
     ${q.next?`<div>Next: ${bcSafe(q.next.title)} · ${q.next.type==='email'?'Email':'Reminder'} · ${bcDate(q.next.at)}</div>`:''}
     ${q.reminders.map((r,j)=>`<div class="bc-row"><b>${bcSafe(r.title)}</b><small>${bcSafe(r.body)}</small><button class="btn-sm" data-reminder="${i}:${j}">Mark completed</button></div>`).join('')}
     ${q.history.length?`<details><summary>Delivery history</summary>${q.history.map(h=>`<small>Email accepted · ${bcDate(h.at)}</small>`).join('')}</details>`:''}
-    <button class="btn-sm" data-lead="${i}">Open lead</button></div>`).join(''):'<p>No leads enrolled yet.</p>'}</div>
-    <div class="bc-panel"><h3>Lead sources</h3>${Object.entries(d.sources).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="bc-row">${bcSafe(k)} <b style="float:right">${v}</b></div>`).join('')||'No leads yet.'}
+    <button class="btn-sm" data-lead="${i}">Open lead</button> ${q.state!=='Unsubscribed'?`<button class="btn-sm" data-lead-pause="${i}">${q.state==='Stopped'?'Resume':'Stop follow-up'}</button>`:''}</div>`).join(''):'<p>No leads enrolled yet.</p>'}</div>
+    <div class="bc-panel"><h3>Pipeline snapshot</h3><div class="bc-metrics">${['New','Contacted','Qualified','Showing','Offer','Closed'].map(k=>metric(d.stages?.[k]||0,k)).join('')}</div><small>Current stages, not a historical conversion rate.</small></div><div class="bc-panel"><h3>My listing alerts</h3><div id="bc-alerts">Loading…</div><button class="btn-sm" onclick="document.getElementById('ss-new').classList.add('active')">Set up alert</button></div><div class="bc-panel"><h3>Lead sources</h3>${Object.entries(d.sources).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="bc-row">${bcSafe(k)} <b style="float:right">${v}</b></div>`).join('')||'No leads yet.'}
     <div class="bc-actions"><button class="btn-sm" onclick="showCrmSection('sec-marketing')">Marketing tools</button><button class="btn-sm" onclick="switchView('site')">Public website</button></div></div></div></div></div>`;
     el.querySelectorAll('[data-lead]').forEach(b=>b.onclick=()=>bfOpenLead(d.queue[Number(b.dataset.lead)].id));
     el.querySelectorAll('[data-reminder]').forEach(b=>b.onclick=async()=>{const [i,j]=b.dataset.reminder.split(':').map(Number);b.disabled=true;try{const r=await fetch('/api/crm/campaign-reminder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({leadId:d.queue[i].id,stepId:d.queue[i].reminders[j].id})});if(!r.ok)throw Error();renderCampaignCenter();}catch(e){showToast('Could not save reminder.');b.disabled=false;}});
     el.querySelectorAll('[data-edit]').forEach(b=>b.onclick=async()=>{await dcLoad();dcEdit(d.campaigns[Number(b.dataset.edit)].id);});
-    el.querySelectorAll('[data-pause]').forEach(b=>b.onclick=async()=>{await dcLoad();await dcPause(d.campaigns[Number(b.dataset.pause)].id);renderCampaignCenter();});
+    el.querySelectorAll('[data-pause]').forEach(b=>b.onclick=async()=>{const c=d.campaigns[Number(b.dataset.pause)];if(!c.isDefault){await dcLoad();await dcPause(c.id);renderCampaignCenter();return;}if(!confirm(c.paused?'Activate this built-in campaign? Existing and future enrolled leads may receive email.':'Pause this built-in campaign?'))return;const r=await fetch('/api/crm/campaign-pause',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id,paused:!c.paused})});if(r.ok)renderCampaignCenter();else showToast('Could not change campaign.');});
+    el.querySelectorAll('[data-lead-pause]').forEach(b=>b.onclick=async()=>{const q=d.queue[Number(b.dataset.leadPause)],stopped=q.state!=='Stopped';if(!confirm(stopped?'Stop this lead’s automated follow-up?':'Resume this lead’s existing follow-up? Outstanding emails may be sent.'))return;const r=await fetch('/api/crm/lead-campaign-pause',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:q.id,stopped})});if(r.ok)renderCampaignCenter();else showToast('Could not change follow-up.');});
+    try{const r=await fetch('/api/search/mine');const a=await r.json();const h=document.getElementById('bc-alerts');if(h)h.innerHTML=r.ok?(a.searches||[]).map(x=>`<div class="bc-row"><b>${bcSafe(x.name||'Listing alert')}</b><small>${bcSafe(x.label)} · ${bcSafe(x.pace)} · ${(x.sentKeys||[]).length} listings sent</small></div>`).join('')||'<p>No personal listing alerts.</p>':'Could not load alerts.';}catch(e){const h=document.getElementById('bc-alerts');if(h)h.textContent='Could not load alerts.';}
   }catch(e){el.innerHTML='<p>Campaign status could not be loaded.</p><button class="btn-sm" onclick="renderCampaignCenter()">Retry</button>';}
 }
 async function bcCreateDraft(kind){
