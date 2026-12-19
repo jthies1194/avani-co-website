@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v256';
+const SERVER_VERSION = 'v257';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -591,9 +591,12 @@ function publicReadAllowed(key) {
   return PUBLIC_READ_KEYS.includes(String(key || ''));
 }
 
+function protectedKvKey(key) {
+  return /^(session|clientSession|clientReset|agentHR|trackerTok|ohTok|ssTok|doc|dripDispatch):/i.test(String(key || ''));
+}
 function adminBlocked(key) {
   const k = String(key || '');
-  return k.startsWith('lead:') || k === 'settings:leadArchive';
+  return k.startsWith('lead:') || ['settings:leadArchive','settings:dripCampaigns'].includes(k);
 }
 
 function keyAllowedForAgent(key, sess, write) {
@@ -681,7 +684,7 @@ app.get('/api/kv/:key', async (req, res) => {
   if (sess && !isStaff(sess) && !keyAllowedForAgent(req.params.key, sess, false)) {
     return res.status(403).json({ error: 'Not permitted.' });
   }
-  if (String(req.params.key || '').match(/^(session|clientSession|clientReset|agentHR):/)) {
+  if (protectedKvKey(req.params.key)) {
     console.warn(`[security] blocked direct read of a session token`);
     return res.status(403).json({ error: 'Not permitted.' });
   }
@@ -751,7 +754,9 @@ app.get('/api/kv', async (req, res) => {
       .select('key')
       .ilike('key', `${escaped}%`);
     if (error) return res.status(500).json({ error: error.message });
-    res.json({ keys: (data || []).map(r => r.key) });
+    res.json({ keys: (data || []).map(r => r.key).filter(k =>
+      !protectedKvKey(k) && !(sess.role === 'admin' && adminBlocked(k)) &&
+      (isStaff(sess) || keyAllowedForAgent(k, sess, false))) });
   } catch (e) {
     console.error('[GET /api/kv] failed:', e, 'cause:', e.cause);
     res.status(500).json({ error: e.message, cause: e.cause ? String(e.cause) : null });
@@ -762,6 +767,7 @@ app.get('/api/kv', async (req, res) => {
 app.post('/api/kv', async (req, res) => {
   if (!requireSupabase(res)) return;
   const sess = await getSession(req);
+  if (protectedKvKey((req.body || {}).key)) return res.status(403).json({ error: 'Not permitted.' });
   if (!sess) {
     // a visitor submitting an inquiry — leads only, nothing else
     if (!publicWriteAllowed((req.body || {}).key)) {
@@ -792,10 +798,13 @@ app.post('/api/kv', async (req, res) => {
   try {
     const { key, value } = req.body || {};
     if (!key) return res.status(400).json({ error: 'key is required' });
-    const { error } = await supabase
-      .from(KV_TABLE)
-      .upsert({ key, value, updated_at: new Date().toISOString() });
-    if (error) return res.status(500).json({ error: error.message });
+    if (!sess && (!value || typeof value !== 'object' || key !== 'lead:' + String(value.id || ''))) return res.status(400).json({error:'Invalid inquiry.'});
+    const safeValue = sess ? value : {...value};
+    if (!sess) { delete safeValue.drip; delete safeValue.unsubscribed; delete safeValue.laneLocked; delete safeValue.laneLog; delete safeValue.stageHistory; safeValue.stage='New'; }
+    const row = { key, value:safeValue, updated_at: new Date().toISOString() };
+    // A public form may create an inquiry, never overwrite an existing record.
+    const { error } = await (sess ? supabase.from(KV_TABLE).upsert(row) : supabase.from(KV_TABLE).insert(row));
+    if (error) return res.status(error.code === '23505' ? 409 : 500).json({ error: error.code === '23505' ? 'Inquiry already exists.' : 'Could not save record.' });
     res.json({ ok: true });
   } catch (e) {
     console.error('[POST /api/kv] failed:', e, 'cause:', e.cause);
@@ -807,6 +816,11 @@ app.post('/api/kv', async (req, res) => {
 app.delete('/api/kv/:key', async (req, res) => {
   if (!requireSupabase(res)) return;
   const sess = await requireSession(req, res); if (!sess) return;
+  if (protectedKvKey(req.params.key)) return res.status(403).json({ error: 'Not permitted.' });
+  if (!isStaff(sess) && String(req.params.key).startsWith('lead:')) {
+    const { data, error } = await supabase.from(KV_TABLE).select('value').eq('key', req.params.key).maybeSingle();
+    if (error || !data || data.value?.assignedAgentId !== sess.agentId) return res.status(403).json({error:'Not your lead.'});
+  }
   if (sess.role === 'admin' && adminBlocked(req.params.key)) {
     return res.status(403).json({ error: 'Leads are not available to admin accounts.' });
   }
@@ -6359,7 +6373,7 @@ function dripDue(lead, campaign, now){
 /* One place that decides whether a step needs a phone, so the sweep, the Today list and
    the diagnostic can never disagree about it. */
 function dripStepNeedsPhone(st) {
-  return st && (st.ch === 'task' || st.ch === 'sms');
+  return st && (st.ch === 'task' || st.ch === 'sms' || (st.type === 'task' && /call|phone|text|sms/i.test(String(st.subject) + ' ' + String(st.body))));
 }
 
 /* ================= CONTENT LIBRARY & BROADCAST =================
@@ -7223,76 +7237,8 @@ function startSearchSweep() {
 
 app.post('/api/drip/tick', async (req, res) => {
   const sess = await requireSession(req, res); if (!sess) return;
-  const now = Date.now();
-  const origin = `${req.protocol}://${req.get('host')}`;
-  let sent = 0, tasks = [];
-
-  /* ⚠ LISTING ALERTS RUN FIRST, AND THAT IS THE FIX. This route does two
-     unrelated jobs: drip follow-ups and new-listing alerts. It used to open with
-
-         if (!campaigns.length) return res.json({ ok: true, sent: 0 });
-
-     and the alert pass came AFTER it. So an office with no drip campaigns set up
-     sent no listing alerts either — ever, even with an agent signed in. One
-     feature silently switched off a completely different one. */
-  const pass = await searchAlertPass({
-    keyFilter: 'savedSearch:' + (isStaff(sess) ? '%' : sess.agentId + ':%'),
-    origin,
-    why: 'agent ' + (sess.name || sess.agentId),
-  });
-  const feeds = pass.sent;
-
-  const campaigns = (await getSetting('settings:dripCampaigns')) || [];
-  if (!Array.isArray(campaigns) || !campaigns.length) {
-    return res.json({ ok: true, sent: 0, feeds, tasks: [] });
-  }
-
-  let leads = [];
-  try {
-    const { data } = await supabase.from(KV_TABLE).select('key,value').ilike('key', 'lead:%');
-    leads = (data || []).map(r => ({ key: r.key, lead: r.value })).filter(x => x.lead);
-  } catch (e) { return res.status(500).json({ error: 'Could not read leads.' }); }
-
-  for (const { key, lead } of leads) {
-    if (!isStaff(sess) && lead.assignedAgentId !== sess.agentId) continue;
-    if (!lead.drip || !lead.drip.campaignId) continue;
-    const camp = campaigns.find(c => c.id === lead.drip.campaignId);
-    if (!camp || camp.paused) continue;
-
-    // the sweep is the only thing that runs regularly, so lanes are judged here
-    let changed = false;
-    try { if (laneApply(lead, now)) changed = true; } catch (e) {}
-
-    const due = dripDue(lead, camp, now);
-    if (!due.length) { if (changed) await setSetting(key, lead); continue; }
-
-    for (const step of due) {
-      if (step.type === 'email') {
-        if (!lead.email || !mailer) { continue; }
-        const unsub = `${origin}/unsub/${lead.id}.${unsubToken(lead.id)}`;
-        try {
-          await mailer.sendMail({
-            to: lead.email,
-            subject: dripFill(step.subject, lead, sess),
-            text: dripFill(step.body, lead, sess)
-                + `\n\n—\n${sess.name || ''}\n${BROKERAGE_NAME}\n${BROKERAGE_PHONE}`
-                + `\n${BROKERAGE_ADDRESS}`
-                + `\n\nIf you would rather not hear from us, unsubscribe here: ${unsub}`,
-          });
-          sent++;
-        } catch (e) { console.error('[drip] send failed:', e.message); continue; }
-      } else {
-        // a reminder for the agent, not an automated message
-        tasks.push({ leadId: lead.id, name: lead.name, what: step.subject });
-      }
-      lead.drip.done = (lead.drip.done || []).concat(step.id);
-      lead.drip.lastAt = new Date().toISOString();
-      changed = true;
-    }
-    if (changed) { try { await setSetting(key, lead); } catch (e) {} }
-  }
-  if (sent || feeds) console.log(`[drip] ${sent} follow-up(s), ${feeds} listing alert(s) for ${sess.name}`);
-  res.json({ ok: true, sent, feeds, tasks });
+  // The background sweep owns delivery; opening a CRM cannot run a second sender.
+  res.json({ok:true,sent:0,feeds:0,tasks:[],scheduled:true});
 });
 
 /* Unsubscribe. Public, no session, and it must always work — a broken one is the
@@ -8434,9 +8380,11 @@ app.get('/api/agent/list', async (req, res) => {
 });
 
 app.post('/api/agent/create', async (req, res) => {
-  {const sess = await getSession(req); if (!isStaff(sess)) return res.status(403).json({ error: 'Not permitted.' });}
+  const sess = await getSession(req);
+  if (!isStaff(sess)) return res.status(403).json({ error: 'Not permitted.' });
   if (!requireSupabase(res)) return;
   const { name, email, phone, role } = req.body || {};
+  if (sess.role !== 'broker' && normalizeRole(role) !== 'agent') return res.status(403).json({error:'Only a broker can create privileged accounts.'});
   const defaultPassword = process.env.DEFAULT_AGENT_PASSWORD;
   if (!defaultPassword) return res.status(503).json({ error: 'DEFAULT_AGENT_PASSWORD is not set up yet. Add it in the hosting environment variables.' });
   if (!name || !email) return res.status(400).json({ error: 'Name and email are required.' });
@@ -9267,7 +9215,13 @@ async function pickSequenceFor(lead) {
    not something the broker can do. */
 let DRIP_RUNS = 0, DRIP_LAST_AT = null, DRIP_LAST_SENT = 0, DRIP_LAST_ERR = '';
 
+let DRIP_SWEEP_BUSY = false;
 async function dripSweep() {
+  if (DRIP_SWEEP_BUSY) return;
+  DRIP_SWEEP_BUSY = true;
+  try { await dripSweepOnce(); } finally { DRIP_SWEEP_BUSY = false; }
+}
+async function dripSweepOnce() {
   DRIP_RUNS++;
   DRIP_LAST_AT = new Date().toISOString();
   DRIP_LAST_SENT = 0;
@@ -9283,8 +9237,12 @@ async function dripSweep() {
     /* ⚠ Do NOT bail when the broker has built nothing. The built-in openers are live
        sequences now, so an empty list is the normal state, not an idle one. This
        early return is what would have made "works out of the box" ship inert. */
-    const { data, error } = await supabase.from(KV_TABLE).select('key,value').ilike('key', 'lead:%');
-    if (error) { console.error('[drip sweep] read failed:', error.message); return; }
+    const data=[];
+    for(let offset=0;;offset+=500){
+      const page=await supabase.from(KV_TABLE).select('key,value').ilike('key','lead:%').order('key').range(offset,offset+499);
+      if(page.error){DRIP_LAST_ERR='Lead read failed.';return;}
+      data.push(...(page.data||[]));if(!page.data||page.data.length<500)break;
+    }
     const now = Date.now();
     let sent = 0;
 
@@ -9319,6 +9277,10 @@ async function dripSweep() {
            hand it to, so it is marked done and left for the CRM to surface. Sending
            it would post "Call them. Six days, no reply" to the client. */
         if (step.type !== 'email') {
+          lead.drip.reminders = Array.isArray(lead.drip.reminders) ? lead.drip.reminders : [];
+          if (!lead.drip.reminders.some(r => r.id === step.id)) lead.drip.reminders.push({
+            id:step.id, title:step.subject, body:step.body, createdAt:new Date().toISOString(), completedAt:null
+          });
           lead.drip.done = (lead.drip.done || []).concat(step.id);
           changed = true;
           continue;
@@ -9335,6 +9297,21 @@ async function dripSweep() {
              whose whole job is to sound like somebody wrote it. Assigned agent first,
              then the broker, and only then the company. */
           const agent = { name: lead.assignedAgentName || sweepBrokerName || BROKERAGE_NAME };
+          const latest=await getSetting(row.key);
+          if(!latest || latest.unsubscribed || latest.drip?.stopped || latest.drip?.campaignId!==lead.drip.campaignId || latest.drip?.startedAt!==lead.drip.startedAt || latest.lane==='conversation') break;
+          const dispatchKey='dripDispatch:'+crypto.createHash('sha256').update(JSON.stringify([row.key,lead.drip.campaignId,lead.drip.startedAt||lead.createdAt,step.id])).digest('hex');
+          const {error:claimError}=await supabase.from(KV_TABLE).insert({key:dispatchKey,value:{state:'claimed',at:new Date().toISOString()}});
+          if(claimError){
+            if(claimError.code==='23505'){
+              const prev=await getSetting(dispatchKey);
+              if(prev?.state==='accepted'){
+                lead.drip.done=(lead.drip.done||[]).concat(step.id);
+                changed=true;continue;
+              }
+              DRIP_LAST_ERR='A previously reserved email needs review; automatic retry withheld.';
+            }else DRIP_LAST_ERR='Could not reserve a delivery.';
+            break;
+          }
           try {
             await mailer.sendMail({
               /* ⚠ marketing:true, or this goes out from the TRANSACTIONAL sender -
@@ -9357,7 +9334,12 @@ async function dripSweep() {
                   + 'Unsubscribe: ' + unsub + '\n',
             });
             sent++;
-          } catch (e) { console.error('[drip sweep] send failed:', e.message); continue; }
+            await setSetting(dispatchKey,{state:'accepted',at:new Date().toISOString()});
+          } catch (e) {
+            await setSetting(dispatchKey,{state:'needsReview',at:new Date().toISOString()});
+            DRIP_LAST_ERR = 'An email could not be confirmed; check the mail provider before a manual retry.';
+            console.error('[drip sweep] send failed:', e.message); break;
+          }
         }
         /* ⚠ dripDue decides what is outstanding from lead.drip.done - an array of
            step IDS - and ignores lead.drip.step entirely. Advancing `step` marks
@@ -9365,7 +9347,13 @@ async function dripSweep() {
            and the next, once a minute forever. Record the id. */
         lead.drip.done = (lead.drip.done || []).concat(step.id);
         lead.drip.lastAt = new Date().toISOString();
+        lead.drip.history = (Array.isArray(lead.drip.history) ? lead.drip.history : []).concat({id:step.id,at:lead.drip.lastAt,type:'email'}).slice(-100);
         changed = true;
+        if (!await setSetting(row.key, lead)) {
+          DRIP_LAST_ERR = 'Delivery record could not be saved; inspect before retrying.';
+          break;
+        }
+        changed = false;
       }
       if (changed) await setSetting(row.key, lead);
     }
@@ -9938,9 +9926,68 @@ app.post('/api/goals', async (req, res) => {
   res.json({ ok: true, goal: goalsFor(map, who) });
 });
 
+async function crmLeadRows(sess) {
+  const rows = [];
+  for (let offset = 0; ; offset += 500) {
+    const {data,error} = await supabase.from(KV_TABLE).select('key,value').ilike('key','lead:%').order('key').range(offset,offset+499);
+    if (error) throw error;
+    rows.push(...(data || []).map(r=>r.value).filter(l=>l && (sess.role==='broker' || l.assignedAgentId===sess.agentId)));
+    if (!data || data.length < 500) break;
+  }
+  return rows;
+}
+app.get('/api/crm/leads', async (req,res) => {
+  const sess=await requireSession(req,res); if(!sess)return;
+  if(sess.role==='admin')return res.status(403).json({error:'Not permitted.'});
+  try { res.json({leads:await crmLeadRows(sess)}); } catch(e){res.status(500).json({error:'Could not load leads.'});}
+});
+app.get('/api/crm/campaign-center', async (req,res) => {
+  const sess=await requireSession(req,res); if(!sess)return;
+  if(sess.role==='admin')return res.status(403).json({error:'Not permitted.'});
+  try {
+    const own=await getSetting('settings:dripCampaigns') || [];
+    const campaigns=[...(Array.isArray(own)?own:[]),...livePlaybooks()];
+    const leads=await crmLeadRows(sess);
+    const tally=Object.create(null), queue=[], sources=Object.create(null);
+    const now=Date.now();
+    for(const l of leads){
+      const source=String(l.source||'Unknown');
+      sources[source]=(sources[source]||0)+1;
+      const d=l.drip; if(!d||!d.campaignId)continue;
+      const c=campaigns.find(x=>x.id===d.campaignId);
+      if(!c)continue;
+      const active=!d.stopped&&!l.unsubscribed&&!c.paused&&l.lane!=='conversation';
+      const t=tally[c.id]||(tally[c.id]={enrolled:0,active:0,due:0,reminders:0});
+      t.enrolled++; if(active)t.active++;
+      const due=active?dripDue(l,c,now):[];t.due+=due.length;
+      const reminders=(Array.isArray(d.reminders)?d.reminders:[]).filter(r=>!r.completedAt);
+      t.reminders+=reminders.length;
+      const outstanding=(c.steps||[]).filter(st=>!(d.done||[]).includes(st.id)&&(!dripStepNeedsPhone(st)||String(l.phone||'').replace(/[^0-9]/g,''))).sort((a,b)=>a.day-b.day);
+      const st=outstanding[0],start=new Date(d.startedAt||l.createdAt).getTime();
+      const next=active&&st&&Number.isFinite(start)?{title:st.subject,type:st.type,at:new Date(start+st.day*DAY*(lanePace(l,l.lane||'steady')||1)).toISOString()}:null;
+      queue.push({id:l.id,name:l.name||'Unnamed',source,sequence:c.name,state:l.unsubscribed?'Unsubscribed':d.stopped?'Stopped':c.paused?'Paused':l.lane==='conversation'?'In conversation':outstanding.length?'Running':'Complete',next,reminders,history:d.history||[],completed:(d.done||[]).length});
+    }
+    queue.sort((a,b)=>Number(b.reminders.length>0)-Number(a.reminders.length>0)||String(a.next?.at||'z').localeCompare(String(b.next?.at||'z')));
+    res.json({campaigns:campaigns.map(c=>({...c,stats:tally[c.id]||{enrolled:0,active:0,due:0,reminders:0}})),queue,sources,leadCount:leads.length,system:{mailer:!!mailer,marketingReady:MARKETING_READY,lastAt:DRIP_LAST_AT,lastSent:DRIP_LAST_SENT,error:DRIP_LAST_ERR?'Check follow-up diagnostics.':''}});
+  }catch(e){res.status(500).json({error:'Could not load campaigns.'});}
+});
+app.post('/api/crm/campaign-reminder',async(req,res)=>{
+  const sess=await requireSession(req,res);if(!sess)return;
+  if(sess.role==='admin')return res.status(403).json({error:'Not permitted.'});
+  const {leadId,stepId}=req.body||{};
+  const key='lead:'+String(leadId||'');
+  const l=await getSetting(key);
+  if(!l||(sess.role!=='broker'&&l.assignedAgentId!==sess.agentId))return res.status(403).json({error:'Not permitted.'});
+  const r=(l.drip?.reminders||[]).find(x=>x.id===stepId);
+  if(!r)return res.status(404).json({error:'Reminder not found.'});
+  r.completedAt=new Date().toISOString();
+  if(!await setSetting(key,l))return res.status(500).json({error:'Could not complete reminder.'});
+  res.json({ok:true});
+});
+
 app.get('/api/drip/status', async (req, res) => {
   const sess = await requireSession(req, res); if (!sess) return;
-  if (!isStaff(sess)) return res.status(403).json({ error: 'Broker only.' });
+  if (sess.role!=='broker') return res.status(403).json({ error: 'Broker only.' });
 
   let own = [];
   try { own = (await getSetting('settings:dripCampaigns')) || []; } catch (e) {}
@@ -11657,6 +11704,11 @@ ${stats.sample.map(s => `<a class="li" href="${origin}/?mls=${encodeURIComponent
   <a class="btn" href="${origin}/?q=buy${q}">Set up alerts for ${esc(a.name)}</a>
 </div>
 
+<div class="cta">
+  <h2>Thinking about selling in ${esc(a.name)}?</h2>
+  <p>Request a personalized home value estimate based on your property and local comparable sales.</p>
+  <a class="btn" href="${origin}/?q=sell${q}&amp;utm_source=community&amp;utm_medium=website&amp;utm_campaign=${esc(a.slug)}-seller">Request a home valuation</a>
+</div>
 <div class="near"><div class="eb">Nearby</div><br>
 ${AREAS.filter(x => x.slug !== a.slug).slice(0, 7).map(x =>
   `<a href="${origin}/homes/${x.slug}${agentSlug ? '?agent=' + encodeURIComponent(agentSlug) : ''}">${esc(x.name)}</a>`).join('')}
@@ -15581,7 +15633,7 @@ h1{font-family:Georgia,serif;font-size:34px;font-weight:400;margin:0 0 8px}
 .it:hover .t{color:#C89B4E}
 .ft{margin-top:28px;font-size:13px;color:#7A8199}</style></head><body><div class="w">
 <h1>Where to buy on this coast</h1>
-<p class="s">Twelve towns, each with what is actually on the market there today.</p>
+<p class="s">${AREAS.length} communities, each with what is actually on the market there today.</p>
 ${AREAS.map(a => `<a class="it" href="${origin}/homes/${a.slug}">
   <div class="t">${esc(a.name)}</div>
   <div class="b">${esc(a.blurb.slice(0, 150))}${a.blurb.length > 150 ? '\u2026' : ''}</div></a>`).join('')}
