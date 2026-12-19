@@ -223,7 +223,8 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v256';
+const SERVER_VERSION = 'v257';
+const BACKUP_CENTER_ENABLED = process.env.BACKUP_CENTER_ENABLED === '1';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -13375,7 +13376,10 @@ function loadAppShell() {
   try {
     const st = fs.statSync(file);
     if (_shellCache.html && _shellCache.mtime === st.mtimeMs) return _shellCache.html;
-    const html = fs.readFileSync(file, 'utf8');
+    let html = fs.readFileSync(file, 'utf8');
+    // Only the opt-in Backup Center script is added. Respect the structural shell anchor.
+    if (BACKUP_CENTER_ENABLED) html = html.replace(/<\/head\s*>(\s*)<body([^>]*)>/i,
+      '<script src="/backup-center.js" defer></script></head>$1<body$2>');
     _shellCache = { mtime: st.mtimeMs, html };
     return html;
   } catch (e) {
@@ -17422,6 +17426,9 @@ app.get('/', (req, res, next) => {
   res.set('Expires', '0');
   res.type('html').send(html);
 });
+
+// Backup Center is disabled unless the host explicitly enables it.
+require('./backup-center').registerBackupCenter(app, { db: supabase, bucket: FILE_BUCKET, verifyPassword, enabled: BACKUP_CENTER_ENABLED });
 
 app.use(express.static(path.join(__dirname, 'public'), {
   etag: true,
