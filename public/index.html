@@ -1601,6 +1601,41 @@ header.stuck .nav-agent:hover{color:var(--gold-deep) !important}
 .photo-hint{font-size:13px;color:var(--driftwood);margin:4px 0 0;line-height:1.6;max-width:44ch}
 @media(max-width:600px){.photo-upload{flex-direction:column}}
 </style>
+<style id="home-refresh-v456">
+#view-site .hero-v2{height:auto;min-height:650px;padding:176px 0 100px}
+#view-site .hero-copy{background:none;backdrop-filter:none;padding:0;width:100%;max-width:900px}
+#view-site .hero-veil{background:linear-gradient(180deg,rgba(10,18,52,.48),rgba(10,18,52,.34) 45%,rgba(10,18,52,.62))}
+#view-site .hero-v2 h1{font-size:clamp(43px,5.8vw,76px);margin:12px 0 0}
+#view-site .hero-v2 p{margin:18px auto 24px;font-size:clamp(16px,2vw,20px)}
+#hero-quick-search{display:flex;align-items:stretch;gap:6px;background:white;border-radius:8px;padding:6px;margin:0 auto;max-width:650px;box-shadow:0 8px 30px rgba(8,14,40,.25)}
+#hero-location{flex:1;min-width:0;width:100%;font:inherit;font-size:16px;color:#171f63;border:0;padding:12px 16px;background:white;border-radius:5px}
+#hero-quick-search #hero-cta{background:#e6c381;color:#241a08;border:0;border-radius:5px;white-space:nowrap;padding:12px 22px;font-size:14px;letter-spacing:.02em}
+#hero-quick-search #hero-cta:hover{background:#f1d69d}
+#view-site .hero-alt{margin:18px auto 0}
+#view-site .scroll-cue{display:none}
+#view-site .home-categories{padding-top:24px;padding-bottom:20px}
+.home-categories h2{font-family:'Fraunces',Georgia,serif;font-size:clamp(24px,3vw,34px);font-weight:400;margin:0 0 18px;color:var(--ink)}
+.home-category-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.home-category{min-height:124px;text-align:left;display:flex;flex-direction:column;justify-content:flex-end;gap:8px;border:1px solid rgba(23,31,99,.15);border-top:3px solid #b89959;border-radius:7px;padding:18px 13px;background:#f4efe5;color:#171f63;font-family:inherit;cursor:pointer;transition:background .15s,transform .15s}
+.home-category:nth-child(2n){background:#eaf0f3}
+.home-category:nth-child(3n){background:#17274c;color:white}
+.home-category strong{font-family:'Fraunces',Georgia,serif;font-size:19px;line-height:1.16;font-weight:600}
+.home-category span{font-size:12px;line-height:1.4;opacity:.85}
+.home-category:hover{transform:translateY(-2px);box-shadow:0 5px 14px rgba(23,31,99,.09)}
+.home-category:focus-visible,.card-address-link:focus-visible,#hero-location:focus-visible{outline:3px solid #b89959;outline-offset:2px}
+#listing-grid .card{border-radius:9px;overflow:hidden}
+#listing-grid .card-photo{height:auto;aspect-ratio:16/10}
+#listing-grid .card-photo .card-img{width:100%;height:100%;object-fit:cover}
+#listing-grid .card-photo .fav-btn{top:10px;right:10px;left:auto;bottom:auto}
+#listing-grid .card-photo .status-badge{left:10px;bottom:10px;right:auto;top:auto}
+#listing-grid .card-price-main{position:static;display:block;width:auto;padding:0;background:none;box-shadow:none;color:var(--ink);font-size:25px;line-height:1.15;margin:0 0 8px;text-shadow:none}
+#listing-grid .card-address-link{font:inherit;color:inherit;text-align:left;background:none;padding:0;border:0;cursor:pointer}
+#listing-grid .card-address-link:hover{text-decoration:underline}
+.share-qr-panel{text-align:center;padding:8px;background:white}
+.share-qr-panel img{display:block;margin:auto;width:144px;height:144px}
+@media(max-width:1050px){.home-category-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){#view-site .hero-v2{min-height:0;padding:140px 0 90px}#view-site .photo-credit{bottom:48px}#view-site .hero-inner{padding:0 20px}#view-site .hero-v2 h1{font-size:clamp(38px,10vw,54px)}#view-site .hero-alt{gap:7px}#view-site .hero-v2 p{margin:14px auto 20px}#hero-quick-search{flex-direction:column}#hero-quick-search #hero-cta{width:100%}.home-category-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.home-category{min-height:108px;padding:14px 12px}.home-category strong{font-size:18px}}
+</style>
 </head>
 <body>
 
@@ -1863,7 +1898,10 @@ header.stuck .nav-agent:hover{color:var(--gold-deep) !important}
            to be alone in it is not. -->
       <p>Search Baldwin County listings &mdash;
          with a brokerage small enough to answer the phone.</p>
-      <a href="#listings" class="btn btn-light" id="hero-cta">Search homes</a>
+      <form id="hero-quick-search" onsubmit="return homeQuickSearch(event)">
+        <input id="hero-location" aria-label="Search by town, ZIP code or address" placeholder="Town, ZIP code or address" autocomplete="off">
+        <button type="submit" class="btn btn-light" id="hero-cta">Search listings</button>
+      </form>
       <!-- ⚠ The alerts and valuation doors were buried in a band headed "Not ready to
            browse alone?", reachable only by scrolling or by guessing that the nav item
            "Home Value" led there. A door nobody finds is the same as no door. -->
@@ -2063,6 +2101,18 @@ header.stuck .nav-agent:hover{color:var(--gold-deep) !important}
 </div>
  </div>
 </div>
+
+<section class="section home-categories" aria-labelledby="home-category-title">
+  <h2 id="home-category-title">Find your kind of coastal living.</h2>
+  <div class="home-category-grid">
+    <button type="button" onclick="homeCategory('condos')" class="home-category"><strong>Condos &amp; townhouses</strong><span>Explore attached homes</span></button>
+    <button type="button" onclick="homeCategory('waterfront')" class="home-category"><strong>Waterfront homes</strong><span>Live by the water</span></button>
+    <button type="button" onclick="homeCategory('luxury')" class="home-category"><strong>Luxury homes</strong><span>$1 million and up</span></button>
+    <button type="button" onclick="homeCategory('affordable')" class="home-category"><strong>Homes under $400k</strong><span>Explore your options</span></button>
+    <button type="button" onclick="homeCategory('new')" class="home-category"><strong>New construction</strong><span>Discover newly built homes</span></button>
+    <button type="button" onclick="homeCategory('land')" class="home-category"><strong>Land &amp; acreage</strong><span>Find room to build</span></button>
+  </div>
+</section>
 
 <div class="section" id="listings">
 <div class="welcome-banner" id="welcome-banner">
@@ -5761,15 +5811,6 @@ if(typeof updateMlsNotice==='function') updateMlsNotice();
 if(typeof populateCityOptions==='function') populateCityOptions();
 if(typeof loadMarketStats==='function') loadMarketStats();
 if(typeof loadAgentDirectory==='function') loadAgentDirectory();
-(function(){
-  const cta = document.getElementById('hero-cta');
-  if(cta && typeof LISTINGS_ARE_LIVE !== 'undefined' && LISTINGS_ARE_LIVE && ALL_LISTINGS.length){
-    fetch('/api/listings').then(r=>r.json()).then(d=>{
-      const n = d.totalAvailable || d.count;
-      if(n) cta.textContent = 'Search ' + Number(n).toLocaleString() + ' homes';
-    }).catch(()=>{});
-  }
-})();
 const city = document.getElementById('f-city').value.trim().toLowerCase();
 const beds = parseInt(document.getElementById('f-beds').value)||0;
 const price = parseInt(document.getElementById('f-price').value)||Infinity;
@@ -5796,14 +5837,11 @@ if(typeof visibleCount === 'undefined') window.visibleCount = 12;
 const source = serverMode ? SEARCH_RESULTS : filtered;
 const pageItems = serverMode ? source : source.slice(0, window.visibleCount);
 grid.innerHTML = pageItems.map((l,i)=>{
-const qrTarget = location.origin + location.pathname + '?listing=' + encodeURIComponent(l.ListingKey);
-const qrImg = 'https://api.qrserver.com/v1/create-qr-code/?size=192x192&margin=0&color=1B3670&bgcolor=FFFFFF&qzone=1&data=' + encodeURIComponent(qrTarget);
 return `
 <div class="card">
 <div class="card-photo" style="background:${PHOTO_TONES[i%PHOTO_TONES.length]}; cursor:pointer;" onclick="openListingDetail('${l.ListingKey}')">
 ${l.photo ? `<img class="card-img" src="${l.photo}" alt="${escapeHtml(l.UnparsedAddress||'Listing')}" loading="lazy" onerror="this.remove()">` : HOUSE_ICON}
 <div class="status-badge ${l.StandardStatus==='Pending'?'pending':''}${lSold(l)?' sold':''}${lOff(l)?' off':''}">${lSold(l)?'Sold':escapeHtml(l.StandardStatus||'')}</div>
-<div class="card-qr" title="Scan for this listing"><img src="${qrImg}" alt="QR code for MLS ${l.ListingKey}" loading="lazy"></div>
 <!-- Tick several of these and send them as one link. data-pick lets the boxes be
      repainted in place, instead of re-rendering the grid and scrolling the page
      out from under whoever is ticking them. -->
@@ -5816,10 +5854,10 @@ ${l.photo ? `<img class="card-img" src="${l.photo}" alt="${escapeHtml(l.Unparsed
 <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>
 </button>
 
-<div class="price-tag${lSold(l)?' sold':''}">${fmtCardPrice(l)}</div>
 </div>
 <div class="card-body">
-<h3 style="cursor:pointer;" onclick="openListingDetail('${l.ListingKey}')">${l.UnparsedAddress}</h3>
+<div class="price-tag card-price-main${lSold(l)?' sold':''}">${fmtCardPrice(l)}</div>
+<h3><button type="button" class="card-address-link" onclick="openListingDetail('${l.ListingKey}')">${l.UnparsedAddress}</button></h3>
 <div class="card-loc">${l.City}, AL</div>
 <div class="card-stats">
 ${statsFor(l)}
@@ -6759,7 +6797,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v455';
+window.BUILD = 'index-v456';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -8040,15 +8078,6 @@ if(typeof updateMlsNotice==='function') updateMlsNotice();
 if(typeof populateCityOptions==='function') populateCityOptions();
 if(typeof loadMarketStats==='function') loadMarketStats();
 if(typeof loadAgentDirectory==='function') loadAgentDirectory();
-(function(){
-  const cta = document.getElementById('hero-cta');
-  if(cta && typeof LISTINGS_ARE_LIVE !== 'undefined' && LISTINGS_ARE_LIVE && ALL_LISTINGS.length){
-    fetch('/api/listings').then(r=>r.json()).then(d=>{
-      const n = d.totalAvailable || d.count;
-      if(n) cta.textContent = 'Search ' + Number(n).toLocaleString() + ' homes';
-    }).catch(()=>{});
-  }
-})();
 const favs = favKeys.map(key => ALL_LISTINGS.find(l=>l.ListingKey===key)).filter(Boolean);
 document.getElementById('activity-favorites').innerHTML = favs.length
 ? favs.map(l=>`<div class="fav-mini-card">${escapeHtml(l.UnparsedAddress)} — $${l.ListPrice.toLocaleString()}</div>`).join('')
@@ -9756,6 +9785,50 @@ addEventListener('scroll', () => {
 <script>
 /* Bridges the new min/max boxes to the existing renderListings() filter */
 function priceNum(v){ const n = parseInt(String(v||'').replace(/[^0-9]/g,''),10); return isNaN(n)?'':n; }
+function homeShowResults(){
+  if(typeof clientFilter !== 'undefined') clientFilter = 'all';
+  if(typeof hideSavedList === 'function') hideSavedList();
+  ['all','fav','srch'].forEach(k => {
+    const b = document.getElementById('cb-' + k);
+    if(b) b.classList.toggle('on', k === 'all');
+  });
+  runSearch();
+  const grid = document.getElementById('listings');
+  const bar = document.querySelector('.utility'), hdr = document.getElementById('hdr');
+  const off = (bar ? bar.offsetHeight : 0) + (hdr ? hdr.offsetHeight : 0) + 24;
+  window.scrollTo({top:Math.max(0,grid.getBoundingClientRect().top + pageYOffset - off),behavior:'smooth'});
+}
+function homeQuickSearch(event){
+  event.preventDefault();
+  const city = document.getElementById('hero-location').value.trim();
+  if(city) document.getElementById('f-city').value = city;
+  homeShowResults();
+  return false;
+}
+function homeCategory(kind){
+  const el = id => document.getElementById(id);
+  const condo = Array.from(el('f-subtype').options).find(o => /condos.*townhouses/i.test(o.textContent));
+  if(kind === 'condos' && !condo){
+    showToast('Property types are not available yet. Please try again shortly.');
+    return;
+  }
+  // A category is a fresh search across the covered MLS area, not an extra filter.
+  ['hero-location','f-city','pmin','pmax','f-price','f-price-min','f-beds','f-baths','f-status','f-subtype','f-sqft','f-sqftmax','f-acres','f-year','f-garage','f-stories','f-maxhoa'].forEach(id => el(id).value = '');
+  ['f-waterfront','f-view','f-pool','f-new','f-nohoa'].forEach(id => el(id).checked = false);
+  if(typeof STATUS_OPTIONS !== 'undefined' && typeof STATUS_DEFAULT_SET !== 'undefined')
+    renderStatusChips(STATUS_OPTIONS, Array.from(STATUS_DEFAULT_SET));
+  document.querySelectorAll('.price-quick button').forEach(b => b.classList.remove('on'));
+  CURRENT_PTYPE = kind === 'land' ? 'land' : 'residential';
+  document.querySelectorAll('#ptype-tabs button').forEach(b => b.classList.toggle('on',b.dataset.ptype === CURRENT_PTYPE));
+  if(kind === 'condos') el('f-subtype').value = condo.value;
+  if(kind === 'luxury') el('pmin').value = el('f-price-min').value = '1000000';
+  if(kind === 'affordable') el('pmax').value = el('f-price').value = '400000';
+  if(kind === 'waterfront') el('f-waterfront').checked = true;
+  if(kind === 'new') el('f-new').checked = true;
+  if((kind === 'new' || kind === 'waterfront') && el('more-f').hidden) toggleMoreFilters();
+  homeShowResults();
+}
+
 function runSearch(){
   window.visibleCount = 12;
   if(typeof anyFilterSet === 'function' && anyFilterSet()){ runServerSearch(false); return; }
@@ -34976,7 +35049,9 @@ function openSharePop(btn, url, text){
     + '<div class="sep"></div>'
     /* Honest about the two that cannot take a link. */
     + '<button type="button" data-do="ig">Instagram or TikTok &mdash; copy link</button>'
-    + '<button type="button" data-do="copy">Copy link</button>';
+    + '<button type="button" data-do="copy">Copy link</button>'
+    + '<button type="button" data-do="qr" aria-expanded="false">Show QR code</button>'
+    + '<div class="share-qr-panel" hidden></div>';
   if(navigator.share) html += '<button type="button" data-do="more">More&hellip;</button>';
   pop.innerHTML = html;
   document.body.appendChild(pop);
@@ -35002,6 +35077,20 @@ function openSharePop(btn, url, text){
     if(!b) return;
     e.stopPropagation();
     const what = b.getAttribute('data-do');
+    if(what === 'qr'){
+      const panel = pop.querySelector('.share-qr-panel');
+      panel.hidden = !panel.hidden;
+      b.setAttribute('aria-expanded', String(!panel.hidden));
+      b.textContent = panel.hidden ? 'Show QR code' : 'Hide QR code';
+      if(!panel.hidden && !panel.firstChild){
+        const img = document.createElement('img');
+        img.width = 144; img.height = 144; img.alt = 'QR code for this listing';
+        img.src = 'https://api.qrserver.com/v1/create-qr-code/?size=192x192&margin=0&color=1B3670&bgcolor=FFFFFF&qzone=1&data=' + encodeURIComponent(url);
+        panel.appendChild(img);
+      }
+      if(!panel.hidden) panel.scrollIntoView({block:'nearest'});
+      return;
+    }
     const hit = targets.find(x => x.id === what);
     if(hit){ hit.run(); }
     else if(what === 'ig'){
