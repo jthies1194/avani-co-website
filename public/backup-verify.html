@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>BamaCoast Backup Verification</title>
+<style>body{font:16px system-ui,sans-serif;color:#112a50;background:#f6f8fc;margin:0}main{max-width:620px;margin:48px auto;padding:24px;background:white;border:1px solid #d6dfeb;border-radius:12px}h1{font-size:1.6rem}label{display:block;margin:16px 0}input{display:block;margin-top:8px;padding:9px;max-width:100%;box-sizing:border-box}button{background:#23447b;color:white;padding:11px 18px;border:0;border-radius:6px;font-weight:bold}pre{white-space:pre-wrap;line-height:1.5}button:disabled{opacity:.6}</style></head>
+<body><main><h1>Verify BamaCoast backup</h1><p>This page checks that your encrypted export opens using its recovery passphrase. It works in your browser and does not send the file or passphrase anywhere. No database is changed.</p>
+<form id="verify"><label>Encrypted backup file<input type="file" id="file" accept=".bcbackup" required></label>
+<label>Backup passphrase<input type="password" id="phrase" autocomplete="off" required minlength="20" maxlength="256"></label>
+<button>Verify backup</button></form><pre id="status" role="status" aria-live="polite"></pre>
+<p>A verified logical export is not a tested restore. Keep the file and passphrase in separate secure locations. This page does not import data.</p></main>
+<script>
+'use strict';
+document.getElementById('verify').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const form=e.currentTarget, file=document.getElementById('file').files[0], input=document.getElementById('phrase'), phrase=input.value, status=document.getElementById('status'), button=form.querySelector('button');
+  input.value=''; button.disabled=true; status.textContent='Checking encryption and backup structure…';
+  try{
+    if(!window.crypto?.subtle) throw new Error('Open this page in a modern browser over HTTPS or as a local file.');
+    if(!file || file.size<50 || file.size>105*1024*1024) throw new Error('Unexpected backup file size.');
+    const bytes=new Uint8Array(await file.arrayBuffer()), head=bytes.slice(0,33);
+    if(new TextDecoder().decode(head.slice(0,5))!=='BCBK1') throw new Error('This is not a supported BamaCoast backup.');
+    const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(phrase),'PBKDF2',false,['deriveKey']);
+    const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:head.slice(5,21),iterations:600000},material,{name:'AES-GCM',length:256},false,['decrypt']);
+    const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:head.slice(21),additionalData:head,tagLength:128},key,bytes.slice(33));
+    const data=JSON.parse(new TextDecoder().decode(plain));
+    const names=['kv_store','agents','clients','leads','crm_config'];
+    if(data.version!==1 || data.complete!==true || !names.every(n=>Array.isArray(data.tables?.[n])) || !Array.isArray(data.storage?.files)) throw new Error('Backup structure is incomplete.');
+    for(const item of data.storage.files){
+      if(typeof item.dataBase64!=='string' || atob(item.dataBase64).length!==item.size) throw new Error('Storage file check failed.');
+    }
+    status.textContent='Verified: encryption authentication passed.\nCreated: '+String(data.createdAt)+'\n'+names.map(n=>n+': '+data.tables[n].length+' records').join('\n')+'\nStorage files: '+data.storage.files.length+'\nNo data was restored.';
+  }catch(err){status.textContent='Verification failed: check the file and passphrase. '+(err instanceof Error && err.name==='Error'?err.message:'');}
+  finally{button.disabled=false;}
+});
+</script></body></html>
