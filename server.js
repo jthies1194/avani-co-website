@@ -596,7 +596,7 @@ function protectedKvKey(key) {
 }
 function adminBlocked(key) {
   const k = String(key || '');
-  return k.startsWith('lead:') || ['settings:leadArchive','settings:dripCampaigns'].includes(k);
+  return k.startsWith('lead:') || ['settings:leadArchive','settings:dripCampaigns','settings:dripBuiltinPaused','settings:playbooks'].includes(k);
 }
 
 function keyAllowedForAgent(key, sess, write) {
@@ -9130,11 +9130,20 @@ function livePlaybooks() {
 /* Resolves a campaign id to a campaign, checking the broker's own first and then the
    built-ins. ⚠ The sweep needs this too - a lead enrolled on a default would
    otherwise find no campaign and quietly stall forever. */
-async function campaignById(id, list) {
+async function readCampaignSetting(key,fallback) {
+  const {data,error}=await supabase.from(KV_TABLE).select('value').eq('key',key).maybeSingle();
+  if(error)throw new Error('Campaign configuration could not be read.');
+  return data?.value??fallback;
+}
+async function builtCampaigns(pauses) {
+  const map=pauses===undefined?await readCampaignSetting('settings:dripBuiltinPaused',{}):pauses;
+  return livePlaybooks().map(c=>({...c,paused:map[c.id]===true}));
+}
+async function campaignById(id, list, built) {
   if (!id) return null;
   const own = (list || []).find(c => c && c.id === id);
   if (own) return own;
-  return livePlaybooks().find(c => c.id === id) || null;
+  return (built||await builtCampaigns()).find(c => c.id === id) || null;
 }
 
 /* ---------- what the site calls a source vs what a playbook matches on ----------
@@ -9174,6 +9183,7 @@ async function pickSequenceFor(lead) {
   try { list = (await getSetting('settings:dripCampaigns')) || []; } catch (e) { list = []; }
   if (!Array.isArray(list)) list = [];
   const src = triggerForSource(lead.source);
+  const built=await builtCampaigns();
 
   /* ⚠ A seller who says they are only curious must not get the same run as one who
      says "I am ready now". Same doorway, completely different person: chase the
@@ -9186,10 +9196,10 @@ async function pickSequenceFor(lead) {
   const sit = Array.isArray(q.situation) ? q.situation.map(x => String(x).toLowerCase()) : [];
   const curious = q.timeline === 'looking' || sit.includes('just curious');
   if (curious && (lead.type === 'seller' || src === 'value')) {
-    const slow = livePlaybooks().find(c => c.id === 'pbdef:pb_seller_slow');
+    const slow = built.find(c => c.id === 'pbdef:pb_seller_slow');
     /* ⚠ The broker's own beats the built-in here too, if he has written one. */
     const own = list.find(c => c && !c.paused && String(c.trigger).toLowerCase() === 'value-curious');
-    if (own || slow) return own || slow;
+    if (own || slow) return own || (slow.paused ? null : slow);
   }
 
   const match = pool => pool.find(c => c && !c.paused && c.trigger && c.trigger !== 'manual'
@@ -9197,7 +9207,9 @@ async function pickSequenceFor(lead) {
                      || pool.find(c => c && !c.paused && c.trigger === 'new');
 
   /* the broker's own, then the built-in floor */
-  return match(list) || match(livePlaybooks()) || null;
+  const custom=match(list);if(custom)return custom;
+  const builtin=built.find(c=>c.trigger!=='manual'&&String(c.trigger).toLowerCase()===src)||built.find(c=>c.trigger==='new');
+  return builtin&&!builtin.paused?builtin:null;
 }
 
 /* ---------- the drip sweep (server 137) ----------
@@ -9225,15 +9237,15 @@ async function dripSweepOnce() {
   DRIP_RUNS++;
   DRIP_LAST_AT = new Date().toISOString();
   DRIP_LAST_SENT = 0;
-  if (!supabase || !mailer) {
-    DRIP_LAST_ERR = !supabase ? 'no database connection' : 'no mail sender configured';
+  if (!supabase) {
+    DRIP_LAST_ERR = 'no database connection';
     return;
   }
   DRIP_LAST_ERR = '';
   try {
-    let campaigns = [];
-    try { campaigns = (await getSetting('settings:dripCampaigns')) || []; } catch (e) { campaigns = []; }
+    let campaigns = await readCampaignSetting('settings:dripCampaigns',[]);
     if (!Array.isArray(campaigns)) campaigns = [];
+    const built=await builtCampaigns();
     /* ⚠ Do NOT bail when the broker has built nothing. The built-in openers are live
        sequences now, so an empty list is the normal state, not an idle one. This
        early return is what would have made "works out of the box" ship inert. */
@@ -9264,7 +9276,7 @@ async function dripSweepOnce() {
       /* ⚠ Through the resolver, not a plain find(): a lead enrolled on a built-in
          opener is not in the broker's own list and would otherwise stall forever
          with no error anywhere. */
-      const camp = await campaignById(lead.drip.campaignId, campaigns);
+      const camp = await campaignById(lead.drip.campaignId, campaigns, built);
       if (!camp || camp.paused) continue;
 
       const due = dripDue(lead, camp, now);
@@ -9285,7 +9297,7 @@ async function dripSweepOnce() {
           changed = true;
           continue;
         }
-        if (!lead.email) continue;
+        if (!lead.email || !mailer) continue;
         {
           /* ⚠ Same footer the session route sends: real address and a working
              unsubscribe. This one has a statutory penalty attached to getting it
@@ -9298,7 +9310,10 @@ async function dripSweepOnce() {
              then the broker, and only then the company. */
           const agent = { name: lead.assignedAgentName || sweepBrokerName || BROKERAGE_NAME };
           const latest=await getSetting(row.key);
-          if(!latest || latest.unsubscribed || latest.drip?.stopped || latest.drip?.campaignId!==lead.drip.campaignId || latest.drip?.startedAt!==lead.drip.startedAt || latest.lane==='conversation') break;
+          const freshOwn=await readCampaignSetting('settings:dripCampaigns',[]);
+          const freshCamp=await campaignById(lead.drip.campaignId,Array.isArray(freshOwn)?freshOwn:[]);
+          if(!freshCamp||freshCamp.paused)break;
+          if(!latest || latest.email!==lead.email || latest.unsubscribed || latest.drip?.stopped || latest.drip?.campaignId!==lead.drip.campaignId || latest.drip?.startedAt!==lead.drip.startedAt || latest.lane==='conversation') break;
           const dispatchKey='dripDispatch:'+crypto.createHash('sha256').update(JSON.stringify([row.key,lead.drip.campaignId,lead.drip.startedAt||lead.createdAt,step.id])).digest('hex');
           const {error:claimError}=await supabase.from(KV_TABLE).insert({key:dispatchKey,value:{state:'claimed',at:new Date().toISOString()}});
           if(claimError){
@@ -9383,13 +9398,14 @@ setInterval(() => { dripSweep().catch(() => {}); }, 60 * 1000);
    anyone unsubscribed, without an email, or already running. */
 app.post('/api/drip/enrol/preview', async (req, res) => {
   const sess = await requireSession(req, res); if (!sess) return;
+  if(sess.role==='admin')return res.status(403).json({error:'Not permitted.'});
   let own = [];
   try { own = (await getSetting('settings:dripCampaigns')) || []; } catch (e) {}
   if (!Array.isArray(own)) own = [];
 
   const out = { ok: true, eligible: 0, noEmail: 0, running: 0, unsubscribed: 0, sample: [],
                 sequences: own.filter(c => c && !c.paused).map(c => ({ id: c.id, name: c.name }))
-                  .concat(livePlaybooks().map(c => ({ id: c.id, name: c.name + ' \u00b7 standard' }))) };
+                  .concat((await builtCampaigns()).filter(c=>!c.paused).map(c => ({ id: c.id, name: c.name + ' \u00b7 standard' }))) };
   try {
     const { data } = await supabase.from(KV_TABLE).select('key,value').ilike('key', 'lead:%');
     for (const row of (data || [])) {
@@ -9407,6 +9423,7 @@ app.post('/api/drip/enrol/preview', async (req, res) => {
 
 app.post('/api/drip/enrol', async (req, res) => {
   const sess = await requireSession(req, res); if (!sess) return;
+  if(sess.role==='admin')return res.status(403).json({error:'Not permitted.'});
   const campaignId = String((req.body || {}).campaignId || '');
   /* ⚠ Hard ceiling of 25 regardless of what the client asks for. A new sending domain
      that suddenly mails a stale list looks like a spammer to every filter there is,
@@ -9946,13 +9963,14 @@ app.get('/api/crm/campaign-center', async (req,res) => {
   if(sess.role==='admin')return res.status(403).json({error:'Not permitted.'});
   try {
     const own=await getSetting('settings:dripCampaigns') || [];
-    const campaigns=[...(Array.isArray(own)?own:[]),...livePlaybooks()];
+    const campaigns=[...(Array.isArray(own)?own:[]),...await builtCampaigns()];
     const leads=await crmLeadRows(sess);
-    const tally=Object.create(null), queue=[], sources=Object.create(null);
+    const tally=Object.create(null), queue=[], sources=Object.create(null),stages=Object.create(null);
     const now=Date.now();
     for(const l of leads){
       const source=String(l.source||'Unknown');
       sources[source]=(sources[source]||0)+1;
+      const stage=String(l.stage||'New');stages[stage]=(stages[stage]||0)+1;
       const d=l.drip; if(!d||!d.campaignId)continue;
       const c=campaigns.find(x=>x.id===d.campaignId);
       if(!c)continue;
@@ -9968,8 +9986,29 @@ app.get('/api/crm/campaign-center', async (req,res) => {
       queue.push({id:l.id,name:l.name||'Unnamed',source,sequence:c.name,state:l.unsubscribed?'Unsubscribed':d.stopped?'Stopped':c.paused?'Paused':l.lane==='conversation'?'In conversation':outstanding.length?'Running':'Complete',next,reminders,history:d.history||[],completed:(d.done||[]).length});
     }
     queue.sort((a,b)=>Number(b.reminders.length>0)-Number(a.reminders.length>0)||String(a.next?.at||'z').localeCompare(String(b.next?.at||'z')));
-    res.json({campaigns:campaigns.map(c=>({...c,stats:tally[c.id]||{enrolled:0,active:0,due:0,reminders:0}})),queue,sources,leadCount:leads.length,system:{mailer:!!mailer,marketingReady:MARKETING_READY,lastAt:DRIP_LAST_AT,lastSent:DRIP_LAST_SENT,error:DRIP_LAST_ERR?'Check follow-up diagnostics.':''}});
+    res.json({campaigns:campaigns.map(c=>({...c,stats:tally[c.id]||{enrolled:0,active:0,due:0,reminders:0}})),queue,sources,stages,leadCount:leads.length,system:{mailer:!!mailer,marketingReady:MARKETING_READY,lastAt:DRIP_LAST_AT,lastSent:DRIP_LAST_SENT,error:DRIP_LAST_ERR?'Check follow-up diagnostics.':''}});
   }catch(e){res.status(500).json({error:'Could not load campaigns.'});}
+});
+app.post('/api/crm/campaign-pause',async(req,res)=>{
+  const sess=await requireSession(req,res);if(!sess)return;
+  if(sess.role!=='broker')return res.status(403).json({error:'Broker only.'});
+  const {id,paused}=req.body||{};
+  if(typeof paused!=='boolean'||!livePlaybooks().some(c=>c.id===id))return res.status(400).json({error:'Invalid campaign.'});
+  let map;try{map=await readCampaignSetting('settings:dripBuiltinPaused',{});}catch(e){return res.status(503).json({error:'Campaign settings unavailable.'});}
+  map[id]=paused;
+  if(!await setSetting('settings:dripBuiltinPaused',map))return res.status(500).json({error:'Could not save campaign state.'});
+  res.json({ok:true});
+});
+app.post('/api/crm/lead-campaign-pause',async(req,res)=>{
+  const sess=await requireSession(req,res);if(!sess)return;
+  if(sess.role==='admin')return res.status(403).json({error:'Not permitted.'});
+  const {id,stopped}=req.body||{};if(typeof stopped!=='boolean')return res.status(400).json({error:'Invalid request.'});
+  const key='lead:'+String(id||''),lead=await getSetting(key);
+  if(!lead||!lead.drip||(sess.role!=='broker'&&lead.assignedAgentId!==sess.agentId))return res.status(403).json({error:'Not permitted.'});
+  if(lead.unsubscribed&&!stopped)return res.status(409).json({error:'This lead has unsubscribed.'});
+  lead.drip.stopped=stopped;
+  if(!await setSetting(key,lead))return res.status(500).json({error:'Could not save.'});
+  res.json({ok:true});
 });
 app.post('/api/crm/campaign-reminder',async(req,res)=>{
   const sess=await requireSession(req,res);if(!sess)return;
