@@ -2120,7 +2120,7 @@ header.stuck .nav-agent:hover{color:var(--gold-deep) !important}
 
 <section class="section home-categories" aria-labelledby="home-category-title">
   <h2 id="home-category-title">Find your kind of coastal living.</h2>
-  <div class="bc-actions" style="margin-bottom:16px"><button class="btn-sm primary" onclick="qzOpen('sell')">Find out what your home is worth</button><button class="btn-sm" onclick="qzOpen('buy')">Get matching listings by email</button><a class="btn-sm" href="/homes">Explore local communities</a></div>
+
   <div class="home-category-grid">
     <button type="button" onclick="homeCategory('condos')" class="home-category"><strong>Condos &amp; townhouses</strong><span>Explore attached homes</span></button>
     <button type="button" onclick="homeCategory('waterfront')" class="home-category"><strong>Waterfront homes</strong><span>Live by the water</span></button>
@@ -3580,6 +3580,25 @@ html,body{overflow-x:hidden;overflow-x:clip}
   #crm-main .crm-nav button{padding:7px 10px;font-size:12px}
   #crm-inner{padding:18px 14px 60px}
 }
+#crm-main #find-q{min-height:31px;box-sizing:border-box;white-space:nowrap;overflow:hidden}
+#crm-main #find-q:empty::before{content:attr(data-placeholder);color:rgba(233,236,246,.65);pointer-events:none}
+#crm-main #crm-top{display:flex;justify-content:flex-end;padding:4px 22px}
+#crm-chatgpt{display:inline-flex;align-items:center;background:#18294d;color:#fff;padding:8px 15px;border:1px solid #c39a52;border-radius:6px;font-weight:700;font-size:13px;text-decoration:none}
+#crm-hub-nav:empty{display:none}#crm-hub-nav{margin:0 0 18px}
+.hub-title{font-size:12px;font-weight:700;color:#57647b;margin-bottom:6px}
+.hub-tabs{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid #dfe5ed;padding-bottom:9px}
+.hub-tabs button{border:1px solid #dfe5ed;background:#fff;color:#263650;padding:9px 13px;border-radius:6px;font-size:13px;font-weight:600}
+.hub-tabs button.on{background:#19375b;color:white;border-color:#19375b}
+.bc-funnel{display:flex;flex-direction:column;gap:6px}
+.bc-funnel-row{display:grid;grid-template-columns:minmax(95px,1fr) minmax(55px,2fr) 45px;gap:8px;align-items:center;font-size:12px}
+.bc-funnel-track{height:17px;background:#edf1f5;border-radius:4px;overflow:hidden}
+.bc-funnel-track i{display:block;height:100%;background:var(--f);border-radius:4px}
+.bc-funnel-row b{text-align:right;color:#17274c;font-variant-numeric:tabular-nums}
+.bc-center .bc-panel h3{font-size:17px}
+.bc-overview{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}.bc-overview .bc-row{padding:7px 0}
+.bc-queue-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.bc-queue-tools input{min-width:100px;flex:1;border:1px solid #dfe5ed;border-radius:5px;padding:8px;font:inherit}
+@media(max-width:760px){#sec-campaign-center .bc-center{display:flex;flex-direction:column}#sec-campaign-center .bc-metrics{order:2}#sec-campaign-center .bc-head{padding:14px;margin-bottom:8px}#sec-campaign-center .bc-overview{order:1}#sec-campaign-center .bc-overview~.bc-columns{order:3}#sec-campaign-center .bc-overview~.bc-panel{order:4}.bc-overview{grid-template-columns:1fr}#crm-main #crm-top{padding:6px 14px}#crm-main .crm-nav:not(.arranging){display:flex;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;max-width:100%;gap:4px}#crm-main .crm-nav:not(.arranging) button{flex:0 0 auto;width:auto;white-space:nowrap}#crm-main .crm-nav:not(.arranging) .crm-ext{flex:0 0 auto;width:auto}}
 </style>
 
 <aside id="crm-rail">
@@ -3607,11 +3626,8 @@ html,body{overflow-x:hidden;overflow-x:clip}
   <nav class="crm-nav" id="crm-nav"></nav>
 <div class="idea-row">
     <div class="find-wrap">
-      <input id="find-q" type="search" name="crm-find-screen" autocomplete="off"
-        autocapitalize="off" autocorrect="off" spellcheck="false"
-        data-form-type="other" data-lpignore="true" placeholder="Find a screen…"
-        oninput="findRun()" onfocus="findRun()"
-        onkeydown="if(event.key==='Escape'){this.value='';findRun();this.blur();}">
+      <div id="find-q" role="searchbox" aria-label="Find a screen or lead" contenteditable="plaintext-only" spellcheck="false" data-placeholder="Find a screen or lead…"
+        oninput="findRun()" onfocus="findRun()" onkeydown="if(event.key==='Escape'){this.textContent='';findRun();this.blur();}else if(event.key==='Enter'){event.preventDefault();}"></div>
       <div id="find-res"></div>
     </div>
     <div id="crm-version" style="font-variant-numeric:tabular-nums" title="Deployed versions"></div>
@@ -3626,9 +3642,7 @@ html,body{overflow-x:hidden;overflow-x:clip}
 </aside>
 
 <div id="crm-body">
-<div id="crm-top">
-  
-</div>
+<div id="crm-top"><a id="crm-chatgpt" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT ↗</a></div>
 <div id="crm-inner">
 <div id="impersonation-banner" style="display:none; background:var(--marsh); color:var(--sand-light); border-radius:4px; padding:10px 14px; margin-bottom:14px; font-size:13px; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
 <span id="impersonation-text"></span>
@@ -3658,6 +3672,7 @@ html,body{overflow-x:hidden;overflow-x:clip}
   <button onclick="exitArrangeMode()">Done arranging</button>
 </div>
 <div id="celebrations"></div>
+<div id="crm-hub-nav" aria-label="Workspace sections"></div>
 
 <div id="sec-today" class="crm-sec"></div>
 <div id="sec-leads" class="crm-sec">
@@ -3677,6 +3692,7 @@ html,body{overflow-x:hidden;overflow-x:clip}
 <div class="crm-toolbar">
 <div class="stage-filters" id="stage-filters"></div>
 <div class="toolbar-actions">
+<button class="btn-sm" onclick="showCrmSection('sec-growth-followups')">Follow-ups</button>
 <!-- \u26a0 The call list lives HERE, in the toolbar above the leads, not in a panel below
      them. It was at the bottom of the screen under the setup panels, where the broker
      could not see it and reasonably said so. Calling is the daily job; it belongs with
@@ -3733,106 +3749,7 @@ html,body{overflow-x:hidden;overflow-x:clip}
      The heading exists because the broker's words were "I don't understand how to
      use this or the purpose" — the three panels never said what they were for, what
      order to do them in, or that two of them are the same machine. -->
-<div class="setup-panel" id="dl-panel">
-  <h3 class="sx-h">Paste in a contact list</h3>
-  <p class="sx-sub">From Dotloop, or anywhere that gives you names and email addresses.
-    Paste the whole thing &mdash; it works out who is who, skips anyone already in your
-    list, and flags the ones that look like agents, lenders or title companies so they
-    do not end up on a marketing email by accident. <b>Nothing is sent to anybody by
-    adding them.</b></p>
-  <textarea id="dl-paste" placeholder="Paste your contact list here..."
-    style="width:100%;box-sizing:border-box;font:inherit;font-size:13px;line-height:1.5;
-    min-height:130px;padding:10px 12px;border:1px solid var(--hair2);border-radius:5px;
-    background:#fff;resize:vertical"></textarea>
-  <button class="btn-sm" style="margin-top:8px" onclick="dlParse()">Read them</button>
-  <div id="dl-rows" style="margin-top:12px"></div>
-</div>
 
-<div class="setup-panel" id="en-panel">
-  <h3 class="sx-h">Put existing people on a follow-up</h3>
-  <p class="sx-sub">New leads go onto a follow-up by themselves the moment they arrive.
-    Anyone already in your list when that started &mdash; imports, anyone added by hand
-    &mdash; never got picked up, so this is how you reach them.</p>
-  <div id="en-body"><button class="btn-sm primary" onclick="enRender()">Check who is waiting</button></div>
-</div>
-
-<div class="lt-setup-intro">
-  <h3>Automatic follow-up &mdash; already on</h3>
-  <p>Nothing below needs setting up before it works. It is running now, on the wording
-     that comes as standard. Everything here is about changing that wording to sound
-     like you.</p>
-
-  <div class="lt-steps">
-    <div class="lt-step"><span class="n">1</span><div>
-      <b>Pick an opener</b>
-      <p>In <strong>Openers by situation</strong> below, find the card that matches how
-         the person came to you. Press <strong>Use this one</strong>.</p></div></div>
-    <div class="lt-step"><span class="n">2</span><div>
-      <b>Make it sound like you</b>
-      <p>The messages open for editing. Change any wording you would not say out loud,
-         then press <strong>Save</strong>. It is now yours and lives under
-         <strong>Follow-up sequences</strong>.</p></div></div>
-    <div class="lt-step"><span class="n">3</span><div>
-      <b>Set “Starts when”</b>
-      <p>Pick how the person came in &mdash; asked about a listing, asked what their home
-         is worth, and so on &mdash; or <strong>“Every new lead”</strong> as a catch-all.
-         Your version then replaces the standard wording for those leads.</p></div></div>
-    <div class="lt-step"><span class="n">4</span><div>
-      <b>Still call them</b>
-      <p>The automated email opens the conversation and asks the qualifying questions.
-         It is not a substitute for you ringing them, and the hour clock runs
-         regardless. You can also put anyone on a sequence by hand from
-         <strong>“Put them on a sequence…”</strong> on their card.</p></div></div>
-  </div>
-
-  <p class="lt-setup-note">✓ <strong>This is already running. You do not have to set
-     anything up.</strong> Every lead is put on the matching follow-up the moment they
-     arrive, and the first email goes out within a minute &mdash; day or night, whether or
-     not anybody is signed in. It uses what they told you on the quiz: their name, the
-     property they asked about, and their town.
-     <br><br>Speed is the whole game: contacting someone within five minutes rather than
-     thirty makes you roughly 21 times more likely to qualify them, and most people online
-     have messaged several agents at once.
-     <br><br>⚠ That email does not replace your call. Claim a lead and you still have
-     <strong>one hour</strong> to speak to them yourself and log it, or it goes back to the
-     broker. The openers below are the wording it uses &mdash; edit any of them and your
-     version is used instead.</p>
-
-  <p style="margin-top:12px"><strong>Listing alerts</strong> are a separate thing and do
-     not need any of the above. They email one person new listings that match what they
-     asked for, at whatever pace they choose.</p>
-</div>
-
-<!-- ⚠ The .setup-head elements below are LOAD-BEARING and must not be simplified away.
-     sxLiftPanels() reads each one's heading element to build the visible title, and scrapes the
-     render*() call out of its onclick attribute into data-sx-render so sxRenderPanels()
-     can fire it when the section opens. Delete the head and the panel loses its title
-     AND never renders — it sits on "Loading…" forever. The head is hidden by CSS, not
-     unused. Moving these panels is fine; gutting them is not. -->
-<div class="setup-panel">
-  <div class="setup-head" onclick="var b=this.parentNode.querySelector('.setup-body');
-    b.style.display = b.style.display==='none' ? '' : 'none';
-    if(b.style.display !== 'none' && typeof renderPlaybooks === 'function') renderPlaybooks();">
-    <h3>&#9758; Openers by situation</h3><span>&#9662;</span>
-  </div>
-  <div class="setup-body" id="pb-body" style="display:none">Loading&hellip;</div>
-</div>
-<div class="setup-panel">
-  <div class="setup-head" onclick="var b=this.parentNode.querySelector('.setup-body');
-    b.style.display = b.style.display==='none' ? '' : 'none';
-    if(b.style.display !== 'none' && typeof renderDrip === 'function') renderDrip();">
-    <h3>&#9993; Follow-up sequences</h3><span>&#9662;</span>
-  </div>
-  <div class="setup-body" id="dc-body" style="display:none">Loading&hellip;</div>
-</div>
-<div class="setup-panel">
-  <div class="setup-head" onclick="var b=this.parentNode.querySelector('.setup-body');
-    b.style.display = b.style.display==='none' ? '' : 'none';
-    if(b.style.display !== 'none' && typeof renderSearches === 'function') renderSearches();">
-    <h3>&#128269; Listing alerts</h3><span>&#9662;</span>
-  </div>
-  <div class="setup-body" id="ss-body" style="display:none">Loading&hellip;</div>
-</div>
 </div>
 
 <div class="crm-sec" id="sec-content">
@@ -4581,6 +4498,40 @@ body:not(.is-staff) #sec-setup .broker-only{display:none}
 <div class="crm-sec" id="sec-taxes"></div>
 <div class="crm-sec" id="sec-marketing"></div>
 <div class="crm-sec" id="sec-campaign-center"></div>
+<div class="crm-sec" id="sec-growth-campaigns"></div>
+<div class="crm-sec" id="sec-growth-followups"><div id="growth-queue"></div><div class="setup-panel" id="en-panel">
+  <h3 class="sx-h">Put existing people on a follow-up</h3>
+  <p class="sx-sub">New leads go onto a follow-up by themselves the moment they arrive.
+    Anyone already in your list when that started &mdash; imports, anyone added by hand
+    &mdash; never got picked up, so this is how you reach them.</p>
+  <div id="en-body"><button class="btn-sm primary" onclick="enRender()">Check who is waiting</button></div>
+</div>
+
+</div>
+<div class="crm-sec" id="sec-growth-alerts"><div class="setup-panel">
+  <div class="setup-head" onclick="var b=this.parentNode.querySelector('.setup-body');
+    b.style.display = b.style.display==='none' ? '' : 'none';
+    if(b.style.display !== 'none' && typeof renderSearches === 'function') renderSearches();">
+    <h3>&#128269; Listing alerts</h3><span>&#9662;</span>
+  </div>
+  <div class="setup-body" id="ss-body" style="display:none">Loading&hellip;</div>
+</div></div>
+<div class="crm-sec" id="sec-lead-import"><div class="setup-panel" id="dl-panel">
+  <h3 class="sx-h">Paste in a contact list</h3>
+  <p class="sx-sub">From Dotloop, or anywhere that gives you names and email addresses.
+    Paste the whole thing &mdash; it works out who is who, skips anyone already in your
+    list, and flags the ones that look like agents, lenders or title companies so they
+    do not end up on a marketing email by accident. <b>Nothing is sent to anybody by
+    adding them.</b></p>
+  <textarea id="dl-paste" placeholder="Paste your contact list here..."
+    style="width:100%;box-sizing:border-box;font:inherit;font-size:13px;line-height:1.5;
+    min-height:130px;padding:10px 12px;border:1px solid var(--hair2);border-radius:5px;
+    background:#fff;resize:vertical"></textarea>
+  <button class="btn-sm" style="margin-top:8px" onclick="dlParse()">Read them</button>
+  <div id="dl-rows" style="margin-top:12px"></div>
+</div>
+
+</div>
 <div class="crm-sec" id="sec-resources"></div>
 <div class="crm-sec" id="sec-storage"></div>
 <div class="crm-sec" id="sec-prospect"></div>
@@ -6817,7 +6768,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v457';
+window.BUILD = 'index-v458';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -11438,6 +11389,33 @@ const CRM_SECTIONS = [
   { id:'sec-password',    label:'My password', icon:'key',      color:'#6A7290', group:'me',
     blurb:'Change your password.' },
 ];
+const CRM_HUBS = [
+ {root:'sec-today',name:'Dashboard',items:[['sec-today','Overview']]},
+ {root:'sec-leads',name:'Leads',items:[['sec-leads','Contacts'],['sec-lead-import','Import contacts'],['sec-assist','AI drafting tools']]},
+ {root:'sec-campaign-center',name:'Lead Generation',items:[['sec-campaign-center','Overview'],['sec-growth-campaigns','Campaigns'],['sec-prospect','Prospecting'],['sec-growth-followups','Follow-ups'],['sec-growth-alerts','Listing alerts']]},
+ {root:'sec-marketing',name:'Marketing',items:[['sec-marketing','Graphics & QR'],['sec-content','Email & posts'],['sec-reviews','Reviews']]},
+ {root:'sec-pipeline',name:'Transactions',items:[['sec-pipeline','Active deals']]},
+ {root:'sec-calendar',name:'Calendar',items:[['sec-calendar','Calendar']]},
+ {root:'sec-comps',name:'Market Tools',items:[['sec-comps','Comps & CMAs'],['sec-market','Market statistics']]},
+ {root:'sec-commissions',name:'Finances',items:[['sec-commissions','Commissions'],['sec-expenses','Expenses'],['sec-taxes','Taxes']]},
+ {root:'sec-resources',name:'Office',items:[['sec-resources','Resources'],['sec-agents','Agents'],['sec-storage','Storage']]},
+ {root:'sec-setup',name:'Settings',items:[['sec-setup','Site & CRM'],['sec-myprofile','My details'],['sec-mypage','My public page'],['sec-password','Password']]}
+];
+CRM_SECTIONS.push(
+ {id:'sec-lead-import',label:'Import contacts',icon:'leads',group:'daily',noAdmin:true},
+ {id:'sec-growth-campaigns',label:'Campaigns',icon:'content',group:'daily',noAdmin:true},
+ {id:'sec-growth-followups',label:'Follow-ups',icon:'leads',group:'daily',noAdmin:true},
+ {id:'sec-growth-alerts',label:'Listing alerts',icon:'prospect',group:'daily',noAdmin:true}
+);
+for(const hub of CRM_HUBS){const sc=CRM_SECTIONS.find(x=>x.id===hub.root);if(sc)sc.label=hub.name;}
+function crmHubFor(id){return CRM_HUBS.find(h=>h.items.some(x=>x[0]===id));}
+function crmHubRoot(id){return crmHubFor(id)?.root||id;}
+function renderHubNav(id){
+ const el=document.getElementById('crm-hub-nav'); if(!el)return;
+ const hub=crmHubFor(id), allowed=new Set(allowedSections().map(x=>x.id));
+ const items=(hub?.items||[]).filter(x=>allowed.has(x[0]));
+ el.innerHTML=items.length>1?'<div class="hub-title">'+escapeHtml(hub.name)+'</div><div class="hub-tabs">'+items.map(([key,label])=>'<button type="button" class="'+(key===id?'on':'')+'" aria-current="'+(key===id?'page':'false')+'" onclick="showCrmSection(&quot;'+key+'&quot;)">'+escapeHtml(label)+'</button>').join('')+'</div>':'';
+}
 let crmSection = 'sec-today';
 
 function allowedSections(){
@@ -11680,9 +11658,8 @@ function clearCrmBackground(){
    two slightly different filters would hand a section a different color than its
    own tab. */
 function visibleOrderedSections(){
-  const isBroker = isAdminOrOwner();
-  return orderedSections(CRM_SECTIONS.filter(sc =>
-    (!sc.brokerOnly || isBroker) && (!sc.agentOnly || !isBroker)));
+  const visible=new Map(allowedSections().map(sc=>[sc.id,sc]));
+  return orderedSections(CRM_HUBS.map(h=>visible.get(h.root)).filter(Boolean));
 }
 
 /* ==================== TAB NAMES (index 255) ====================
@@ -11747,7 +11724,7 @@ async function applyPrefsFor(){
   if(typeof crmSection === 'string') {
     try{
       const ordered = visibleOrderedSections();
-      const idx = ordered.findIndex(sc => sc.id === crmSection);
+      const idx = ordered.findIndex(sc => sc.id === crmHubRoot(crmSection));
       const wrap = document.getElementById('crm-main');
       if(wrap && idx >= 0) wrap.style.setProperty('--sec', tabColor(ordered[idx], idx));
     }catch(e){}
@@ -11805,11 +11782,14 @@ async function saveTabOrder(){
    award tiers under Agents, notifications under Settings, listing alerts under
    Leads. Nobody should have to memorise that. */
 const FIND_INDEX = [
+  ['sec-campaign-center','Lead Generation','conversion funnel tracking sources leads website campaign center'],
+  ['sec-growth-followups','Follow-ups','queue overdue reminders enroll campaign'],
+  ['sec-lead-import','Import contacts','paste dotloop list csv contacts'],
   ['sec-today','Today','dashboard home greeting earnings income tier bronze silver gold platinum progress what needs you briefing overdue'],
   ['sec-leads','Leads','contacts people prospects buyers sellers pipeline stage score notes assign transfer'],
-  ['sec-leads','Listing alerts','listing alerts saved search new listings matches criteria beds baths pool waterfront'],
-  ['sec-leads','Follow-up sequences','drip campaign sequence follow up automated emails steps days'],
-  ['sec-leads','Openers by situation','playbooks openers scripts what to say first message'],
+  ['sec-growth-alerts','Listing alerts','listing alerts saved search new listings matches criteria beds baths pool waterfront'],
+  ['sec-growth-campaigns','Follow-up sequences','drip campaign sequence follow up automated emails steps days'],
+  ['sec-growth-campaigns','Campaign templates','playbooks openers scripts what to say first message'],
   ['sec-commissions','Commissions','commission split cap gci closings earnings paid ledger'],
   ['sec-expenses','Expenses','expenses costs spending mileage deductions receipts'],
   ['sec-taxes','Taxes','tax 1099 deductions quarterly estimated irs w9'],
@@ -11841,7 +11821,7 @@ function findGo(id){
   const box = document.getElementById('find-res');
   const inp = document.getElementById('find-q');
   if(box) box.style.display = 'none';
-  if(inp) inp.value = '';
+  if(inp) inp.textContent = '';
   showCrmSection(id);
 }
 
@@ -11936,7 +11916,7 @@ function findRun(){
   const inp = document.getElementById('find-q');
   const box = document.getElementById('find-res');
   if(!inp || !box) return;
-  const raw = (inp.value || '').trim().toLowerCase();
+  const raw = (inp.textContent || '').trim().toLowerCase();
   if(raw.length < 2){ box.style.display = 'none'; return; }
 
   /* \u26a0 Filler words are dropped. People type how they speak \u2014 "where is my commission"
@@ -11967,7 +11947,7 @@ function findRun(){
     .sort((a,b) => b.s - a.s)
     .slice(0, 6);
 
-  const recs = findRecords(words);
+  const recs = findRecords(words).filter(r=>allowed.includes(r.sec));
 
   const tabLabel = id => {
     const sc = (typeof CRM_SECTIONS !== 'undefined') && CRM_SECTIONS.find(x => x.id === id);
@@ -12128,8 +12108,9 @@ function renderCrmNav(){
       let n = sc.badge ? sc.badge() : 0;
       let flash = false;
       try{
-        const t = (typeof taskBadge === 'function') ? taskBadge(sc.id) : 0;
-        if(t){ n = Math.abs(t); flash = t > 0; }   // positive = not yet acknowledged
+        const ids=(crmHubFor(sc.id)?.items||[[sc.id]]).map(x=>x[0]);
+        const ts=typeof taskBadge==='function'?ids.filter(id=>allowed.includes(id)).map(taskBadge):[];
+        if(ts.some(Boolean)){n=ts.reduce((sum,t)=>sum+Math.abs(t),0);flash=ts.some(t=>t>0);}   // positive = not yet acknowledged
       }catch(e){}
       if(arrangeMode){
         return `<button class="tile-arr" data-id="${sc.id}" style="--tab:${tabColor(sc, idx)}"
@@ -12140,7 +12121,7 @@ function renderCrmNav(){
       /* ⚠ data-blurb, not title. The browser's own tooltip takes a second to
          appear and cannot be styled or read on a touch screen; this one is
          drawn by crmTip() against <body>, so the scrolling rail cannot clip it. */
-      return `<button class="${crmSection===sc.id?'on':''}" onclick="showCrmSection('${sc.id}')"
+      return `<button class="${crmHubRoot(crmSection)===sc.id?'on':''}" onclick="showCrmSection('${sc.id}')"
         style="--tab:${tabColor(sc, idx)}"
         data-tip="${escapeHtml(secLabel(sc))}"
         data-blurb="${escapeHtml(sc.blurb || '')}"
@@ -12148,26 +12129,7 @@ function renderCrmNav(){
         <span class="ti">${icon(sc.icon)}</span><span class="tl">${escapeHtml(secLabel(sc))}</span>${n?`<span class="pill${flash?' flash':''}">${n}</span>`:''}</button>`;
     };
 
-  nav.innerHTML = (arrangeMode
-      ? navList.map(navHtml).join('')
-      : crmNavGroups(navList).map(g => {
-          const idxOf = sc => navList.indexOf(sc);
-          /* ⚠ Each group is wrapped so a phone can scroll it sideways. On a
-             desktop the wrapper and the row are display:contents, so the rail is
-             still one flat flex column and nothing about it changes. */
-          /* ⚠ On a phone only one group is open at a time (see the ≤700px
-             rules), so the open one has to be the group you are actually in. */
-          const here = g.items.some(sc => sc.id === crmSection);
-          return `<div class="crm-grpwrap${here ? ' open' : ''}" style="--tab:${g.color}">`
-            + `<div class="crm-grp" role="button" tabindex="0" aria-expanded="${here}"
-                 onclick="crmGrpToggle(this)"
-                 onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();crmGrpToggle(this)}"
-                 ><i></i><span class="gl">${escapeHtml(g.label)}</span>
-                 <span class="n">${g.items.length}</span></div>`
-            + `<div class="crm-grprow">`
-            + g.items.map(sc => navHtml(sc, idxOf(sc))).join('')
-            + `</div></div>`;
-        }).join(''))
+  nav.innerHTML = navList.map(navHtml).join('')
     + (previewing()
         ? `<button class="crm-arrange" style="--tab:#8C93AD;opacity:.5;cursor:default"
              onclick="showToast('You’re previewing ' + currentAgent.name + '. Their layout is theirs to change.')"
@@ -12206,6 +12168,7 @@ function showCrmSection(id){
   const allowed = allowedSections().map(sc => sc.id);
   if(!allowed.includes(id)) id = 'sec-today';
   crmSection = id;
+  renderHubNav(id);
   const permitted = new Set(allowedSections().map(sc => sc.id));
   document.querySelectorAll('.crm-sec').forEach(el => {
     const ok = permitted.has(el.id);
@@ -12224,7 +12187,7 @@ function showCrmSection(id){
   try{
     const sec = document.getElementById(id);
     const meta = CRM_SECTIONS.find(x => x.id === id);
-    if(sec && meta && meta.blurb){
+    if(sec && meta && meta.blurb && id!=='sec-campaign-center'){
       let what = sec.querySelector(':scope > .crm-what');
       if(!what){
         what = document.createElement('p');
@@ -12258,7 +12221,7 @@ function showCrmSection(id){
   // paint the whole panel in the color of the tab that opened it
   try{
     const ordered = visibleOrderedSections();
-    const idx = ordered.findIndex(sc => sc.id === id);
+    const idx = ordered.findIndex(sc => sc.id === crmHubRoot(id));
     const wrap = document.getElementById('crm-main');
     if(wrap && idx >= 0) wrap.style.setProperty('--sec', tabColor(ordered[idx], idx));
   }catch(e){}
@@ -12331,7 +12294,7 @@ function showCrmSection(id){
         if(typeof mlLoad === 'function') mlLoad();
       });
     }
-    if(id === 'sec-campaign-center') renderCampaignCenter();
+    if(['sec-campaign-center','sec-growth-campaigns','sec-growth-followups'].includes(id)) renderCampaignCenter();
     if(id === 'sec-calendar' && typeof renderCalendarSection === 'function') renderCalendarSection();
     if(id === 'sec-tracker' && typeof renderTrackerSection === 'function') renderTrackerSection();
     if(id === 'sec-pipeline' && typeof renderPipelineSection === 'function'){
@@ -12373,7 +12336,7 @@ function showCrmSection(id){
     }
   }catch(e){}
   const main = document.getElementById('crm-main');
-  if(main) window.scrollTo({top: Math.max(0, main.offsetTop - 40), behavior:'smooth'});
+  if(main){ window.scrollTo({top: Math.max(0, main.offsetTop - 40), behavior:'instant'}); const body=document.getElementById('crm-body'); if(body)body.scrollTop=0; }
 }
 </script>
 <script>
@@ -12930,7 +12893,7 @@ async function renderDashboard(){
       <div class="bc-metric"><b>${newLeads.length}</b><span>New inquiries</span></div>
       <div class="bc-metric"><b>${mine.reduce((n,l)=>n+(l.drip?.reminders||[]).filter(r=>!r.completedAt).length,0)}</b><span>Campaign reminders</span></div>
       <div class="bc-metric"><b>${mine.filter(l=>l.drip?.campaignId&&!l.drip.stopped&&!l.unsubscribed).length}</b><span>Enrolled leads</span></div>
-      </div><div class="bc-actions"><button class="btn-sm primary" onclick="showCrmSection('sec-campaign-center')">Campaign Center</button><button class="btn-sm" onclick="showCrmSection('sec-calendar')">Calendar</button><button class="btn-sm" onclick="showCrmSection('sec-pipeline')">Deal pipeline</button><button class="btn-sm" onclick="showCrmSection('sec-marketing')">Marketing</button></div></div>`:''}
+      </div><div class="bc-actions"><button class="btn-sm primary" onclick="showCrmSection('sec-campaign-center')">Lead Generation</button><button class="btn-sm" onclick="showCrmSection('sec-calendar')">Calendar</button><button class="btn-sm" onclick="showCrmSection('sec-pipeline')">Deal pipeline</button><button class="btn-sm" onclick="showCrmSection('sec-marketing')">Marketing</button></div></div>`:''}
     <div id="ce-nudge-slot"></div>
     <div id="wn-slot"></div>
     <div id="bf-slot"></div>
@@ -22827,7 +22790,7 @@ async function bfSave(){ try{ await storeSet(bfKey(), bfData); }catch(e){} }
 function bfIsDone(k){ return bfData.done && bfData.done[k] === bfToday(); }
 
 async function bfTick(k){
-  if(k.startsWith('campaign:')){showCrmSection('sec-campaign-center');return;}
+  if(k.startsWith('campaign:')){showCrmSection('sec-growth-followups');return;}
   bfData.done = bfData.done || {};
   if(bfIsDone(k)) delete bfData.done[k];
   else bfData.done[k] = bfToday();
@@ -22877,7 +22840,7 @@ function bfItems(){
   }catch(e){}
 
   // Persistent campaign reminders are stored on the lead; open Campaign Center to complete.
-  try{ if(canSeeLeads()) (DASH_LEADS||[]).forEach(l=>(l.drip?.reminders||[]).filter(r=>!r.completedAt).forEach(r=>out.push({key:'campaign:'+l.id+':'+r.id,urgency:'soon',title:r.title||'Follow up',sub:l.name||'Lead',go:'Campaign Center',goTo:'sec-campaign-center'}))); }catch(e){}
+  try{ if(canSeeLeads()) (DASH_LEADS||[]).forEach(l=>(l.drip?.reminders||[]).filter(r=>!r.completedAt).forEach(r=>out.push({key:'campaign:'+l.id+':'+r.id,urgency:'soon',title:r.title||'Follow up',sub:l.name||'Lead',go:'Follow-ups',goTo:'sec-growth-followups'}))); }catch(e){}
   // leads nobody has touched
   try{
     (DASH_LEADS || []).filter(l => (l.stage||'New') === 'New').slice(0, 5).forEach(l => {
@@ -24417,42 +24380,69 @@ async function dcSave(){ return storeSet('settings:dripCampaigns', dcCamps); }
 let bcCenterData=null;
 const bcSafe=v=>escapeHtml(String(v??''));
 const bcDate=v=>v?new Date(v).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'—';
-async function renderCampaignCenter(){
-  const el=document.getElementById('sec-campaign-center');if(!el||!canSeeLeads())return;
-  el.innerHTML='<p>Loading campaign status…</p>';
-  try{
-    const res=await fetch('/api/crm/campaign-center');if(!res.ok)throw Error('Could not load');
-    const d=bcCenterData=await res.json();
-    const active=d.queue.filter(x=>x.state==='Running').length,reminders=d.queue.reduce((n,x)=>n+x.reminders.length,0);
-    const due=d.campaigns.reduce((n,c)=>n+c.stats.due,0);
-    const metric=(n,t)=>`<div class="bc-metric"><b>${n}</b><span>${t}</span></div>`;
-    const broker=currentAgent.role==='broker';
-    el.innerHTML=`<div class="bc-center"><div class="bc-head"><h2>Campaign Center</h2><p>Follow-up, reminders and lead generation in one place.</p></div>
-    <div class="bc-metrics">${metric(d.leadCount,'Total leads')}${metric(active,'Running sequences')}${metric(reminders,'Open reminders')}${metric(due,'Steps due')}</div>
-    <div class="bc-panel"><b>${d.system.mailer?'Email sender configured':'Email sender not configured'}</b> · Last sweep: ${bcDate(d.system.lastAt)} · Last sweep sent: ${d.system.lastSent}
-    <p>Calls and texts are manual reminders. New campaigns are saved paused. Existing campaigns retain their settings. ${bcSafe(d.system.error)}</p>
-    <div class="bc-actions"><button class="btn-sm" onclick="renderCampaignCenter()">Refresh</button><button class="btn-sm" onclick="showCrmSection('sec-leads')">Leads & individual controls</button><button class="btn-sm" onclick="showCrmSection('sec-content')">Email & social drafts</button>${broker?'<button class="btn-sm primary" onclick="bcCreateDraft()">New paused campaign</button>':''}</div></div>
-    ${broker?`<details class="bc-panel"><summary style="font-weight:700;cursor:pointer">Draft campaign templates</summary><p>Choose a starting point. Review and edit before activating; none is installed or started automatically.</p><div class="bc-actions">${[['buyer','Buyer'],['seller','Seller'],['military','Military / VA'],['investor','Investor'],['relocation','Relocation'],['past','Past clients'],['dormant','Inactive leads']].map(([k,v])=>`<button class="btn-sm" onclick="bcCreateDraft('${k}')">${v}</button>`).join('')}</div></details>`:''}
-    <details class="bc-panel"><summary style="font-weight:700;cursor:pointer">Lead generation links</summary><p>Copy a tracked link to share in an organic post. No automatic publishing.</p><div class="bc-actions">${[['seller','Home value'],['buyer','Listing alerts'],['condos','Condos'],['waterfront','Waterfront'],['luxury','Luxury'],['affordable','Under $400k'],['new','New construction'],['land','Land']].map(([k,v])=>`<button class="btn-sm" onclick="bcCopyMarketingLink('${k}')">Copy ${v} link</button>`).join('')}</div></details>
-    <div class="bc-columns"><div class="bc-panel"><h3>Campaigns & message previews</h3>
-    ${d.campaigns.map((c,i)=>`<details class="bc-row"><summary>${bcSafe(c.name)} <span class="bc-pill">${c.paused?'Paused':c.isDefault?'Built-in':c.trigger==='manual'?'Manual':'Enabled'}</span></summary>
-    <small>${c.stats.enrolled} enrolled · ${c.stats.active} active · ${c.stats.due} due · Trigger: ${bcSafe(c.trigger)}</small>
-    <ol class="bc-steps">${(c.steps||[]).map(st=>`<li><b>Day ${Number(st.day)||0} · ${st.type==='email'?'Automatic email':'Manual reminder'}</b><div>${bcSafe(st.subject)}</div><small style="white-space:pre-wrap">${bcSafe(st.body)}</small></li>`).join('')}</ol>
-    ${broker?`${!c.isDefault?`<button class="btn-sm" data-edit="${i}">Edit</button> `:''}<button class="btn-sm" data-pause="${i}">${c.paused?'Activate':'Pause'}</button>`:''}</details>`).join('')}</div>
-    <div><div class="bc-panel"><h3>Lead follow-up queue</h3>${d.queue.length?d.queue.map((q,i)=>`<div class="bc-row"><b>${bcSafe(q.name)}</b> <span class="bc-pill">${bcSafe(q.state)}</span><small>${bcSafe(q.sequence)} · source: ${bcSafe(q.source)} · ${q.completed} steps processed</small>
-    ${q.next?`<div>Next: ${bcSafe(q.next.title)} · ${q.next.type==='email'?'Email':'Reminder'} · ${bcDate(q.next.at)}</div>`:''}
-    ${q.reminders.map((r,j)=>`<div class="bc-row"><b>${bcSafe(r.title)}</b><small>${bcSafe(r.body)}</small><button class="btn-sm" data-reminder="${i}:${j}">Mark completed</button></div>`).join('')}
-    ${q.history.length?`<details><summary>Delivery history</summary>${q.history.map(h=>`<small>Email accepted · ${bcDate(h.at)}</small>`).join('')}</details>`:''}
-    <button class="btn-sm" data-lead="${i}">Open lead</button> ${q.state!=='Unsubscribed'?`<button class="btn-sm" data-lead-pause="${i}">${q.state==='Stopped'?'Resume':'Stop follow-up'}</button>`:''}</div>`).join(''):'<p>No leads enrolled yet.</p>'}</div>
-    <div class="bc-panel"><h3>Pipeline snapshot</h3><div class="bc-metrics">${['New','Contacted','Qualified','Showing','Offer','Closed'].map(k=>metric(d.stages?.[k]||0,k)).join('')}</div><small>Current stages, not a historical conversion rate.</small></div><div class="bc-panel"><h3>My listing alerts</h3><div id="bc-alerts">Loading…</div><button class="btn-sm" onclick="document.getElementById('ss-new').classList.add('active')">Set up alert</button></div><div class="bc-panel"><h3>Lead sources</h3>${Object.entries(d.sources).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="bc-row">${bcSafe(k)} <b style="float:right">${v}</b></div>`).join('')||'No leads yet.'}
-    <div class="bc-actions"><button class="btn-sm" onclick="showCrmSection('sec-marketing')">Marketing tools</button><button class="btn-sm" onclick="switchView('site')">Public website</button></div></div></div></div></div>`;
+let bcQueuePage=0,bcQueueFilter='',bcQueueOwner='';
+function bcQueueRows(d,overview){
+ const matches=d.queue.map((q,i)=>({q,i})).filter(({q})=>!bcQueueFilter||[q.name,q.state,q.sequence,q.source].some(v=>String(v||'').toLowerCase().includes(bcQueueFilter)));
+ const size=5,pages=Math.max(1,Math.ceil(matches.length/size));bcQueuePage=Math.min(bcQueuePage,pages-1);
+ const list=overview?d.queue.map((q,i)=>({q,i})).filter(({q})=>q.reminders.length||q.next).slice(0,size):matches.slice(bcQueuePage*size,(bcQueuePage+1)*size);
+ return (list.map(({q,i})=>`<div class="bc-row"><b>${bcSafe(q.name)}</b> <span class="bc-pill">${bcSafe(q.state)}</span><small>${bcSafe(q.sequence)} · ${bcSafe(q.source)}</small>
+ ${q.next?`<div>Next: ${bcSafe(q.next.title)} · ${q.next.type==='email'?'Email':'Reminder'} · ${bcDate(q.next.at)}</div>`:''}
+ ${overview?(q.reminders.length?`<small>${q.reminders.length} open reminder(s)</small>`:''):`${q.reminders.map((r,j)=>`<div class="bc-row"><b>${bcSafe(r.title)}</b><small>${bcSafe(r.body)}</small><button class="btn-sm" data-reminder="${i}:${j}">Mark completed</button></div>`).join('')}
+ ${q.history.length?`<details><summary>Delivery history</summary>${q.history.map(h=>`<small>Email accepted · ${bcDate(h.at)}</small>`).join('')}</details>`:''}
+ ${q.state!=='Unsubscribed'?`<button class="btn-sm" data-lead-pause="${i}">${q.state==='Stopped'?'Resume':'Stop follow-up'}</button>`:''}`}
+ <button class="btn-sm" data-lead="${i}">Open lead</button></div>`).join('')||'<p>No matching follow-ups.</p>')+
+ (overview?'':`<div class="bc-queue-tools"><button class="btn-sm" ${bcQueuePage===0?'disabled':''} onclick="bcQueuePage--;bcPaintQueue()">Previous</button><span>Page ${bcQueuePage+1} of ${pages} · ${matches.length} leads</span><button class="btn-sm" ${bcQueuePage>=pages-1?'disabled':''} onclick="bcQueuePage++;bcPaintQueue()">Next</button></div>`);
+}
+function bcPaintQueue(){
+ const el=document.getElementById('bc-queue-rows');if(!el||!bcCenterData)return;
+ el.innerHTML=bcQueueRows(bcCenterData,false);bcBindActions(el,bcCenterData);
+}
+function bcBindActions(el,d){
     el.querySelectorAll('[data-lead]').forEach(b=>b.onclick=()=>bfOpenLead(d.queue[Number(b.dataset.lead)].id));
     el.querySelectorAll('[data-reminder]').forEach(b=>b.onclick=async()=>{const [i,j]=b.dataset.reminder.split(':').map(Number);b.disabled=true;try{const r=await fetch('/api/crm/campaign-reminder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({leadId:d.queue[i].id,stepId:d.queue[i].reminders[j].id})});if(!r.ok)throw Error();renderCampaignCenter();}catch(e){showToast('Could not save reminder.');b.disabled=false;}});
+    el.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{await dcLoad();const c=d.campaigns[Number(b.dataset.copy)];dcEditing={id:'dc_'+Date.now().toString(36),name:c.name+' (copy)',trigger:'manual',paused:true,steps:JSON.parse(JSON.stringify(c.steps||[]))};dcOpenEditor();});
+    el.querySelectorAll('[data-delete]').forEach(b=>b.onclick=async()=>{await dcLoad();await dcDelete(d.campaigns[Number(b.dataset.delete)].id);renderCampaignCenter();});
     el.querySelectorAll('[data-edit]').forEach(b=>b.onclick=async()=>{await dcLoad();dcEdit(d.campaigns[Number(b.dataset.edit)].id);});
     el.querySelectorAll('[data-pause]').forEach(b=>b.onclick=async()=>{const c=d.campaigns[Number(b.dataset.pause)];if(!c.isDefault){await dcLoad();await dcPause(c.id);renderCampaignCenter();return;}if(!confirm(c.paused?'Activate this built-in campaign? Existing and future enrolled leads may receive email.':'Pause this built-in campaign?'))return;const r=await fetch('/api/crm/campaign-pause',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id,paused:!c.paused})});if(r.ok)renderCampaignCenter();else showToast('Could not change campaign.');});
     el.querySelectorAll('[data-lead-pause]').forEach(b=>b.onclick=async()=>{const q=d.queue[Number(b.dataset.leadPause)],stopped=q.state!=='Stopped';if(!confirm(stopped?'Stop this lead’s automated follow-up?':'Resume this lead’s existing follow-up? Outstanding emails may be sent.'))return;const r=await fetch('/api/crm/lead-campaign-pause',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:q.id,stopped})});if(r.ok)renderCampaignCenter();else showToast('Could not change follow-up.');});
-    try{const r=await fetch('/api/search/mine');const a=await r.json();const h=document.getElementById('bc-alerts');if(h)h.innerHTML=r.ok?(a.searches||[]).map(x=>`<div class="bc-row"><b>${bcSafe(x.name||'Listing alert')}</b><small>${bcSafe(x.label)} · ${bcSafe(x.pace)} · ${(x.sentKeys||[]).length} listings sent</small></div>`).join('')||'<p>No personal listing alerts.</p>':'Could not load alerts.';}catch(e){const h=document.getElementById('bc-alerts');if(h)h.textContent='Could not load alerts.';}
-  }catch(e){el.innerHTML='<p>Campaign status could not be loaded.</p><button class="btn-sm" onclick="renderCampaignCenter()">Retry</button>';}
+
+}
+async function renderCampaignCenter(){
+ const section=crmSection;
+ const overview=section==='sec-campaign-center',campaigns=section==='sec-growth-campaigns';
+ const el=document.getElementById(overview||campaigns?section:'growth-queue');
+ if(!el||!canSeeLeads()||!['sec-campaign-center','sec-growth-campaigns','sec-growth-followups'].includes(section))return;
+ const who=currentAgent.id;if(bcQueueOwner!==who){bcQueueOwner=who;bcQueuePage=0;bcQueueFilter='';bcCenterData=null;}el.innerHTML='<p>Loading lead generation…</p>';
+ try{
+  const res=await fetch('/api/crm/campaign-center');if(!res.ok)throw Error('Could not load');
+  const d=await res.json();if(currentAgent?.id!==who||crmSection!==section)return;bcCenterData=d;
+  const broker=currentAgent.role==='broker',active=d.queue.filter(x=>x.state==='Running').length,reminders=d.queue.reduce((n,x)=>n+x.reminders.length,0),due=d.campaigns.reduce((n,c)=>n+c.stats.due,0);
+  const metric=(n,t)=>`<div class="bc-metric"><b>${n}</b><span>${t}</span></div>`;
+  const stages=['New','Contacted','Qualified','Showing','Offer','Closed'], labels=['New inquiries','Contacted','Qualified','Showings','Offers','Closed'],colors=['#19375b','#275a82','#347d9b','#438e91','#418368','#b38c43'];
+  const counts=stages.map((_,i)=>stages.slice(i).reduce((n,k)=>n+(d.stages?.[k]||0),0));counts[0]=d.leadCount;
+  const funnel=stages.map((_,i)=>`<div class="bc-funnel-row"><span>${labels[i]}</span><div class="bc-funnel-track"><i style="--f:${colors[i]};width:${counts[0]?Math.min(100,100*counts[i]/counts[0]):0}%"></i></div><b>${counts[i]}</b></div>`).join('');
+  const status=`<small>${d.system.mailer?'Email sender configured':'Email sender not configured'} · Last sweep: ${bcDate(d.system.lastAt)} · Sent: ${d.system.lastSent} ${bcSafe(d.system.error)}</small>`;
+  const links=`<button class="btn-sm" onclick="showCrmSection('sec-growth-campaigns')">Manage campaigns</button>`;
+  if(overview){
+   el.innerHTML=`<div class="bc-center"><div class="bc-head"><h2>Lead Generation</h2><p>Find buyers and sellers, see your lead pipeline, and follow up.</p></div>
+   <div class="bc-metrics">${metric(d.leadCount,'Total leads')}${metric(active,'Running sequences')}${metric(reminders,'Open reminders')}${metric(due,'Steps due')}</div>
+   <div class="bc-columns bc-overview"><div class="bc-panel"><h3>Lead conversion funnel</h3><small>Site-wide page views (30 days): <b>${d.pageViews30==null?'Unavailable':Number(d.pageViews30).toLocaleString()}</b> · not unique visitors</small><div class="bc-funnel" style="margin-top:10px">${funnel}</div><small>Current leads at or beyond each stage, including imported contacts. This is a pipeline snapshot, not a historical conversion rate.</small></div>
+   <div class="bc-panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>Campaigns</h3>${links}</div>${d.campaigns.slice(0,5).map(c=>`<div class="bc-row"><b>${bcSafe(c.name)}</b><small>${c.paused?'Paused':c.isDefault?'Built-in':c.trigger==='manual'?'Manual':'Enabled'} · ${c.stats.active} active</small></div>`).join('')||'<p>No campaigns yet.</p>'}</div></div>
+   <div class="bc-columns"><div class="bc-panel"><h3>Lead sources</h3>${Object.entries(d.sources).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([k,v])=>`<div class="bc-row">${bcSafe(k)} <b style="float:right">${v}</b></div>`).join('')||'No leads yet.'}<button class="btn-sm" onclick="showCrmSection('sec-prospect')">Find prospects & share links</button></div>
+   <div class="bc-panel"><h3>Upcoming follow-ups</h3>${bcQueueRows(d,true)}<button class="btn-sm" onclick="showCrmSection('sec-growth-followups')">All follow-ups</button></div></div>
+   <div class="bc-panel">${status} <button class="btn-sm" onclick="renderCampaignCenter()">Refresh</button></div></div>`;
+  }else if(campaigns){
+   el.innerHTML=`<div class="bc-center"><h2>Campaigns</h2><p>Manage sequences here. Email may send automatically; calls and texts are manual reminders.</p><div class="bc-panel">${status}
+   ${broker?`<div class="bc-actions"><button class="btn-sm primary" onclick="bcCreateDraft()">New paused campaign</button></div><details><summary>Draft campaign templates</summary><div class="bc-actions">${[['buyer','Buyer'],['seller','Seller'],['military','Military / VA'],['investor','Investor'],['relocation','Relocation'],['past','Past clients'],['dormant','Inactive leads']].map(([k,v])=>`<button class="btn-sm" onclick="bcCreateDraft('${k}')">${v}</button>`).join('')}</div></details>`:''}</div>
+   <div class="bc-panel">${d.campaigns.map((c,i)=>`<details class="bc-row"><summary>${bcSafe(c.name)} <span class="bc-pill">${c.paused?'Paused':c.isDefault?'Built-in':c.trigger==='manual'?'Manual':'Enabled'}</span></summary>
+   <small>${c.stats.enrolled} enrolled · ${c.stats.active} active · ${c.stats.due} due · Trigger: ${bcSafe(c.trigger)}</small><ol class="bc-steps">${(c.steps||[]).map(st=>`<li><b>Day ${Number(st.day)||0} · ${st.type==='email'?'Automatic email':'Manual reminder'}</b><div>${bcSafe(st.subject)}</div><small style="white-space:pre-wrap">${bcSafe(st.body)}</small></li>`).join('')}</ol>
+   ${broker?`${c.isDefault?`<button class="btn-sm" data-copy="${i}">Copy as paused draft</button>`:`<button class="btn-sm" data-edit="${i}">Edit</button> <button class="btn-sm" data-delete="${i}">Delete</button>`} <button class="btn-sm" data-pause="${i}">${c.paused?'Activate':'Pause'}</button>`:''}</details>`).join('')||'<p>No campaigns yet.</p>'}</div></div>`;
+  }else{
+   el.innerHTML=`<div class="bc-center"><h2>Follow-ups</h2><div class="bc-panel"><h3>Lead follow-up queue</h3><div class="bc-queue-tools"><input id="bc-queue-search" type="text" autocomplete="off" aria-label="Filter follow-ups" placeholder="Filter by name, status or campaign"><button class="btn-sm" onclick="renderCampaignCenter()">Refresh</button></div><div id="bc-queue-rows"></div></div></div>`;
+   const q=el.querySelector('#bc-queue-search');q.value=bcQueueFilter;q.oninput=()=>{bcQueueFilter=q.value.toLowerCase().trim();bcQueuePage=0;bcPaintQueue();};bcPaintQueue();return;
+  }
+  bcBindActions(el,d);
+ }catch(e){el.innerHTML='<p>Lead generation could not be loaded.</p><button class="btn-sm" onclick="renderCampaignCenter()">Retry</button>';}
 }
 async function bcCreateDraft(kind){
   await dcLoad();
@@ -24703,7 +24693,7 @@ async function dcSaveCamp(){
   dcCloseEditor();
   showToast('Saved. New campaigns start paused.');
   renderDrip();
-  if(crmSection==='sec-campaign-center') renderCampaignCenter();
+  if(['sec-campaign-center','sec-growth-campaigns'].includes(crmSection)) renderCampaignCenter();
 }
 
 async function dcPause(id){
@@ -28767,7 +28757,7 @@ async function renderAssist(){
   const tab = (id, label) =>
     `<button class="${asMode===id?'on':''}" onclick="asGo('${id}')">${label}</button>`;
   host.innerHTML =
-    `<div class="as-tabs">
+    `<div class="bc-panel"><b>ChatGPT</b><p>Open your existing ChatGPT account in a separate tab. Do not paste private client information. The legacy drafting tools below still use the configured Claude API.</p><a class="btn-sm primary" target="_blank" rel="noopener noreferrer" href="https://chatgpt.com/">Open ChatGPT ↗</a></div><div class="as-tabs">
        ${tab('followup','Write a follow-up')}
        ${tab('listing','Describe a listing')}
        ${tab('ask','Ask about my leads')}
@@ -34172,6 +34162,8 @@ function renderProspectSection(){
         ever had on it, or search for listings that came off the market without selling.
         The off-market search needs expired, withdrawn and canceled statuses added to
         the IDX feed — the address lookup works now.</p>
+      <div class="bc-panel"><h3>Share tracked lead-generation links</h3><p>Choose a link to share with potential buyers or sellers. Nothing is published automatically.</p>
+      <div class="bc-actions">${[['seller','Home value'],['buyer','Listing alerts'],['condos','Condos'],['waterfront','Waterfront'],['luxury','Luxury'],['affordable','Under $400k'],['new','New construction'],['land','Land']].map(([k,v])=>`<button class="btn-sm" onclick="bcCopyMarketingLink('${k}')">Copy ${v} link</button>`).join('')}</div></div>
       <div id="pr-say"></div>
       ${typeof phBoxHtml === 'function' ? phBoxHtml() : ''}
       <h3 style="margin:22px 0 4px;font-size:15px;letter-spacing:-.1px;color:#19203A">Find
