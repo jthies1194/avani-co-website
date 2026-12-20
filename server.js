@@ -225,7 +225,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v275';
+const SERVER_VERSION = 'v276';
 const BOOTED_AT = new Date();
 
 const app = express();

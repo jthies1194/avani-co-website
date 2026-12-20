@@ -3,7 +3,7 @@ const crypto=require('node:crypto');
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 const ROUTE='/api/internal/community-video';
 const cities=['gulf shores','orange beach','fairhope','daphne','foley','spanish fort','fort morgan'];
-const licenseOk=v=>['CC BY 4.0','CC BY 3.0','CC0'].includes(v.license);
+const licenseOk=v=>(['CC BY 4.0','CC BY 3.0','CC0'].includes(v.license)||(v.license==='Public domain'&&!!v.archiveId));
 const clean=v=>String(v||'').replace(/[<>\r\n]/g,' ').trim();
 function install(d){
  const {app,getSetting,setSetting,growthReserve,growthDay,siteIsPrivate,accuracy,storage,bucket,photos}=d;
@@ -17,7 +17,7 @@ function install(d){
  async function privateBucket(){if(!storage)return false;const r=await storage.getBucket(bucket);return !r.error&&r.data?.public===false;}
  async function validJob(j){
   if(!j||j.day!==growthDay()||j.url!==link(j.day)||!Array.isArray(j.photos)||j.photos.length<4||j.photos.length>8||j.id!==id(j.day,j.photos))return false;
-  const seen=new Set();for(const v of j.photos){if(!photos.meta(v)||!licenseOk(v)||!cities.includes(v.city)||!v.title.toLowerCase().includes(v.city)||seen.has(v.sha))return false;seen.add(v.sha);}
+  const seen=new Set();for(const v of j.photos){if(!photos.meta(v)||!licenseOk(v)||!cities.includes(v.city)||(!v.archiveId&&!v.title.toLowerCase().includes(v.city))||seen.has(v.sha))return false;seen.add(v.sha);}
   return true;
  }
  async function prepare(day){
@@ -25,23 +25,26 @@ function install(d){
   if(!await privateBucket())return null;
   const past=await getSetting('growthControl:communityVideoHistory')||[];
   const history=Array.isArray(past)?past.slice(-500):[];
-  const out=[],seen=async k=>!!await getSetting('communityVideoPhoto:'+k);
+  const out=[],diagnostics={},seen=async k=>!!await getSetting('communityVideoPhoto:'+k);
   const offset=Number(day.slice(-2))%cities.length;
   for(let i=0;i<cities.length&&out.length<6;i++){
    if(day!==growthDay()||!await enabled()||await siteIsPrivate())return null;
    const city=cities[(i+offset)%cities.length];
-   const p=await photos.discover({topic:'local',city,history:[...history,...out],seen,localVideo:true});
+   const p=await photos.discover({topic:'local',city,history:[...history,...out],seen,localVideo:true,diagnostics});
    if(!p)continue;
    const {bytes,...safe}=p;out.push({...safe,city});
   }
-  if(out.length<4){await setSetting('growthControl:communityVideoHealth',{day,state:'hold-insufficient-licensed-local-photos',count:out.length});return null;}
+  if(out.length<4&&photos.discoverArchives){
+   try{for(const rec of await photos.discoverArchives({history:[...history,...out],seen,offset:0,diagnostics})){if(out.length>=6)break;const {bytes,...safe}=rec;out.push(safe);}}catch(e){diagnostics.archiveError=String(e.message).slice(0,100);}
+  }
+  if(out.length<4){await setSetting('growthControl:communityVideoHealth',{day,state:'hold-insufficient-licensed-local-photos',count:out.length,diagnostics});return null;}
   const job={id:id(day,out),day,url:link(day),photos:out,state:'ready',at:new Date().toISOString()};
   if(!await setSetting(key(day),job))throw Error('Job storage failed');
   return job;
  }
  function start(day){if(!building)building=prepare(day).catch(async()=>{await setSetting('growthControl:communityVideoHealth',{day,state:'hold-source-or-storage'});return null;}).finally(()=>building=null);return building;}
  const noStore=res=>res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
- function publicJob(j){return {state:j.state==='ready'?'ready':'already-staged',id:j.id,day:j.day,url:j.url,photos:j.photos.map(v=>({title:v.title,city:v.city,author:v.author,license:v.license,licenseUrl:v.licenseUrl,sourceUrl:v.sourceUrl,downloadUrl:v.downloadUrl,sha:v.sha}))};}
+ function publicJob(j){return {state:j.state==='ready'?'ready':'already-staged',id:j.id,day:j.day,url:j.url,photos:j.photos.map(v=>({title:v.title,city:v.city,author:v.author,license:v.license,licenseUrl:v.licenseUrl,sourceUrl:v.sourceUrl,downloadUrl:v.downloadUrl,sha:v.sha,archiveId:v.archiveId||null}))};}
  app.get(ROUTE,async(req,res)=>{
   noStore(res);if(!await auth(req))return res.status(403).json({state:'disabled'});
   try{if(await siteIsPrivate())return res.status(409).json({state:'private-site'});
@@ -80,9 +83,10 @@ function install(d){
   const b=Buffer.from(await r.data.arrayBuffer());return allowedVideo(b)&&hash(b)===j.sha?b:null;
  }
  function metadata(j){
-  const title="Could Alabama's Gulf Coast be your next home?";
-  const desc="Discover the communities along Alabama's Gulf Coast. Explore current homes, compare areas, and ask for personalized guidance. Find the website link on our channel profile or scan the QR code in the video.\n"+j.url+"\nJimmy Thies | Qualifying Broker | Avani & Co Real Estate Southern Sands | 251-229-3216\n"+accuracy+"\nCommunity photography (not listing photography); cropped/resized for this video:\n"+j.photos.map(p=>clean(p.title)+' — '+clean(p.author)+' · '+p.license+' · '+p.licenseUrl+' · '+p.sourceUrl).join('\n');
-  return {title,description:desc,privacy:'public',madeForKids:false,synthetic:true,approved:true,mime:'video/mp4',spotlightId:j.id,generatedDay:j.day,rightsEvidence:'Wikimedia Commons exact-source CC BY/CC0 photograph licenses; source manifest and render proof stored.'};
+  const place=[...new Set(j.photos.map(p=>p.city))][0].replace(/\b\w/g,c=>c.toUpperCase());
+  const title=(j.photos.some(p=>p.archiveId)?"A coastal glimpse: "+place+" and Alabama’s Gulf Coast": "Explore "+place+" and Alabama’s Gulf Coast");
+  const desc="Discover the communities along Alabama's Gulf Coast. Explore current homes, compare areas, and ask for personalized guidance. Find the website link on our channel profile or scan the QR code in the video.\n"+j.url+"\nJimmy Thies | Qualifying Broker | Avani & Co Real Estate Southern Sands | 251-229-3216\n"+accuracy+"\nCommunity photography (not listing photography); any National Archives images are historical, not a representation of current conditions. Cropped/resized for this video:\n"+j.photos.map(p=>clean(p.title)+' — '+clean(p.author)+' · '+p.license+' · '+p.licenseUrl+' · '+p.sourceUrl).join('\n');
+  return {title,description:desc,privacy:'public',madeForKids:false,synthetic:true,approved:true,mime:'video/mp4',spotlightId:j.id,generatedDay:j.day,rightsEvidence:'Wikimedia Commons exact-source CC BY/CC0 or explicitly public-domain National Archives photograph licenses; source manifest and render proof stored.'};
  }
  async function autoCandidate(){const j=await getSetting(key(growthDay())),b=await media(j);return b?{...metadata(j),media:b.toString('base64')}:null;}
  async function verify(v){const j=await getSetting(key(growthDay())),b=await media(j);if(!b||v.spotlightId!==j.id||v.generatedDay!==j.day||hash(Buffer.from(v.media,'base64'))!==j.sha)return false;const expected=metadata(j);return Object.keys(expected).every(k=>v[k]===expected[k]);}

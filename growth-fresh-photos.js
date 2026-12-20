@@ -12,7 +12,8 @@ const licenses={
  'CC BY 3.0':'https://creativecommons.org/licenses/by/3.0/',
  'CC BY-SA 4.0':'https://creativecommons.org/licenses/by-sa/4.0/',
  'CC BY-SA 3.0':'https://creativecommons.org/licenses/by-sa/3.0/',
- 'CC0':'https://creativecommons.org/publicdomain/zero/1.0/'
+ 'CC0':'https://creativecommons.org/publicdomain/zero/1.0/',
+ 'Public domain':'https://creativecommons.org/publicdomain/mark/1.0/'
 };
 const cache=new Map();
 let pauseUntil=0;
@@ -55,7 +56,7 @@ function candidate(page,q){
  if(!i||!Number.isSafeInteger(page.pageid)||!title||title.length>180||!/^.+\.jpe?g$/i.test(title)||i.mime!=='image/jpeg'||(i.thumbmime&&i.thumbmime!=='image/jpeg'))return null;
  if(!thumbOk(i.thumburl)||!urlOk(i.descriptionurl,'commons.wikimedia.org','/wiki/File:'))return null;
  const author=item('Attribution')||item('Artist'),license=item('LicenseShortName'),licenseUrl=licenses[license];
- if(!licenseUrl||!author||author.length>110||!/^[^<>\u0000-\u001f]+$/u.test(author)||item('Restrictions')||(item('Permission').length>250&&!/class=["'][^"']*\blicensetpl\b/i.test(String(m.Permission?.value||'')))||!/^https?:\/\/creativecommons\.org\//i.test(String(m.LicenseUrl?.value||'')))return null;
+ if(license==='Public domain'||!licenseUrl||!author||author.length>110||!/^[^<>\u0000-\u001f]+$/u.test(author)||item('Restrictions')||(item('Permission').length>250&&!/class=["'][^"']*\blicensetpl\b/i.test(String(m.Permission?.value||'')))||!/^https?:\/\/creativecommons\.org\//i.test(String(m.LicenseUrl?.value||'')))return null;
  // Require the verified license identifier and canonical license URL to agree.
  if(!licenseMatches(m.LicenseUrl?.value,licenseUrl))return null;
  const info=title+' '+item('ImageDescription')+' '+item('Categories');
@@ -102,6 +103,7 @@ function fingerprint(bytes){
 }
 function similar(a,b){if(!/^[a-f0-9]{16}$/.test(a)||!/^[a-f0-9]{16}$/.test(b))return false;let n=BigInt('0x'+a)^BigInt('0x'+b),c=0;while(n){n&=n-1n;c++;}return c<=7;}
 function meta(v){
+ if(v?.license==='Public domain'&&(!v.archiveId||!/^\d{7}$/.test(String(v.archiveId))||!v.title?.includes('NARA - '+v.archiveId)||!v.title?.startsWith("Alabama's Coastal Connection")))return null;
  if(!v||!/^commons-[a-f0-9]{64}$/.test(v.id)||v.id!=='commons-'+v.sha||!Number.isSafeInteger(v.pageId)||!thumbOk(v.downloadUrl)||!urlOk(v.sourceUrl,'commons.wikimedia.org','/wiki/File:')||licenses[v.license]!==v.licenseUrl||!v.author||v.author.length>110||!v.title||v.title.length>180||!/^[a-f0-9]{16}$/.test(v.fingerprint)||!Number.isInteger(v.width)||!Number.isInteger(v.height)||v.width<900||v.height<480||v.width>1800||v.height>1600)return null;
  return {...v,path:'/growth-photo/'+v.id+'.jpg',label:LABEL};
 }
@@ -141,4 +143,28 @@ async function discover({topic,city,history=[],seen,fetcher=fetch,offset=0,diagn
  }
  return null;
 }
-module.exports={LABEL,topicQueries,candidate,meta,credit,discover,retrieve,fingerprint,similar};
+// The National Archives collection explicitly marks individual images public
+// domain. Their dates are historical and are always identified as archival.
+// Never infer public domain from an agency name alone.
+async function discoverArchives({history=[],seen,offset=0,diagnostics={},fetcher=fetch}){
+ const u=new URL(API);
+ u.search=new URLSearchParams({action:'query',format:'json',formatversion:'2',generator:'search',gsrsearch:'intitle:"Alabama\'s Coastal Connection" intitle:"NARA"',gsrnamespace:'6',gsrlimit:'40',gsroffset:String(offset),prop:'imageinfo',iiprop:'url|size|mime|thumbmime|extmetadata',iiurlwidth:'1200',iiextmetadatafilter:'Artist|Attribution|LicenseShortName|LicenseUrl|Restrictions|Permission|ImageDescription|Categories|Credit'});
+ const result=JSON.parse((await bounded(u.href,{fetcher,type:'application/json',limit:2200000})).toString('utf8'));
+ const out=[];diagnostics.pages=(result.query?.pages||[]).length;
+ for(const page of result.query?.pages||[]){
+  if(out.length>=6)break;
+  const i=page.imageinfo?.[0],m=i?.extmetadata||{},item=k=>plain(m[k]?.value),title=plain(page.title).replace(/^File:/i,''),id=title.match(/^Alabama's Coastal Connection - .+ - NARA - (\d{7})\.jpg$/i)?.[1],desc=item('ImageDescription'),city=desc.match(/Location:\s*(Gulf Shores|Orange Beach|Fairhope|Daphne|Foley|Spanish Fort|Fort Morgan),\s*Alabama\b/i)?.[1]?.toLowerCase();
+  if(!id||!city||!i||i.mime!=='image/jpeg'||!thumbOk(i.thumburl)||!urlOk(i.descriptionurl,'commons.wikimedia.org','/wiki/File:')||!Number.isSafeInteger(page.pageid)||!/^public domain$/i.test(item('LicenseShortName'))||!/Status:\s*Public domain\b/i.test(desc)||! /\b(beach|sunset|pier|trail|downtown|harbor|marina|coast|river|bay|lighthouse|bridge|boat|shore|park|lagoon|dunes)\b/i.test(title)||/\b(signage|sign|museum|about the|festival|crowd|parade|damage|oil spill)\b/i.test(title)||history.some(h=>h.pageId===page.pageid)||await seen('page:'+page.pageid))continue;
+  const author=item('Attribution')||item('Artist')||'U.S. National Archives';
+  const attribution=author.length<=110&&!/unknown author/i.test(author)?author:'U.S. National Archives';
+  diagnostics.eligible=(diagnostics.eligible||0)+1;
+  try{
+   const bytes=await bounded(i.thumburl,{fetcher,type:'image/jpeg',limit:800000}),sha=digest(bytes),f=fingerprint(bytes);
+   if(await seen('sha:'+sha)||[...history,...out].some(h=>similar(h.fingerprint,f.fingerprint)))continue;
+   const rec=meta({pageId:page.pageid,title,author:attribution,license:'Public domain',licenseUrl:licenses['Public domain'],sourceUrl:i.descriptionurl,downloadUrl:i.thumburl,sha,id:'commons-'+sha,...f,archiveId:id,city});
+   if(rec){out.push({...rec,bytes});remember({...rec,bytes});}
+  }catch(e){diagnostics.error=String(e.message).slice(0,100);if(Date.now()<pauseUntil)break;}
+ }
+ return out;
+}
+module.exports={discoverArchives,LABEL,topicQueries,candidate,meta,credit,discover,retrieve,fingerprint,similar};
