@@ -68,7 +68,13 @@ function install(d){
   if(p&&['construction','incentives','budget','reductions','land'].includes(p.kind)){try{result=await fetchListings(p.kind);}catch{result={rows:[],state:'unavailable'};}}
   res.set('Cache-Control','no-store').type('html').send(render(p,result.rows,accuracy,credit,false,result.state));
  });
- app.get('/crm/growth-intelligence',async(req,res)=>{
+ // The CRM keeps its bearer in same-origin browser storage, not a cookie.
+ // This public shell contains no data; its API separately enforces broker-only access.
+ app.get('/crm/growth-intelligence',(req,res)=>{
+  res.set({'Cache-Control':'no-store','X-Robots-Tag':'noindex,nofollow','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});
+  res.type('html').send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Growth intelligence | BamaCoast</title><style>body{font:16px system-ui;color:#18354c;background:#f4f8fb;max-width:920px;margin:32px auto;padding:0 18px}a{color:#176389}</style><body><h1>Growth intelligence</h1><p id="state">Loading your private broker dashboard…</p><a href="/#campaign-center">Return to CRM and sign in</a><script>(async()=>{try{const token=sessionStorage.getItem('authToken')||localStorage.getItem('authToken');if(!token){document.getElementById('state').textContent='Sign in as broker in the CRM, then open this link in the same tab.';return;}const response=await fetch('/api/crm/growth-intelligence',{headers:{Authorization:'Bearer '+token},cache:'no-store',redirect:'error'});if(!response.ok)throw Error();const doc=new DOMParser().parseFromString(await response.text(),'text/html');for(const css of doc.head.querySelectorAll('style'))document.head.append(document.importNode(css,true));document.body.replaceWith(document.importNode(doc.body,true));}catch{document.getElementById('state').textContent='Dashboard unavailable. Sign in as broker and try again.';}})();</script></body></html>`);
+ });
+ app.get('/api/crm/growth-intelligence',async(req,res)=>{
   res.set({'Cache-Control':'no-store','X-Robots-Tag':'noindex,nofollow','X-Content-Type-Options':'nosniff'});const sess=await requireSession(req,res);if(!sess)return;if(sess.role!=='broker')return res.sendStatus(403);
   try{const reach=require('./growth-intelligence');const report=await getSetting(reach.KEY);let data=null;try{data=await analytics()}catch{}res.type('html').send(reach.dashboard(report,data));}catch{res.sendStatus(503);}
  });
