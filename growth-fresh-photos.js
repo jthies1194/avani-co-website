@@ -55,7 +55,7 @@ function candidate(page,q){
  if(!i||!Number.isSafeInteger(page.pageid)||!title||title.length>180||!/^.+\.jpe?g$/i.test(title)||i.mime!=='image/jpeg'||(i.thumbmime&&i.thumbmime!=='image/jpeg'))return null;
  if(!thumbOk(i.thumburl)||!urlOk(i.descriptionurl,'commons.wikimedia.org','/wiki/File:'))return null;
  const author=item('Attribution')||item('Artist'),license=item('LicenseShortName'),licenseUrl=licenses[license];
- if(!licenseUrl||!author||author.length>110||!/^[^<>\u0000-\u001f]+$/u.test(author)||item('Restrictions')||item('Permission').length>250||!/^https?:\/\/creativecommons\.org\//i.test(String(m.LicenseUrl?.value||'')))return null;
+ if(!licenseUrl||!author||author.length>110||!/^[^<>\u0000-\u001f]+$/u.test(author)||item('Restrictions')||(item('Permission').length>250&&!/class=["'][^"']*\blicensetpl\b/i.test(String(m.Permission?.value||'')))||!/^https?:\/\/creativecommons\.org\//i.test(String(m.LicenseUrl?.value||'')))return null;
  // Require the verified license identifier and canonical license URL to agree.
  if(!licenseMatches(m.LicenseUrl?.value,licenseUrl))return null;
  const info=title+' '+item('ImageDescription')+' '+item('Categories');
@@ -111,25 +111,28 @@ async function retrieve(record,fetcher=fetch){
 }
 // All candidates are checked for prior use against persistent source/file and
 // fingerprint history, not just the last picture. One bounded search per call.
-async function discover({topic,city,history=[],seen,fetcher=fetch,offset=0}){
+async function discover({topic,city,history=[],seen,fetcher=fetch,offset=0,diagnostics=null}){
  const qs=topicQueries(topic,city);if(!qs.length)return null;
  for(const q of qs){
   const u=new URL(API);u.search=new URLSearchParams({action:'query',format:'json',formatversion:'2',generator:'search',gsrsearch:q.query,gsrnamespace:'6',gsrlimit:'10',gsroffset:String(Math.max(0,Math.min(250,offset))),prop:'imageinfo',iiprop:'url|size|mime|thumbmime|extmetadata',iiurlwidth:'1200',iiextmetadatafilter:'Artist|Attribution|LicenseShortName|LicenseUrl|Restrictions|Permission|ImageDescription|Categories'});
-  let result;try{result=JSON.parse((await bounded(u.href,{fetcher,type:'application/json'})).toString('utf8'));}catch{return null;}
+  let result;try{result=JSON.parse((await bounded(u.href,{fetcher,type:'application/json'})).toString('utf8'));if(diagnostics)diagnostics.responses=(diagnostics.responses||0)+1;}catch(e){if(diagnostics)diagnostics.error=String(e.message).slice(0,100);return null;}
   if(result.error)return null;
   const pages=(result.query?.pages||[]).sort((a,b)=>(a.index||0)-(b.index||0));
+  if(diagnostics)diagnostics.pages=(diagnostics.pages||0)+pages.length;
   let tried=0;
   for(const page of pages){
    const c=candidate(page,q);if(!c||history.some(h=>h.pageId===c.pageId)||await seen('page:'+c.pageId))continue;
    if(tried++>=3)break;
+   if(diagnostics)diagnostics.eligible=(diagnostics.eligible||0)+1;
    try{
     const bytes=await bounded(c.downloadUrl,{fetcher,type:'image/jpeg',limit:800000}),sha=digest(bytes);
+    if(diagnostics)diagnostics.downloaded=(diagnostics.downloaded||0)+1;
     if(await seen('sha:'+sha))continue;
     const f=fingerprint(bytes);
     if(Math.abs(f.width/f.height-c.width/c.height)>.035||f.width<c.width*.85||f.width>c.width*1.2||history.some(h=>similar(h.fingerprint,f.fingerprint)))continue;
     const v=meta({...c,...f,id:'commons-'+sha,sha});if(!v)continue;
     const out={...v,bytes};remember(out);return out;
-   }catch(e){if(Date.now()<pauseUntil)return null;}
+   }catch(e){if(diagnostics)diagnostics.error=String(e.message).slice(0,100);if(Date.now()<pauseUntil)return null;}
   }
  }
  return null;
