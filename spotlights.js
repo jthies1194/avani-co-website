@@ -40,7 +40,7 @@ function eligible(r){
  return !!(r&&r.key&&/^[a-zA-Z0-9_-]{1,64}$/.test(r.key)&&r.identity&&r.status==='Active'&&r.price>0&&r.beds>0&&r.baths>0&&r.sqft>0&&r.credit&&r.address&&r.photoCount>=8&&typeof r.photoFingerprint==='string'&&r.photoFingerprint.length>=16&&r.house===true&&r.addressVisible===true&&r.constructionUncertain!==true);
 }
 const fingerprint=r=>hash([r.key,r.identity,r.status,r.price,r.beds,r.baths,r.sqft,r.address,r.credit,r.photoCount,r.photoFingerprint,r.modified]);
-function plan(day,history,rows){
+function plan(day,history,rows,permitted=null){
  const dow=new Date(day+'T12:00:00Z').getUTCDay();
  const kind=['community','home','builder','home','community','builder','home'][dow];
  const cutoff=(days)=>Date.parse(day+'T00:00:00Z')-days*DAY;
@@ -51,9 +51,13 @@ function plan(day,history,rows){
   // Alternate between striking, high-price homes and more accessible price points.
   const luxury=dow===6;
   pool.sort((a,b)=>Number((luxury?b.price>=1e6:b.price<1e6))-Number((luxury?a.price>=1e6:a.price<1e6))||b.photoCount-a.photoCount||a.key.localeCompare(b.key));
-  if(pool[0]){const r=pool[0];c={id:r.key,identity:r.identity,title:'Home spotlight · '+clean(r.city||'Baldwin County'),kind:'home',path:'/listing/'+r.key,listing:r,fingerprint:fingerprint(r)};}
+  for(const r of pool){const candidate={id:r.key,identity:r.identity,title:'Home spotlight · '+clean(r.city||'Baldwin County'),kind:'home',path:'/listing/'+r.key,listing:r,fingerprint:fingerprint(r)};if(!permitted||permitted(candidate)){c=candidate;break;}}
  }
- if(!c){const choices=sources.filter(x=>x.kind===(kind==='builder'?'builder':'community')&&!used(x.id,30));if(choices[0])c={...choices[0],identity:choices[0].id};}
+ if(!c){
+  const preferred=kind==='builder'?'builder':'community';
+  const choose=type=>sources.filter(x=>x.kind===type&&!used(x.id,30)).map(x=>({...x,identity:x.id})).find(x=>!permitted||permitted(x));
+  c=choose(preferred)|| (permitted?choose(preferred==='builder'?'community':'builder'):null);
+ }
  if(!c)return null;return {...c,day,queueId:hash([day,c.identity]).slice(0,24),state:'needs-media-and-review',createdAt:new Date().toISOString()};
 }
 function link(p,channel){
@@ -113,7 +117,11 @@ function install(d){
   if(running)return running;
   running=(async()=>{if(await siteIsPrivate())return null;const day=growthDay(),old=await read();if(old.current?.day===day)return old.current;
    const dow=new Date(day+'T12:00:00Z').getUTCDay();const rows=[1,3,6].includes(dow)?await fetchCandidates():[];const history=(old.history||[]).filter(h=>Date.parse(h.day+'T00:00:00Z')>=Date.parse(day+'T00:00:00Z')-65*DAY);
-   const p=plan(day,history,rows);if(!p)return null;
+   // A configured worker prefers topics with a fresh, exact media grant. If none
+   // exist, preserve the manual CRM draft and let the worker explicitly hold.
+   const hasWorker=/^[a-f0-9]{64}$/i.test(d.workerToken||process.env.BC_SPOTLIGHT_WORKER_TOKEN||'');
+   const allow=c=>!!workerGrant({...c,day})?.credit;
+   const p=(hasWorker&&plan(day,history,rows,allow))||plan(day,history,rows);if(!p)return null;
    if(!await setSetting(STORE,{current:p,history:[...history,{identity:p.identity,day}].slice(-90)}))throw Error('Could not store spotlight');
    if(d.autoProvision===true)await privateBucket().catch(()=>null);
    return p;})().finally(()=>running=null);return running;
