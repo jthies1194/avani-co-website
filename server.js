@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v266';
+const SERVER_VERSION = 'v267';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -9559,6 +9559,11 @@ const PV_ALL = 'analytics:alltime';   // { total, since, paths, refs, agents, la
    are small, fixed sets and are kept whole. */
 const PV_ALL_KEEP = 300, PV_ALL_PRUNE_AT = 420;
 
+function growthTag(v){
+ const k=String(v||'');return /^bamacoast_growth_(?:new|reductions|family|luxury|land|seller|buyer|local|education|relocation|weekly-local|weekly-buyer|weekly-seller)_[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(k)?k:'';
+}
+function growthChannel(v){const k=String(v||'');return ['facebook','tiktok','newsletter'].includes(k)?k:'unknown';}
+function pvGrowthCount(bucket,campaign,source){const tag=growthTag(campaign);if(!tag)return;bucket.growth=bucket.growth||Object.create(null);const key=growthChannel(source)+':'+tag;if(Object.keys(bucket.growth).length<100||Object.hasOwn(bucket.growth,key))bucket.growth[key]=(bucket.growth[key]||0)+1;}
 function pvToday() { return new Date().toISOString().slice(0, 10); }
 
 /* ⚠ Paths are normalized so /insights/a-long-slug and /homes/gulf-shores stay useful
@@ -9593,6 +9598,7 @@ app.post('/api/pv', async (req, res) => {
     bucket.paths[path] = (bucket.paths[path] || 0) + 1;
     bucket.refs[ref] = (bucket.refs[ref] || 0) + 1;
     bucket.total++;
+    pvGrowthCount(bucket,b.c,b.s);
     const ag = String(b.a || '').trim().slice(0, 60);
     if (ag) bucket.agents[ag] = (bucket.agents[ag] || 0) + 1;
     if (Date.now() - PV_LAST_FLUSH > 60000) pvFlush().catch(() => {});
@@ -9629,6 +9635,7 @@ async function pvFlush() {
       /* ⚠ Merged, not replaced. Two flushes in one day must add up rather than the second
          wiping the first. */
       pvMergeInto(cur, add);
+      if(add.growth){cur.growth=cur.growth||{};for(const [k,v] of Object.entries(add.growth)){if(Object.keys(cur.growth).length<100||Object.hasOwn(cur.growth,k))cur.growth[k]=(Number(cur.growth[k])||0)+v;}}
       const ok = await setSetting(key, cur);
       /* ⚠ Put the counts back in the buffer if the write failed, or they are gone. */
       if (ok === false) { PV_BUFFER[day] = add; continue; }
@@ -9970,6 +9977,25 @@ const GROWTH_TOPICS=[
  {id:'luxury',title:'Luxury homes on the Gulf Coast',filter:"PropertyType eq 'Residential' and ListPrice ge 1000000",match:r=>Number(r.ListPrice)>=1000000,hook:'Explore a selection of Gulf Coast homes priced at $1 million and above.'},
  {id:'land',title:'Land and acreage',filter:"PropertyType eq 'Land'",match:r=>r.PropertyType==='Land',hook:'Looking for space to build or explore? Browse available Baldwin County land.'}
 ];
+const GROWTH_WEEKLY=[
+ {label:'Sunday · Community spotlight',ids:['local','buyer']},
+ {label:'Monday · Home-buying education',ids:['education','buyer']},
+ {label:'Tuesday · Featured listings',ids:['new','family','luxury','buyer']},
+ {label:'Wednesday · Seller education',ids:['seller','education']},
+ {label:'Thursday · Relocation and military moves',ids:['relocation','buyer']},
+ {label:'Friday · Market opportunities',ids:['reductions','land','new','education']},
+ {label:'Saturday · Coastal lifestyle',ids:['local','buyer']}
+];
+function growthCalendar(day,days=7){
+ return Array.from({length:days},(_,i)=>{
+  const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+i);
+  const date=d.toISOString().slice(0,10), slot=GROWTH_WEEKLY[d.getUTCDay()];
+  return {day:date,label:slot.label,ids:slot.ids,city:growthCity(date)};
+ });
+}
+function growthCalendarChoice(day,ready){
+ return growthCalendar(day,1)[0].ids.map(id=>ready.find(d=>d.id===id)).find(Boolean)||null;
+}
 const GROWTH_CITIES=['gulf-shores','orange-beach','foley','fairhope','daphne','spanish-fort','elberta','robertsdale'];
 const growthDay=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const growthCity=day=>GROWTH_CITIES[Math.floor(Date.parse(day+'T12:00:00Z')/86400000)%GROWTH_CITIES.length]||'gulf-shores';
@@ -9978,7 +10004,9 @@ function growthEvergreen(day){
  return [
   {id:'seller',title:'Home value & selling strategy',path:'/?q=sell',hook:'Thinking about selling on the Alabama Gulf Coast? Request a personalized home valuation and discuss your options without pressure.'},
   {id:'buyer',title:'Buyer matching & relocation',path:'/?q=buy',hook:'Planning a move to the Alabama Gulf Coast? Tell us what you are looking for and let us help narrow your search.'},
-  {id:'local',title:label+' community spotlight',path:'/homes/'+city,hook:'Curious about living in '+label+'? Explore the local real estate market and community information.'}
+  {id:'local',title:label+' community spotlight',path:'/homes/'+city,hook:'Curious about living in '+label+'? Explore the local real estate market and community information.'},
+  {id:'education',title:'Buyer checklist before your next showing',path:'/?q=buy',hook:'Before touring a home, compare the location, condition, commute, insurance considerations and your own priorities. We can help you narrow the options.'},
+  {id:'relocation',title:'Relocating to the Gulf Coast',path:'/?q=buy',hook:'Planning a move or military relocation? Start with your timing, commute, property needs and questions for your lender. As a Marine veteran and local broker, Jimmy can help you explore the Gulf Coast.'}
  ];
 }
 let growthCache=null,growthJob=null,growthLastAttempt=0;
@@ -10025,13 +10053,13 @@ function growthLeadPriority(leads){
 }
 function growthAttribution(leads){
  const out=Object.create(null);
- for(const l of leads){const f=l.campaign?.first||l.campaign;const k=String(f?.utm_campaign||'');if(k.startsWith('bamacoast_growth_'))out[k]=(out[k]||0)+1;}
+ for(const l of leads){const f=[l.campaign?.first||l.campaign,l.campaign?.last].find(t=>growthTag(t?.utm_campaign));const k=growthTag(f?.utm_campaign);if(k)out[k]=(out[k]||0)+1;}
  return out;
 }
 app.get('/api/crm/growth-drafts',async(req,res)=>{
  res.set('Cache-Control','no-store');const sess=await requireSession(req,res);if(!sess)return;
  if(!bboAuthorized(sess))return res.status(403).json({error:'Broker or agent only.'});
- try{const data=await growthRefresh();res.json({...data,drafts:data.drafts.map(({keys,...d})=>({...d,count:keys?.length||0}))});}
+ try{const data=await growthRefresh();res.json({...data,calendar:growthCalendar(data.day).map(({ids,...slot})=>slot),scheduledTopic:growthCalendarChoice(data.day,data.drafts.filter(d=>d.state==='ready'))?.id||null,drafts:data.drafts.map(({keys,...d})=>({...d,count:keys?.length||0}))});}
  catch(e){res.status(503).json({error:'Drafts temporarily unavailable.'});}
 });
 async function growthPrepareLink(data,d,sess){
@@ -10122,7 +10150,7 @@ async function growthFacebook(day,broker){
  const me=await fetch(api+'/me?fields=id',{headers,redirect:'error',signal:AbortSignal.timeout(10000)});
  if(!me.ok||String((await me.json()).id)!==id)return;
  const data=await growthRefresh(),ready=data.drafts.filter(d=>d.state==='ready');
- const choice=ready[Math.floor(Date.parse(day+'T12:00:00Z')/86400000)%ready.length];
+ const choice=growthCalendarChoice(day,ready);
  if(!choice)return;
  let post;try{post=await growthPrepareLink(data,choice,{agentId:broker.id,name:broker.name});}
  catch(e){const fallback=ready.find(d=>d.id==='seller');if(!fallback)return;post=await growthPrepareLink(data,fallback,{agentId:broker.id,name:broker.name});}
@@ -10258,6 +10286,75 @@ async function growthEngagement(broker){
  await setSetting(key,{...next,status});
 }
 
+app.post('/api/crm/growth-engagement-test',async(req,res)=>{
+ res.set('Cache-Control','no-store');const sess=await requireSession(req,res);if(!sess)return;if(sess.role!=='broker')return res.status(403).json({error:'Broker only.'});
+ try{
+  const broker=await growthBroker();if(!mailer||!broker?.email||!growthMetaReady())return res.status(409).json({error:'Facebook or broker email is not configured.'});
+  const key='growthDispatch:engagementTest:'+growthDay()+':'+growthHour();
+  if(await getSetting(key))return res.status(409).json({error:'A test was already attempted this hour.'});
+  const accepted=await growthDelivery(key,()=>mailer.sendMail({to:broker.email,subject:'BamaCoast Facebook engagement alert — TEST',text:'This is a test of your BamaCoast notification email path. No real Facebook comment or message was generated. Review actual new engagement in Meta Business Suite: https://business.facebook.com/latest/inbox'}));
+  if(!accepted)return res.status(503).json({error:'Test not confirmed by the mail provider. Check email diagnostics.'});
+  res.json({ok:true,message:'Email provider accepted the test. Check your inbox and spam folder.'});
+ }catch{res.status(503).json({error:'Could not send test email.'});}
+});
+/* TikTok account authorization only. Posting is deliberately disabled until
+   the provider approves and live account/media tests have passed. */
+const TT_CALLBACK=PUBLIC_ORIGIN+'/api/social/tiktok/callback';
+const TT_TOKEN_KEY='growthControl:tiktokConnection';
+function ttSettings(){
+ const {TIKTOK_ACCOUNTS_APPROVED,TIKTOK_CLIENT_ID,TIKTOK_CLIENT_SECRET,TIKTOK_ACCOUNT_OPEN_ID,TIKTOK_AUTHORIZATION_URL,TIKTOK_TOKEN_KEY}=process.env;
+ if(TIKTOK_ACCOUNTS_APPROVED!=='1'||!TIKTOK_CLIENT_ID||!TIKTOK_CLIENT_SECRET||!TIKTOK_ACCOUNT_OPEN_ID||!TIKTOK_TOKEN_KEY||! /^[a-f0-9]{64}$/i.test(TIKTOK_TOKEN_KEY))return null;
+ try{const url=new URL(TIKTOK_AUTHORIZATION_URL);if(url.protocol!=='https:'||!['business-api.tiktok.com','www.tiktok.com','open.tiktokapis.com'].includes(url.hostname)||url.username||url.password||url.port)return null;
+ return {url,client:TIKTOK_CLIENT_ID,secret:TIKTOK_CLIENT_SECRET,expected:TIKTOK_ACCOUNT_OPEN_ID,key:Buffer.from(TIKTOK_TOKEN_KEY,'hex')};}catch{return null;}
+}
+function ttSeal(value,key){
+ const iv=crypto.randomBytes(12),cipher=crypto.createCipheriv('aes-256-gcm',key,iv);cipher.setAAD(Buffer.from('BamaCoast:tiktok:v1'));
+ const ciphertext=Buffer.concat([cipher.update(JSON.stringify(value),'utf8'),cipher.final()]);
+ return {v:1,iv:iv.toString('base64'),tag:cipher.getAuthTag().toString('base64'),ciphertext:ciphertext.toString('base64')};
+}
+function ttHash(value){return crypto.createHash('sha256').update(String(value)).digest('hex');}
+function ttNoStore(res){res.set({'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'});}
+async function ttBroker(req,res){ttNoStore(res);const sess=await requireSession(req,res);if(!sess)return null;if(sess.role!=='broker'){res.status(403).json({error:'Broker only.'});return null;}return sess;}
+app.get('/api/crm/tiktok/status',async(req,res)=>{
+ if(!await ttBroker(req,res))return;
+ try{const stored=await getSetting(TT_TOKEN_KEY),cfg=ttSettings();res.json({configured:!!cfg,connected:!!(cfg&&stored?.sealed&&stored.accountHash===ttHash(cfg.expected)&&stored.expiresAt>Date.now()),postingEnabled:false,commentsEnabled:false,messagesEnabled:false,state:!cfg?'Awaiting approval and secure configuration':stored?.sealed?'Authorization saved; live testing required':'Ready for account authorization'});}
+ catch{res.status(503).json({error:'TikTok status unavailable.'});}
+});
+app.post('/api/crm/tiktok/connect',async(req,res)=>{
+ const sess=await ttBroker(req,res);if(!sess)return;
+ const cfg=ttSettings();if(!cfg)return res.status(409).json({error:'TikTok is not approved or securely configured.'});
+ try{
+  const state=crypto.randomBytes(32).toString('hex'),hash=ttHash(state),binding=crypto.randomBytes(32).toString('hex');
+  if(!await setSetting('growthControl:tiktokState:'+hash,{brokerId:sess.agentId,bindingHash:ttHash(binding),expires:Date.now()+10*60000}))return res.status(503).json({error:'Authorization could not be started.'});
+  res.cookie('__Host-bcTikTok',binding,{secure:true,httpOnly:true,sameSite:'lax',path:'/',maxAge:10*60000});
+  cfg.url.searchParams.set('state',state);
+  res.json({url:cfg.url.href});
+ }catch{res.status(503).json({error:'Authorization could not be started.'});}
+});
+app.get('/api/social/tiktok/callback',async(req,res)=>{
+ ttNoStore(res);
+ // Redirect to a clean URL immediately on completion; never display codes or provider errors.
+ const finish=ok=>{res.clearCookie('__Host-bcTikTok',{secure:true,httpOnly:true,sameSite:'lax',path:'/'});return res.redirect(303,'/?tiktok='+ (ok?'connected':'not-connected')+'#crm');};
+ const cfg=ttSettings();
+ if(!cfg){return res.status(503).type('text').send('TikTok authorization is not active. Return to BamaCoast CRM after approval.');}
+ const state=typeof req.query.state==='string'?req.query.state:'',code=typeof req.query.auth_code==='string'?req.query.auth_code:'';
+ const binding=(String(req.headers.cookie||'').match(/(?:^|;\s*)__Host-bcTikTok=([a-f0-9]{64})(?:;|$)/)||[])[1];
+ if(!/^[a-f0-9]{64}$/.test(state)||!binding||!code||code.length>2048||req.query.error)return finish(false);
+ const hash=ttHash(state);
+ try{
+  const record=await getSetting('growthControl:tiktokState:'+hash);
+  if(!record||record.expires<Date.now()||record.bindingHash!==ttHash(binding)||!record.brokerId)return finish(false);
+  const claim='growthDispatch:tiktokOAuth:'+hash;
+  if(!await growthReserve(claim))return finish(false); // single use across workers
+  const r=await fetch('https://business-api.tiktok.com/open_api/v1.3/tt_user/oauth2/token/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_id:cfg.client,client_secret:cfg.secret,grant_type:'authorization_code',auth_code:code,redirect_uri:TT_CALLBACK}),redirect:'error',signal:AbortSignal.timeout(15000)});
+  const payload=await r.json(),data=payload?.data;
+  if(!r.ok||payload.code!==0||data?.open_id!==cfg.expected||typeof data.access_token!=='string'||typeof data.refresh_token!=='string'||!Number.isFinite(data.expires_in)||data.expires_in<=0)return finish(false);
+  const sealed=ttSeal({access:data.access_token,refresh:data.refresh_token,scope:String(data.scope||''),refreshExpiresAt:Date.now()+Number(data.refresh_token_expires_in||0)*1000},cfg.key);
+  if(!await setSetting(TT_TOKEN_KEY,{sealed,accountHash:ttHash(cfg.expected),expiresAt:Date.now()+data.expires_in*1000,authorizedAt:new Date().toISOString()}))return finish(false);
+  return finish(true);
+ }catch{return finish(false);}
+});
+
 let growthAutoRunning=false;
 async function growthAutoSweep(){
  if(growthAutoRunning||!supabase)return;growthAutoRunning=true;
@@ -10270,7 +10367,7 @@ async function growthAutoSweep(){
   if(cfg.newsletter&&!await siteIsPrivate())await growthNewsletter(day,broker);
   if(cfg.digest&&mailer&&broker.email){
    const data=await growthRefresh(),key='growthDispatch:digest:'+day;
-   const list=data.drafts.filter(d=>d.state==='ready').map(d=>'• '+d.title+(d.keys?' ('+d.keys.length+' selected listings)':'')).join('\n');
+   const selected=growthCalendarChoice(day,data.drafts.filter(d=>d.state==='ready'));const list=(selected?'Scheduled topic: '+selected.title+'\n\n':'')+data.drafts.filter(d=>d.state==='ready').map(d=>'• '+d.title+(d.keys?' ('+d.keys.length+' selected listings)':'')).join('\n');
    await growthDelivery(key,()=>mailer.sendMail({to:broker.email,subject:'BamaCoast daily growth briefing',text:'Today’s marketing drafts are ready for review:\n'+list+'\n\nOpen Growth Center: '+PUBLIC_ORIGIN+'/#crm\n\n'+GROWTH_ACCURACY}));
   }
  }catch(e){console.error('[growth automation] sweep failed');}finally{growthAutoRunning=false;}
@@ -10317,13 +10414,15 @@ app.get('/api/crm/campaign-center', async (req,res) => {
     queue.sort((a,b)=>Number(b.reminders.length>0)-Number(a.reminders.length>0)||String(a.next?.at||'z').localeCompare(String(b.next?.at||'z')));
     // Site traffic is a page-view count, not unique visitors or a conversion denominator.
     // Existing analytics counters only; no new tracking, no changes to campaigns.
-    let pageViews30=null;
+    let pageViews30=null,growthVisits30=null;
     try {
       const days=Array.from({length:30},(_,i)=>new Date(now-i*86400000).toISOString().slice(0,10));
       const {data,error}=await supabase.from(KV_TABLE).select('key,value').in('key',days.map(day=>PV_PREFIX+day));
-      if(!error) pageViews30=(data||[]).reduce((n,r)=>n+(Number(r.value?.total)||0),0)+days.reduce((n,day)=>n+(Number(PV_BUFFER[day]?.total)||0),0);
+      if(!error){pageViews30=(data||[]).reduce((n,r)=>n+(Number(r.value?.total)||0),0)+days.reduce((n,day)=>n+(Number(PV_BUFFER[day]?.total)||0),0);
+       if(sess.role==='broker'){growthVisits30=Object.create(null);for(const v of [...(data||[]).map(r=>r.value),...days.map(day=>PV_BUFFER[day])])for(const [key,n] of Object.entries(v?.growth||{})){const [source,tag]=key.split(':');if(growthTag(tag)&&growthChannel(source)===source)growthVisits30[key]=(growthVisits30[key]||0)+(Number(n)||0);}}
+      }
     }catch(e){}
-    res.json({pageViews30,priority:growthLeadPriority(leads),growthAttribution:growthAttribution(leads),campaigns:campaigns.map(c=>({...c,stats:tally[c.id]||{enrolled:0,active:0,due:0,reminders:0}})),queue,sources,stages,leadCount:leads.length,system:{mailer:!!mailer,marketingReady:MARKETING_READY,lastAt:DRIP_LAST_AT,lastSent:DRIP_LAST_SENT,error:DRIP_LAST_ERR?'Check follow-up diagnostics.':''}});
+    res.json({pageViews30,growthVisits30,priority:growthLeadPriority(leads),growthAttribution:growthAttribution(leads),campaigns:campaigns.map(c=>({...c,stats:tally[c.id]||{enrolled:0,active:0,due:0,reminders:0}})),queue,sources,stages,leadCount:leads.length,system:{mailer:!!mailer,marketingReady:MARKETING_READY,lastAt:DRIP_LAST_AT,lastSent:DRIP_LAST_SENT,error:DRIP_LAST_ERR?'Check follow-up diagnostics.':''}});
   }catch(e){res.status(500).json({error:'Could not load campaigns.'});}
 });
 app.post('/api/crm/campaign-pause',async(req,res)=>{
@@ -11973,11 +12072,13 @@ async function areaStats(city) {
 
 function money(n) { return '$' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 }); }
 
-function areaSeoHtml(a, stats, origin, agentSlug, noindex, articles) {
+function areaSeoHtml(a, stats, origin, agentSlug, noindex, articles, campaign) {
   const esc = t => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const url = `${origin}/homes/${a.slug}`;
   const q = agentSlug ? `&agent=${encodeURIComponent(agentSlug)}` : '';
+  const tag=growthTag(campaign?.utm_campaign),source=growthChannel(campaign?.utm_source);
+  const tracked=tag?'&amp;utm_source='+source+'&amp;utm_medium=organic_social&amp;utm_campaign='+tag:'';
   const title = `Homes for sale in ${a.name}, AL`;
   const desc = stats.count
     ? `${stats.count} active listings in ${a.name} right now, from ${money(stats.min)} to `
@@ -12077,13 +12178,13 @@ ${stats.sample.map(s => `<a class="li" href="${origin}/?mls=${encodeURIComponent
   <h2>Tell us what you are looking for in ${esc(a.name)}</h2>
   <p>Six questions, about a minute. We will email you the ones that fit as they come on
      the market, and stop the moment you say so.</p>
-  <a class="btn" href="${origin}/?q=buy${q}">Set up alerts for ${esc(a.name)}</a>
+  <a class="btn" href="${origin}/?q=buy${q}${tracked}">Set up alerts for ${esc(a.name)}</a>
 </div>
 
 <div class="cta">
   <h2>Thinking about selling in ${esc(a.name)}?</h2>
   <p>Request a personalized home value estimate based on your property and local comparable sales.</p>
-  <a class="btn" href="${origin}/?q=sell${q}&amp;utm_source=community&amp;utm_medium=website&amp;utm_campaign=${esc(a.slug)}-seller">Request a home valuation</a>
+  <a class="btn" href="${origin}/?q=sell${q}${tracked||'&amp;utm_source=community&amp;utm_medium=website&amp;utm_campaign='+esc(a.slug)+'-seller'}">Request a home valuation</a>
 </div>
 <div class="near"><div class="eb">Nearby</div><br>
 ${AREAS.filter(x => x.slug !== a.slug).slice(0, 7).map(x =>
@@ -12100,7 +12201,7 @@ ${articles.slice(0, 3).map(o =>
 ${esc(BROKERAGE_ADDRESS)}<br>
 <a href="${origin}/">Search every active listing</a> &nbsp;&middot;&nbsp;
 <a href="${origin}/insights">Guides</a></div>
-</div></body></html>`;
+</div>${tag?`<script>(function(){try{var q=new URLSearchParams(location.search),b=JSON.stringify({p:location.pathname,r:document.referrer||'',a:q.get('agent')||'',c:q.get('utm_campaign')||'',s:q.get('utm_source')||''});if(navigator.sendBeacon)navigator.sendBeacon('/api/pv',new Blob([b],{type:'application/json'}));else fetch('/api/pv',{method:'POST',headers:{'Content-Type':'application/json'},body:b,keepalive:true}).catch(function(){});}catch(e){}})();</script>`:''}</body></html>`;
 }
 
 
@@ -14660,7 +14761,7 @@ app.post('/api/listing-inquiry', async (req, res) => {
 
   const who = await agentBySlugFull(String(b.agent || '').trim());
   let growthCampaign=null;
-  if(listIdOk(b.list)){try{const rec=await getSetting(LIST_KEY(b.list));if(rec?.growthCampaign&&rec.keys?.includes(key))growthCampaign=cleanCampaign({utm_source:'facebook',utm_medium:'organic_social',utm_campaign:rec.growthCampaign});}catch(e){}}
+  if(listIdOk(b.list)){try{const rec=await getSetting(LIST_KEY(b.list));if(rec?.growthCampaign&&rec.keys?.includes(key))growthCampaign=cleanCampaign({utm_source:growthChannel(b.utm_source),utm_medium:'organic_social',utm_campaign:rec.growthCampaign});}catch(e){}}
   const lead = {
     id: 'lead_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
     name, email, phone, message,
@@ -15620,7 +15721,7 @@ ${/* ⚠ A list that cannot be passed on is a dead end of a different kind. The
     var d = {
       name: f.name.value, email: f.email.value, phone: f.phone.value,
       message: f.message.value, website: f.website.value,
-      key: f.getAttribute('data-key'), agent: AGENT, list: ${JSON.stringify(rec.id)}
+      key: f.getAttribute('data-key'), agent: AGENT, list: ${JSON.stringify(rec.id)}, utm_source: new URLSearchParams(location.search).get('utm_source') || ''
     };
     if(!d.name.trim()){ say.textContent = 'Please tell us your name.'; return; }
     if(!d.email.trim() && !d.phone.trim()){
@@ -15640,6 +15741,7 @@ ${/* ⚠ A list that cannot be passed on is a dead end of a different kind. The
 
   /* ------------------ ticking homes and passing them on ------------------ */
   var LIST_URL = ${JSON.stringify(origin + '/list/' + rec.id)};
+  (function(){try{var q=new URLSearchParams(location.search),c=q.get('utm_campaign');if(c){var b=JSON.stringify({p:location.pathname,r:document.referrer||'',a:AGENT,c:c,s:q.get('utm_source')||''});if(navigator.sendBeacon)navigator.sendBeacon('/api/pv',new Blob([b],{type:'application/json'}));else fetch('/api/pv',{method:'POST',headers:{'Content-Type':'application/json'},body:b,keepalive:true}).catch(function(){});}}catch(e){}})();
   var AGENT_Q = AGENT ? '?agent=' + encodeURIComponent(AGENT) : '';
   var bar = document.getElementById('bar');
   var barN = document.getElementById('bar-n');
@@ -15986,7 +16088,7 @@ app.get('/homes/:slug', async (req, res, next) => {
       articlesPublic().catch(() => []),
     ]);
     res.type('html').send(
-      areaSeoHtml(a, stats, origin, who, await siteIsPrivate(), articles));
+      areaSeoHtml(a, stats, origin, who, await siteIsPrivate(), articles, req.query));
   } catch (e) {
     console.error('[areas]', e.message);
     next();
