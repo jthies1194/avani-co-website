@@ -2636,6 +2636,19 @@ document.addEventListener('DOMContentLoaded', () => {
 </div>
 </div>
 
+<section class="sect-v2 wrap" id="weekly-updates" style="padding-top:22px;padding-bottom:22px">
+<div style="background:#102b49;color:#fff;border-radius:14px;padding:24px;max-width:900px;margin:auto">
+<h2 style="color:#fff;margin:0 0 8px">Stay ahead of the Gulf Coast market</h2>
+<p style="margin:0 0 18px;color:#e7edf5">Get a free weekly email with local market resources, buying and selling opportunities, and useful coastal real estate guidance.</p>
+<form onsubmit="growthSubscribe(event)" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+<label style="flex:1 1 230px;color:#fff">Email address<input name="email" type="email" required autocomplete="email" placeholder="you@example.com" style="display:block;width:100%;box-sizing:border-box;padding:10px;border-radius:6px;border:1px solid #aaa;color:#172c43;background:#fff"></label>
+<label style="flex:1 1 180px;color:#fff">I'm interested in<select name="interest" style="display:block;width:100%;padding:10px;border-radius:6px;color:#172c43;background:#fff"><option value="both">Buying and selling</option><option value="buyer">Buying</option><option value="seller">Selling</option></select></label>
+<input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px">
+<label style="flex:1 1 100%;font-size:13px;color:#fff"><input type="checkbox" name="consent" required> I agree to receive weekly marketing emails from BamaCoast. I can unsubscribe anytime.</label>
+<button type="submit" style="padding:11px 18px;background:#c89b4e;color:#102b49;border:0;border-radius:6px;font-weight:700">Send me weekly updates</button>
+<span role="status" style="font-size:13px;color:#fff"></span>
+</form></div></section>
+
 <!-- ⚠ Removed on 24 November, restored the same day. It was taken down on the
      belief that every figure here came from closed sales; that was wrong —
      marketRows() pulls ACTIVE listings, so inventory, median LIST price, price
@@ -6775,7 +6788,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v464';
+window.BUILD = 'index-v465';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -7871,7 +7884,7 @@ async function ltAutoSequence(lead){
   try{
     if(!lead || !lead.id) return null;
     if(lead.drip && lead.drip.campaignId && !lead.drip.stopped) return null;  // already on one
-    if(lead.unsubscribed) return null;
+    if(lead.unsubscribed||lead.newsletterOnly) return null;
     let list = [];
     try{ list = (await storeGet('settings:dripCampaigns')) || []; }catch(e){ return null; }
     if(!Array.isArray(list) || !list.length) return null;
@@ -15728,7 +15741,7 @@ function mkShareNative(){
     const file = new File([blob], mkFileBase() + '.png', { type:'image/png' });
     try{
       if(navigator.canShare && navigator.canShare({ files:[file] })){
-        await navigator.share({ files:[file], text: mkQrUrl() });
+        await navigator.share({ files:[file], text: mkQrUrl()+'\n\n'+bcAccuracy });
         mkCloseSheet();
         return;
       }
@@ -15847,7 +15860,7 @@ async function mkCopyCaption(quiet){
   if(f.when) bits.push(f.when);
   const caption = bits.join('\n') + '\n\n' + mkQrUrl()
     + '\n\n' + (currentAgent ? currentAgent.name + ' \u00b7 ' : '')
-    + AvaniTemplates.BROKERAGE_NAME;
+    + AvaniTemplates.BROKERAGE_NAME+'\n'+bcAccuracy;
   try{
     await navigator.clipboard.writeText(caption);
     if(!quiet) showToast('Caption copied.');
@@ -24436,6 +24449,32 @@ function bcBindActions(el,d){
     el.querySelectorAll('[data-lead-pause]').forEach(b=>b.onclick=async()=>{const q=d.queue[Number(b.dataset.leadPause)],stopped=q.state!=='Stopped';if(!confirm(stopped?'Stop this lead’s automated follow-up?':'Resume this lead’s existing follow-up? Outstanding emails may be sent.'))return;const r=await fetch('/api/crm/lead-campaign-pause',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:q.id,stopped})});if(r.ok)renderCampaignCenter();else showToast('Could not change follow-up.');});
 
 }
+const bcAccuracy='All information is deemed reliable but not guaranteed and should be independently verified. Prices, property details and availability are subject to change. Equal Housing Opportunity.';
+function bcWithAccuracy(text){const t=String(text||'');return t.includes(bcAccuracy)?t:t.trim()+'\n\n'+bcAccuracy;}
+async function bcLoadAutomation(){
+ const box=document.getElementById('bc-growth-automation'),owner=currentAgent?.id;if(!box||!owner||currentAgent.role!=='broker')return;
+ box.innerHTML='<small>Checking automated distribution…</small>';
+ try{
+  const res=await fetch('/api/crm/growth-automation');if(!res.ok)throw Error('Unavailable');const d=await res.json();
+  if(!box.isConnected||owner!==currentAgent?.id)return;
+  const rows=[
+   ['digest','Daily internal briefing',d.mailer?'Email configured · '+d.digestState:'Email unavailable'],
+   ['newsletter','Weekly opt-in newsletter',d.marketingReady?d.subscribers+' confirmed subscribers · 20 per day max':'Marketing sender not configured'],
+   ['guides','Weekly local guides',d.siteLive?d.guidesPublished+' of '+d.guidesTotal+' scheduled guides published':'Site is private; publication paused'],
+   ['facebook','Daily Facebook Page posts',d.facebookConfigured?(d.siteLive?'Page credentials configured · '+d.facebookState:'Site is private; publishing paused'):'Awaiting Meta Page ID and access token']
+  ];
+  box.innerHTML='<small>Automation runs from 8 AM Central, with durable duplicate-send protection. All generated posts include an accuracy disclaimer.</small>'+rows.map(([id,label,note])=>'<div class="bc-row" style="display:flex;align-items:center;gap:12px;justify-content:space-between"><div><b>'+bcSafe(label)+'</b><br><small>'+bcSafe(note)+'</small></div><label style="display:flex;align-items:center;gap:6px;white-space:nowrap"><input type="checkbox" data-growth-auto="'+id+'" '+(d.cfg[id]?'checked':'')+'> Enabled</label></div>').join('')+'<small>Existing listing alerts and follow-up campaigns continue separately. No imported contacts are automatically enrolled in the newsletter.</small>';
+  box.querySelectorAll('[data-growth-auto]').forEach(input=>input.onchange=async()=>{input.disabled=true;try{const r=await fetch('/api/crm/growth-automation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({[input.dataset.growthAuto]:input.checked})});if(!r.ok)throw Error('Not saved');showToast('Automation preferences saved.');}catch(e){input.checked=!input.checked;showToast('Could not save.');}finally{input.disabled=false;}});
+ }catch(e){if(box.isConnected)box.textContent='Cannot load automation status. Refresh to retry.';}
+}
+async function growthSubscribe(e){
+ e.preventDefault();const form=e.currentTarget,btn=form.querySelector('button[type=submit]'),note=form.querySelector('[role=status]');
+ const email=form.elements.email.value.trim(),interest=form.elements.interest.value,consent=form.elements.consent.checked;
+ if(!consent)return;btn.disabled=true;note.textContent='Sending confirmation…';
+ try{const r=await fetch('/api/growth/subscribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,interest,consent,website:form.elements.website.value})});const d=await r.json();if(!r.ok)throw Error(d.error||'Could not subscribe.');note.textContent='Check your inbox for a confirmation link. You can unsubscribe anytime.';form.reset();}
+ catch(e){note.textContent=e.message;}finally{btn.disabled=false;}
+}
+
 let bcGrowthRequest=0;
 function bcPriorityHtml(d){
  const rows=Array.isArray(d.priority)?d.priority:[];
@@ -24449,7 +24488,7 @@ async function bcLoadGrowth(d){
  try{
   const r=await fetch('/api/crm/growth-drafts');if(!r.ok)throw Error('Could not load drafts.');
   const data=await r.json();if(request!==bcGrowthRequest||currentAgent?.id!==owner||!host.isConnected)return;
-  host.innerHTML='<small>Daily drafts · '+bcSafe(data.day)+' · '+(data.feed==='ready'?'Baldwin IDX selections checked':'Some listing searches unavailable; no results invented')+'. Review and share; nothing is automatically published.</small><div class="bc-growth-grid">'+data.drafts.map((x,i)=>'<div class="bc-growth-card"><b>'+bcSafe(x.title)+'</b><small>'+ (x.state==='ready'?(x.count?x.count+' selected active listings':'Ready for review'):x.state==='empty'?'No verified matches in checked sample':'Feed check unavailable')+'</small>'+ (x.hook?'<p>'+bcSafe(x.hook)+'</p>':'')+'<button class="btn-sm primary" data-growth-draft="'+i+'" '+(x.state!=='ready'?'disabled':'')+'>Prepare link &amp; post</button><div data-growth-result="'+i+'"></div></div>').join('')+'</div>';
+  host.innerHTML='<small>Daily drafts · '+bcSafe(data.day)+' · '+(data.feed==='ready'?'Baldwin IDX selections checked':'Some listing searches unavailable; no results invented')+'. Review and share drafts here. Scheduled publishing is controlled in Automated distribution.</small><div class="bc-growth-grid">'+data.drafts.map((x,i)=>'<div class="bc-growth-card"><b>'+bcSafe(x.title)+'</b><small>'+ (x.state==='ready'?(x.count?x.count+' selected active listings':'Ready for review'):x.state==='empty'?'No verified matches in checked sample':'Feed check unavailable')+'</small>'+ (x.hook?'<p>'+bcSafe(x.hook)+'</p>':'')+'<button class="btn-sm primary" data-growth-draft="'+i+'" '+(x.state!=='ready'?'disabled':'')+'>Prepare link &amp; post</button><div data-growth-result="'+i+'"></div></div>').join('')+'</div>';
   host.querySelectorAll('[data-growth-draft]').forEach(btn=>btn.onclick=async()=>{
    const i=Number(btn.dataset.growthDraft),item=data.drafts[i],out=host.querySelector('[data-growth-result="'+i+'"]');
    if(!item||!out)return;btn.disabled=true;out.textContent='Checking and preparing…';
@@ -24459,7 +24498,7 @@ async function bcLoadGrowth(d){
     const u=new URL(v.link,location.origin);if(u.origin!==location.origin&&u.hostname!=='bamacoast.com'&&u.hostname!=='www.bamacoast.com')throw Error('Unexpected link destination.');
     const qr='https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=0&qzone=4&data='+encodeURIComponent(u.href);
     out.innerHTML='<textarea aria-label="Editable social post" rows="6" style="width:100%;margin-top:8px;box-sizing:border-box">'+bcSafe(v.copy)+'</textarea><div class="bc-actions"><button class="btn-sm" data-copy-post>Copy post</button><button class="btn-sm" data-copy-link>Copy link</button><a class="btn-sm" href="'+bcSafe(u.href)+'" target="_blank" rel="noopener">Preview page</a></div><details><summary>Scannable QR code</summary><img alt="Public campaign QR code" width="180" height="180" loading="lazy" src="'+bcSafe(qr)+'"></details>';
-    out.querySelector('[data-copy-post]').onclick=()=>bcGrowthCopy(out.querySelector('textarea').value);
+    out.querySelector('[data-copy-post]').onclick=()=>bcGrowthCopy(bcWithAccuracy(out.querySelector('textarea').value));
     out.querySelector('[data-copy-link]').onclick=()=>bcGrowthCopy(u.href);
    }catch(e){out.textContent=e.message;}finally{btn.disabled=false;}
   });
@@ -24487,7 +24526,7 @@ async function renderCampaignCenter(){
    <div class="bc-metrics">${metric(d.leadCount,'Total leads')}${metric(active,'Running sequences')}${metric(reminders,'Open reminders')}${metric(due,'Steps due')}</div>
    <div class="bc-columns bc-overview"><div class="bc-panel"><h3>Lead conversion funnel</h3><small>Site-wide page views (30 days): <b>${d.pageViews30==null?'Unavailable':Number(d.pageViews30).toLocaleString()}</b> · not unique visitors</small><div class="bc-funnel" style="margin-top:10px">${funnel}</div><small>Current leads at or beyond each stage, including imported contacts. This is a pipeline snapshot, not a historical conversion rate.</small></div>
    <div class="bc-panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>Campaigns</h3>${links}</div>${d.campaigns.slice(0,5).map(c=>`<div class="bc-row"><b>${bcSafe(c.name)}</b><small>${c.paused?'Paused':c.isDefault?'Built-in':c.trigger==='manual'?'Manual':'Enabled'} · ${c.stats.active} active</small></div>`).join('')||'<p>No campaigns yet.</p>'}</div></div>
-   ${bcPriorityHtml(d)}<div class="bc-panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>Daily marketing drafts</h3><button class="btn-sm" onclick="bcLoadGrowth(bcCenterData)">Refresh drafts</button></div><div id="bc-growth-drafts"></div><div class="bc-actions"><button class="btn-sm" onclick="showCrmSection('sec-content')">Email, articles &amp; market letters</button><button class="btn-sm" onclick="showCrmSection('sec-growth-campaigns')">Follow-up campaigns</button></div></div>
+   ${bcPriorityHtml(d)}${broker?'<div class="bc-panel"><h3>Automated distribution</h3><div id="bc-growth-automation"></div></div>':''}<div class="bc-panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>Daily marketing drafts</h3><button class="btn-sm" onclick="bcLoadGrowth(bcCenterData)">Refresh drafts</button></div><div id="bc-growth-drafts"></div><div class="bc-actions"><button class="btn-sm" onclick="showCrmSection('sec-content')">Email, articles &amp; market letters</button><button class="btn-sm" onclick="showCrmSection('sec-growth-campaigns')">Follow-up campaigns</button></div></div>
    <div class="bc-columns"><div class="bc-panel"><h3>Lead sources</h3>${Object.keys(d.growthAttribution||{}).length?'<details><summary>Growth campaign inquiries</summary>'+Object.entries(d.growthAttribution).map(([k,v])=>'<div class="bc-row">'+bcSafe(k.replace('bamacoast_growth_',''))+' <b>'+Number(v)+'</b></div>').join('')+'</details>':''}${Object.entries(d.sources).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([k,v])=>`<div class="bc-row">${bcSafe(k)} <b style="float:right">${v}</b></div>`).join('')||'No leads yet.'}<button class="btn-sm" onclick="showCrmSection('sec-prospect')">Find prospects & share links</button></div>
    <div class="bc-panel"><h3>Upcoming follow-ups</h3>${bcQueueRows(d,true)}<button class="btn-sm" onclick="showCrmSection('sec-growth-followups')">All follow-ups</button></div></div>
    <div class="bc-panel">${status} <button class="btn-sm" onclick="renderCampaignCenter()">Refresh</button></div></div>`;
@@ -24502,7 +24541,7 @@ async function renderCampaignCenter(){
    const q=el.querySelector('#bc-queue-search');q.value=bcQueueFilter;q.oninput=()=>{bcQueueFilter=q.value.toLowerCase().trim();bcQueuePage=0;bcPaintQueue();};bcPaintQueue();return;
   }
   bcBindActions(el,d);
-  if(overview){el.querySelectorAll("[data-growth-lead]").forEach(btn=>btn.onclick=()=>{const l=d.priority?.[Number(btn.dataset.growthLead)];if(l)bfOpenLead(l.id);});void bcLoadGrowth(d);}
+  if(overview){el.querySelectorAll("[data-growth-lead]").forEach(btn=>btn.onclick=()=>{const l=d.priority?.[Number(btn.dataset.growthLead)];if(l)bfOpenLead(l.id);});void bcLoadGrowth(d);void bcLoadAutomation();}
  }catch(e){el.innerHTML='<p>Lead generation could not be loaded.</p><button class="btn-sm" onclick="renderCampaignCenter()">Retry</button>';}
 }
 async function bcCreateDraft(kind){
