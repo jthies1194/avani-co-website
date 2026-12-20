@@ -16249,7 +16249,7 @@ async function spotlightCandidates(key){
  if(!q.ok)throw Error('MLS unavailable');
  return q.rows.map(spotlightRow).filter(Boolean);
 }
-const spotlight=require('./spotlights').install({app,siteIsPrivate,requireSession,getSetting,setSetting,growthDay,accuracy:GROWTH_ACCURACY,credit:GROWTH_IDX_CREDIT,storage:supabase?.storage||null,bucket:process.env.BC_SPOTLIGHT_BUCKET||'',fetchCandidates:()=>spotlightCandidates(),fetchExact:async key=>(await spotlightCandidates(key)).find(r=>r.key===key)});
+const spotlight=require('./spotlights').install({app,siteIsPrivate,requireSession,getSetting,setSetting,growthDay,accuracy:GROWTH_ACCURACY,credit:GROWTH_IDX_CREDIT,storage:supabase?.storage||null,bucket:process.env.BC_SPOTLIGHT_BUCKET||'bamacoast-spotlight-previews',autoProvision:true,fetchCandidates:()=>spotlightCandidates(),fetchExact:async key=>(await spotlightCandidates(key)).find(r=>r.key===key)});
 require('./google-growth').install({app,siteIsPrivate,requireSession,getSetting,setSetting,growthReserve,growthDay,accuracy:GROWTH_ACCURACY,checkTemplate:growthCheckTemplate,verifySpotlight:spotlight.verify});
 
 app.get('/homes/:slug', async (req, res, next) => {

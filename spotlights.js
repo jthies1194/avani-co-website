@@ -58,7 +58,18 @@ function install(d){
  const byteHash=buf=>crypto.createHash('sha256').update(buf).digest('hex');
  async function privateBucket(){
   if(!storage||!bucket||!/^[a-z0-9-]{3,63}$/.test(bucket))return null;
-  const {data,error}=await storage.getBucket(bucket);return !error&&data?.public===false?storage.from(bucket):null;
+  let result=await storage.getBucket(bucket);
+  // Provision only this new dedicated bucket, never modify any existing bucket.
+  if(result.error&&d.autoProvision===true&&bucket==='bamacoast-spotlight-previews'&&typeof storage.listBuckets==='function'){
+   const all=await storage.listBuckets();
+   if(all.error||!Array.isArray(all.data))return null;
+   if(!all.data.some(b=>b.id===bucket)){
+    const created=await storage.createBucket(bucket,{public:false,fileSizeLimit:8*1024*1024,allowedMimeTypes:['video/mp4','video/webm']});
+    if(created.error)return null;
+   }
+   result=await storage.getBucket(bucket);
+  }
+  return !result.error&&result.data?.public===false?storage.from(bucket):null;
  }
  const originOK=req=>req.headers.origin===ORIGIN&&String(req.headers['content-type']||'').startsWith('application/json');
  const broker=async(req,res)=>{res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});const sess=await requireSession(req,res);if(!sess)return null;if(sess.role!=='broker'){res.sendStatus(403);return null;}return sess;};
@@ -69,6 +80,7 @@ function install(d){
    const dow=new Date(day+'T12:00:00Z').getUTCDay();const rows=[1,3,6].includes(dow)?await fetchCandidates():[];const history=(old.history||[]).filter(h=>Date.parse(h.day+'T00:00:00Z')>=Date.parse(day+'T00:00:00Z')-65*DAY);
    const p=plan(day,history,rows);if(!p)return null;
    if(!await setSetting(STORE,{current:p,history:[...history,{identity:p.identity,day}].slice(-90)}))throw Error('Could not store spotlight');
+   if(d.autoProvision===true)await privateBucket().catch(()=>null);
    return p;})().finally(()=>running=null);return running;
  }
  async function verify(v){
@@ -95,6 +107,16 @@ function install(d){
    const store=await privateBucket();if(!store)return res.status(503).json({error:'Private spotlight storage has not been configured.'});
    const digest=byteHash(b),path='spotlights/'+p.queueId+'-'+digest.slice(0,16)+(v.mime==='video/mp4'?'.mp4':'.webm');
    const prev=await getSetting(mediaKey(p.queueId));if(prev?.hash===digest)return res.json({ok:true,unchanged:true});
+   // Never overwrite or proliferate historical versions: only one stored preview per day.
+   if(prev)return res.status(409).json({error:'A preview already exists for this spotlight. Use the stored preview or prepare a new topic.'});
+   // No unlimited storage: refuse additional uploads if the dedicated bucket reaches 25 files.
+   if(typeof store.list==='function'){
+    const listing=await store.list('spotlights',{limit:26});
+    if(listing.error||!Array.isArray(listing.data))return res.status(503).json({error:'Preview storage could not be checked.'});
+    const expired=bucket==='bamacoast-spotlight-previews'?listing.data.filter(f=>/^[a-f0-9]{24}-[a-f0-9]{16}\.(mp4|webm)$/.test(f.name)&&Number.isFinite(Date.parse(f.created_at))&&Date.parse(f.created_at)<Date.now()-14*DAY):[];
+    if(expired.length){const removed=await store.remove(expired.map(f=>'spotlights/'+f.name));if(removed.error)return res.status(503).json({error:'Could not expire temporary previews.'});}
+    if(listing.data.length-expired.length>=25)return res.status(409).json({error:'Private preview storage limit reached.'});
+   }
    const {error}=await store.upload(path,b,{contentType:v.mime,upsert:false,cacheControl:'0'});if(error)throw Error();
    if(!await setSetting(mediaKey(p.queueId),{path,hash:digest,mime:v.mime,at:new Date().toISOString()}))throw Error();
    res.json({ok:true});
