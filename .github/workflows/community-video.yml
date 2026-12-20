@@ -1,0 +1,72 @@
+name: BamaCoast daily community video
+on:
+  schedule:
+    - cron: '0 13 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/community-video.yml']
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: bamacoast-community-publication
+  cancel-in-progress: false
+jobs:
+  checked-publication:
+    if: github.repository_id == '1335283679' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      OMP_NUM_THREADS: '2'
+      HF_HUB_DISABLE_XET: '1'
+    steps:
+      - name: Checkout reviewed worker revision
+        shell: bash
+        run: |
+          git init source
+          git -C source remote add origin https://github.com/jthies1194/avani-co-website.git
+          git -C source fetch --depth 1 origin b8db2ccc3a46aa80626aa508e40a20fd3766ef6f
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = b8db2ccc3a46aa80626aa508e40a20fd3766ef6f
+          node source/community-worker-auth-test.cjs
+          node source/community-video-test.cjs
+      - name: Restore public voice model
+        uses: actions/cache/restore@v4
+        id: model-cache
+        with:
+          path: ${{ runner.temp }}/spotlight-model/hub
+          key: kokoro-82m-public-model-f3ff357-v1
+      - name: Provision pinned CPU media pipeline
+        shell: bash
+        run: |
+          export HF_HOME="$RUNNER_TEMP/spotlight-model"
+          echo "HF_HOME=$HF_HOME" >> "$GITHUB_ENV"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg espeak-ng fonts-dejavu-core
+          python3 -m venv "$RUNNER_TEMP/spotlight-venv"
+          source "$RUNNER_TEMP/spotlight-venv/bin/activate"
+          python -m pip install --disable-pip-version-check 'torch==2.6.0' --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --disable-pip-version-check 'kokoro==0.9.4' 'numpy==1.26.4' 'Pillow==11.3.0' 'reportlab==4.4.3' 'opencv-python-headless==4.11.0.86' 'zxing-cpp==2.2.0' 'huggingface-hub==0.34.4' 'transformers==4.55.4'
+          python -m pip install --disable-pip-version-check https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+          python -m pip check
+          python - <<'PY'
+          from huggingface_hub import hf_hub_download
+          for filename in ('config.json','kokoro-v1_0.pth','voices/am_fenrir.pt'):
+              try:
+                  hf_hub_download(repo_id='hexgrad/Kokoro-82M',filename=filename,local_files_only=True)
+              except Exception:
+                  hf_hub_download(repo_id='hexgrad/Kokoro-82M',filename=filename)
+          PY
+      - name: Save public model
+        if: steps.model-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/spotlight-model/hub
+          key: kokoro-82m-public-model-f3ff357-v1
+      - name: Render current licensed photographs, verify quality and publish
+        shell: bash
+        working-directory: source/scripts/community-video
+        run: |
+          source "$RUNNER_TEMP/spotlight-venv/bin/activate"
+          python run_community_video.py
