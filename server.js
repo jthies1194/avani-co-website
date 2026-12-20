@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v263';
+const SERVER_VERSION = 'v264';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -9959,6 +9959,109 @@ app.get('/api/crm/leads', async (req,res) => {
   if(sess.role==='admin')return res.status(403).json({error:'Not permitted.'});
   try { res.json({leads:await crmLeadRows(sess)}); } catch(e){res.status(500).json({error:'Could not load leads.'});}
 });
+/* Daily growth drafts: approved Baldwin public IDX only, no outbound sends.
+   Keep only public listing IDs in short-lived memory; existing list pages re-read MLS. */
+const GROWTH_TOPICS=[
+ {id:'new',title:'Fresh on the Baldwin market',filter:"PropertyType eq 'Residential'",order:'ListingContractDate desc',match:(r,now)=>Number.isFinite(Date.parse(r.ListingContractDate))&&Date.parse(r.ListingContractDate)>=now-7*86400000,hook:'Searching for a home on the Alabama Gulf Coast? Explore a selection of recently listed homes.'},
+ {id:'reductions',title:'Recently reduced prices',filter:"PropertyType eq 'Residential'",match:(r,now)=>Number(r.PreviousListPrice)>Number(r.ListPrice)&&Number(r.ListPrice)>0&&Number.isFinite(Date.parse(r.PriceChangeTimestamp))&&Date.parse(r.PriceChangeTimestamp)>=now-7*86400000,hook:'Looking for a new opportunity? Explore homes with a recently verified price reduction.'},
+ {id:'family',title:'Five-bedroom homes up to $400,000',filter:"PropertyType eq 'Residential' and BedroomsTotal ge 5 and ListPrice le 400000",match:r=>Number(r.BedroomsTotal)>=5&&Number(r.ListPrice)>0&&Number(r.ListPrice)<=400000,hook:'Need more room? Explore five-bedroom homes priced up to $400,000 in Baldwin County.'},
+ {id:'luxury',title:'Luxury homes on the Gulf Coast',filter:"PropertyType eq 'Residential' and ListPrice ge 1000000",match:r=>Number(r.ListPrice)>=1000000,hook:'Explore a selection of Gulf Coast homes priced at $1 million and above.'},
+ {id:'land',title:'Land and acreage',filter:"PropertyType eq 'Land'",match:r=>r.PropertyType==='Land',hook:'Looking for space to build or explore? Browse available Baldwin County land.'}
+];
+const GROWTH_CITIES=['gulf-shores','orange-beach','foley','fairhope','daphne','spanish-fort','elberta','robertsdale'];
+const growthDay=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const growthCity=day=>GROWTH_CITIES[Math.floor(Date.parse(day+'T12:00:00Z')/86400000)%GROWTH_CITIES.length]||'gulf-shores';
+function growthEvergreen(day){
+ const city=growthCity(day),label=city.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+ return [
+  {id:'seller',title:'Home value & selling strategy',path:'/?q=sell',hook:'Thinking about selling on the Alabama Gulf Coast? Request a personalized home valuation and discuss your options without pressure.'},
+  {id:'buyer',title:'Buyer matching & relocation',path:'/?q=buy',hook:'Planning a move to the Alabama Gulf Coast? Tell us what you are looking for and let us help narrow your search.'},
+  {id:'local',title:label+' community spotlight',path:'/homes/'+city,hook:'Curious about living in '+label+'? Explore the local real estate market and community information.'}
+ ];
+}
+let growthCache=null,growthJob=null,growthLastAttempt=0;
+async function growthRefresh(){
+ const day=growthDay();
+ if(growthCache?.day===day&&growthCache.feed==='ready')return growthCache;
+ if(growthJob)return growthJob;
+ if(growthCache?.day===day&&Date.now()-growthLastAttempt<30*60000)return growthCache;
+ growthLastAttempt=Date.now();
+ growthJob=(async()=>{
+  const src=mlsSourceById('baldwin'),now=Date.now();
+  const evergreen=growthEvergreen(day);
+  const drafts=src?await Promise.all(GROWTH_TOPICS.map(async t=>{
+   try{
+    const q=await mlsFetchOne(src,{$filter:mlsWithCounty(ACTIVE_ONLY+' and '+t.filter),$orderby:t.order||'ModificationTimestamp desc',$top:24});
+    if(!q.ok)return {id:t.id,title:t.title,state:'unavailable'};
+    const seen=new Set(),keys=[];
+    for(const r of q.rows){
+     if(r.StandardStatus!=='Active'||!mlsCovered(r)||!mlsDisplayable(r)||isLeaseType(r.PropertyType)||!t.match(r,now))continue;
+     const k=String(r.ListingKey||''),identity=mlsDedupeKey(r)||k;
+     if(!k||k.length>64||seen.has(identity))continue;
+     seen.add(identity);keys.push(k);if(keys.length>=8)break;
+    }
+    return {id:t.id,title:t.title,hook:t.hook,keys,state:keys.length?'ready':'empty'};
+   }catch(e){return {id:t.id,title:t.title,state:'unavailable'};}
+  })):GROWTH_TOPICS.map(t=>({id:t.id,title:t.title,state:'unavailable'}));
+  return growthCache={day,checkedAt:new Date().toISOString(),feed:drafts.some(t=>t.state==='unavailable')?'partial':'ready',drafts:[...drafts,...evergreen.map(t=>({...t,state:'ready'}))]};
+ })().finally(()=>{growthJob=null;});
+ return growthJob;
+}
+const growthTimer=setInterval(()=>{growthRefresh().catch(()=>{});},30*60000);growthTimer.unref?.();
+const growthStartup=setTimeout(()=>{growthRefresh().catch(()=>{});},60000);growthStartup.unref?.();
+function growthLeadPriority(leads){
+ return leads.filter(l=>l.id&&!l.unsubscribed&&!l.doNotContact&&!['closed','lost','dead','archived'].includes(String(l.stage||'').toLowerCase())).map(l=>{
+  const {score,band}=leadScore(l),why=scoreWhy(l,2),last=Date.parse(l.lastActivity||l.createdAt||'');
+  const recent=Number.isFinite(last)&&Date.now()-last<14*86400000;
+  const rem=(l.drip?.reminders||[]).filter(r=>!r.completedAt).length;
+  const isNew=String(l.stage||'New')==='New'&&recent;
+  const type=l.type==='seller'||triggerForSource(l.source)==='value'?'Seller':l.type==='buyer'?'Buyer':'Contact';
+  const suggested=l.drip?.campaignId?'Existing sequence — review before changing':type==='Seller'?'Seller valuation / nurture':type==='Buyer'?'Buyer welcome / matching alerts':'Review goals before enrollment';
+  const action=l.lane==='conversation'?'Continue personal conversation':rem?'Complete open follow-up':isNew?'Review new inquiry':score>=40?'Review recent interest':'Review contact';
+  return {id:l.id,name:l.name||'Unnamed',score,band:band.label,why,suggested,lastAt:l.lastActivity||l.createdAt||null,action,type,rem,recent,isNew,conversation:l.lane==='conversation'};
+ }).filter(x=>x.isNew||x.rem||x.conversation||(x.recent&&x.score>=40)).sort((a,b)=>Number(b.conversation)-Number(a.conversation)||Number(b.rem>0)-Number(a.rem>0)||b.score-a.score||String(b.lastAt||'').localeCompare(String(a.lastAt||''))).slice(0,12);
+}
+function growthAttribution(leads){
+ const out=Object.create(null);
+ for(const l of leads){const f=l.campaign?.first||l.campaign;const k=String(f?.utm_campaign||'');if(k.startsWith('bamacoast_growth_'))out[k]=(out[k]||0)+1;}
+ return out;
+}
+app.get('/api/crm/growth-drafts',async(req,res)=>{
+ res.set('Cache-Control','no-store');const sess=await requireSession(req,res);if(!sess)return;
+ if(!bboAuthorized(sess))return res.status(403).json({error:'Broker or agent only.'});
+ try{const data=await growthRefresh();res.json({...data,drafts:data.drafts.map(({keys,...d})=>({...d,count:keys?.length||0}))});}
+ catch(e){res.status(503).json({error:'Drafts temporarily unavailable.'});}
+});
+app.post('/api/crm/growth-link',async(req,res)=>{
+ res.set('Cache-Control','no-store');const sess=await requireSession(req,res);if(!sess)return;
+ if(!bboAuthorized(sess))return res.status(403).json({error:'Broker or agent only.'});
+ try{
+  const data=await growthRefresh(),d=data.drafts.find(x=>x.id===req.body?.id);
+  if(!d||d.state!=='ready'||data.day!==growthDay())return res.status(409).json({error:'Draft not available. Refresh first.'});
+  const campaign='bamacoast_growth_'+d.id+'_'+data.day;
+  const agent=slugify(sess.name||''),url=new URL(d.path||'/',PUBLIC_ORIGIN);
+  if(d.keys){
+   const src=mlsSourceById('baldwin'),t=GROWTH_TOPICS.find(x=>x.id===d.id);
+   if(!src||!t)return res.status(503).json({error:'Baldwin feed unavailable.'});
+   const f=d.keys.map(k=>'ListingKey eq '+bboQuote(k)).join(' or ');
+   const r=await mlsFetchOne(src,{$filter:mlsWithCounty(ACTIVE_ONLY+' and ('+f+')'),$top:24});
+   if(!r.ok)return res.status(503).json({error:'Listings could not be rechecked.'});
+   const keys=[...new Set(r.rows.filter(x=>d.keys.includes(String(x.ListingKey))&&x.StandardStatus==='Active'&&mlsCovered(x)&&mlsDisplayable(x)&&!isLeaseType(x.PropertyType)&&t.match(x,Date.now())).map(x=>String(x.ListingKey)))];
+   if(!keys.length)return res.status(409).json({error:'No matching active listings remain.'});
+   // Immutable list ID for this agent, date, topic and current matching keys.
+   const id='lg'+crypto.createHash('sha256').update(JSON.stringify([sess.agentId,campaign,keys.sort()])).digest('hex').slice(0,24);
+   const rec={id,keys,label:d.title,note:'Selected listings as of '+data.day+'. Current details and availability are shown on this page.',agentId:sess.agentId,agentName:sess.name||'',agentSlug:agent,audience:null,createdAt:new Date().toISOString(),growthCampaign:campaign};
+   if(!await mustSet(res,LIST_KEY(id),rec))return;
+   url.pathname='/list/'+id;
+  }
+  if(agent)url.searchParams.set('agent',agent);
+  url.searchParams.set('utm_source','facebook');url.searchParams.set('utm_medium','organic_social');url.searchParams.set('utm_campaign',campaign);
+  const link=url.href;
+  const copy=d.hook+'\n\nExplore details and current availability: '+link+'\n\n'+(sess.name||BROKERAGE_NAME)+' | '+BROKERAGE_NAME+' | '+BROKERAGE_PHONE+'\nEqual Housing Opportunity.';
+  res.json({link,copy,campaign});
+ }catch(e){res.status(503).json({error:'Could not prepare link. No message was sent.'});}
+});
+
 app.get('/api/crm/campaign-center', async (req,res) => {
   const sess=await requireSession(req,res); if(!sess)return;
   if(sess.role==='admin')return res.status(403).json({error:'Not permitted.'});
@@ -9995,7 +10098,7 @@ app.get('/api/crm/campaign-center', async (req,res) => {
       const {data,error}=await supabase.from(KV_TABLE).select('key,value').in('key',days.map(day=>PV_PREFIX+day));
       if(!error) pageViews30=(data||[]).reduce((n,r)=>n+(Number(r.value?.total)||0),0)+days.reduce((n,day)=>n+(Number(PV_BUFFER[day]?.total)||0),0);
     }catch(e){}
-    res.json({pageViews30,campaigns:campaigns.map(c=>({...c,stats:tally[c.id]||{enrolled:0,active:0,due:0,reminders:0}})),queue,sources,stages,leadCount:leads.length,system:{mailer:!!mailer,marketingReady:MARKETING_READY,lastAt:DRIP_LAST_AT,lastSent:DRIP_LAST_SENT,error:DRIP_LAST_ERR?'Check follow-up diagnostics.':''}});
+    res.json({pageViews30,priority:growthLeadPriority(leads),growthAttribution:growthAttribution(leads),campaigns:campaigns.map(c=>({...c,stats:tally[c.id]||{enrolled:0,active:0,due:0,reminders:0}})),queue,sources,stages,leadCount:leads.length,system:{mailer:!!mailer,marketingReady:MARKETING_READY,lastAt:DRIP_LAST_AT,lastSent:DRIP_LAST_SENT,error:DRIP_LAST_ERR?'Check follow-up diagnostics.':''}});
   }catch(e){res.status(500).json({error:'Could not load campaigns.'});}
 });
 app.post('/api/crm/campaign-pause',async(req,res)=>{
@@ -14331,10 +14434,13 @@ app.post('/api/listing-inquiry', async (req, res) => {
   }
 
   const who = await agentBySlugFull(String(b.agent || '').trim());
+  let growthCampaign=null;
+  if(listIdOk(b.list)){try{const rec=await getSetting(LIST_KEY(b.list));if(rec?.growthCampaign&&rec.keys?.includes(key))growthCampaign=cleanCampaign({utm_source:'facebook',utm_medium:'organic_social',utm_campaign:rec.growthCampaign});}catch(e){}}
   const lead = {
     id: 'lead_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
     name, email, phone, message,
     source: 'listing',
+    ...(growthCampaign?{campaign:growthCampaign}:{}),
     mlsKey: key, mlsNumber, listingLabel,
     stage: 'New', notes: '',
     /* Attribution decides assignment, or it is decoration. Whoever's link this
@@ -14581,6 +14687,7 @@ app.get('/list/:id', async (req, res, next) => {
       const r = await mlsFindByKey(k);
       if (!r) continue;
       if (!mlsDisplayable(r)) continue;                 // s.18.2.3 seller opt-out
+      if (rec.growthCampaign && r.StandardStatus !== 'Active') continue;
       if (!sess && !publicStatus(r.StandardStatus)) continue;
       mlsApplyAddressOptOut(r);
       rows.push(r);
@@ -15288,7 +15395,7 @@ ${/* ⚠ A list that cannot be passed on is a dead end of a different kind. The
     var d = {
       name: f.name.value, email: f.email.value, phone: f.phone.value,
       message: f.message.value, website: f.website.value,
-      key: f.getAttribute('data-key'), agent: AGENT
+      key: f.getAttribute('data-key'), agent: AGENT, list: ${JSON.stringify(rec.id)}
     };
     if(!d.name.trim()){ say.textContent = 'Please tell us your name.'; return; }
     if(!d.email.trim() && !d.phone.trim()){
