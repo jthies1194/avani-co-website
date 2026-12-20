@@ -16240,7 +16240,7 @@ function spotlightRow(r){
   const photoCount=photoURLs.length;
   const baths=(r.BathroomsFull!=null&&r.BathroomsHalf!=null)?Number(r.BathroomsFull)+0.5*Number(r.BathroomsHalf):null;
   const key=String(r.ListingKey||'');
-  return {key,identity:growthHash(String(mlsDedupeKey(r)||key)),status:r.StandardStatus,house,addressVisible,constructionUncertain:uncertain,price:Number(r.ListPrice),beds:Number(r.BedroomsTotal)||0,baths,sqft:Number(r.LivingArea)||0,address:String(r.UnparsedAddress||'')+', '+String(r.City||''),city:String(r.City||''),credit:listingCredit(r),photoCount,photoFingerprint:growthHash(JSON.stringify(photoURLs)),modified:String(r.ModificationTimestamp||'')};
+  return {key,identity:growthHash(String(mlsDedupeKey(r)||key)),status:r.StandardStatus,house,addressVisible,constructionUncertain:uncertain,price:Number(r.ListPrice),beds:Number(r.BedroomsTotal)||0,baths,sqft:Number(r.LivingArea)||0,address:String(r.UnparsedAddress||'')+', '+String(r.City||''),city:String(r.City||''),credit:listingCredit(r),photoCount,photoFingerprint:growthHash(JSON.stringify(photoURLs)),photoDigests:photoURLs.map(u=>growthHash(JSON.stringify(u))),modified:String(r.ModificationTimestamp||'')};
 }
 async function spotlightCandidates(key){
  const src=mlsSourceById('baldwin');if(!src)throw Error('MLS unavailable');

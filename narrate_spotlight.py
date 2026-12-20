@@ -12,15 +12,15 @@ def main():
     try:
         from kokoro import KPipeline
         pipeline=KPipeline(lang_code='a',repo_id='hexgrad/Kokoro-82M')
-        clips=[np.asarray(audio,dtype=np.float32) for _,_,audio in pipeline(text,voice='am_fenrir',speed=1.0) if audio is not None]
+        clips=[np.asarray(audio.detach().cpu() if hasattr(audio,'detach') else audio,dtype=np.float32) for _,_,audio in pipeline(text,voice='am_fenrir',speed=1.0) if audio is not None]
         if not clips or any(not np.all(np.isfinite(c)) for c in clips):raise ValueError('No valid audio')
         samples=np.concatenate(clips);seconds=len(samples)/24000
-        if not 22<=seconds<=42:raise ValueError('Narration outside target duration; revise script')
+        if not 22<=seconds<=42:raise ValueError(f'Narration duration {seconds:.2f}s outside target; revise script')
         if np.sqrt(np.mean(samples*samples))<.005:raise ValueError('Silent narration')
         a.output.parent.mkdir(parents=True,exist_ok=True)
         with wave.open(str(a.output),'wb') as f:
             f.setnchannels(1);f.setsampwidth(2);f.setframerate(24000);f.writeframes((np.clip(samples,-.98,.98)*32767).astype('<i2').tobytes())
         print('Natural voice generated:',round(seconds,2),'seconds')
     except Exception as exc:
-        raise SystemExit('HOLD: approved offline Kokoro/Fenrir runtime unavailable or narration failed validation. No fallback generated.') from None
+        raise SystemExit('HOLD: natural narration failed ('+type(exc).__name__+'). '+(str(exc)[:180] if os.environ.get('BC_SYNTHETIC_TEST')=='1' else 'No fallback generated.')) from None
 if __name__=='__main__':main()

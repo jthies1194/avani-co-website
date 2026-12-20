@@ -2,7 +2,8 @@
 Never publishes or uploads artifacts. Validates fresh natural voice and QR decoder."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import json, subprocess, sys, hashlib
+import json, subprocess, sys, hashlib, os
+os.environ['BC_SYNTHETIC_TEST']='1'
 from PIL import Image, ImageDraw
 import cv2
 ROOT=Path(__file__).resolve().parent

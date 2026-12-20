@@ -71,7 +71,26 @@ function install(d){
   }
   return !result.error&&result.data?.public===false?storage.from(bucket):null;
  }
- const originOK=req=>req.headers.origin===ORIGIN&&String(req.headers['content-type']||'').startsWith('application/json');
+ const workerOK=(req)=>{
+   const secret=d.workerToken||process.env.BC_SPOTLIGHT_WORKER_TOKEN||'';
+   const actual=String(req.headers.authorization||'');
+   if(!/^[a-f0-9]{64}$/i.test(secret)||!/^Bearer [a-f0-9]{64}$/i.test(actual))return false;
+   return crypto.timingSafeEqual(Buffer.from(actual.slice(7)),Buffer.from(secret));
+  };
+  const workerGrant=(p)=>{
+   // One-time explicit rights grants. No IDX permission is inferred. Exact photo URLs,
+   // a documented permission record and validity date are required for the worker.
+   let grants;try{grants=JSON.parse(d.workerGrants||process.env.BC_SPOTLIGHT_MEDIA_GRANTS||'[]');}catch{return null;}
+   if(!Array.isArray(grants))return null;
+   const g=grants.find(g=>g&&g.identity===p.identity&&typeof g.evidence==='string'&&g.evidence.length>=12&&g.evidence.length<=500&&g.license==='social-video'&&Date.parse(g.expires)>Date.now()&&g.cameraReady===true);
+   if(!g||!Array.isArray(g.photos)||g.photos.length<8||g.photos.length>12||new Set(g.photos).size!==g.photos.length)return null;
+   if(g.photos.some(x=>typeof x!=='string'||!/^https:\/\//.test(x)||x.length>2000))return null;
+   if(p.listing&&(!Array.isArray(p.listing.photoDigests)||g.photos.some(u=>!p.listing.photoDigests.includes(hash(u)))))return null;
+   const source=p.listing?link(p,'youtube'):p.source;
+   if(!source)return null;
+   return {photos:g.photos,evidence:g.evidence,source,credit:p.listing?.credit||clean(g.credit),expires:g.expires};
+  };
+  const originOK=req=>req.headers.origin===ORIGIN&&String(req.headers['content-type']||'').startsWith('application/json');
  const broker=async(req,res)=>{res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});const sess=await requireSession(req,res);if(!sess)return null;if(sess.role!=='broker'){res.sendStatus(403);return null;}return sess;};
 
  async function sweep(){
@@ -97,8 +116,32 @@ function install(d){
   res.set('Cache-Control','no-store');const s=await requireSession(req,res);if(!s)return;if(s.role!=='broker')return res.sendStatus(403);
   try{const p=await sweep();res.json({spotlight:p?describe(p,accuracy,credit):null,state:p?'needs-media-and-review':'no-candidate',renderer:'external scheduled preparation; no automatic upload'});}catch{res.status(503).json({error:'Spotlight preparation unavailable. No publication attempted.'});}
  });
+ app.get('/api/internal/spotlight-worker',async(req,res)=>{
+  res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
+  if(!workerOK(req))return res.sendStatus(403);
+  try{
+   const p=await sweep();if(!p)return res.json({state:'hold-no-candidate'});
+   if(await getSetting(mediaKey(p.queueId)))return res.json({state:'already-staged'});
+   const g=workerGrant(p);if(!g||!g.credit)return res.json({state:'hold-media-rights'});
+   if(p.listing){const current=await fetchExact(p.listing.key);if(!eligible(current)||fingerprint(current)!==p.fingerprint)return res.json({state:'hold-stale-listing'});}
+   return res.json({state:'ready-private',spotlight:describe(p,accuracy,credit),media:g});
+  }catch{return res.status(503).json({state:'hold-data-error'});}
+ });
+ app.post('/api/internal/spotlight-worker',async(req,res)=>{
+  res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
+  if(!workerOK(req))return res.sendStatus(403);
+  if(!String(req.headers['content-type']||'').startsWith('application/json'))return res.sendStatus(400);
+  try{const p=(await read()).current;const g=p&&workerGrant(p);
+  if(!p||!g||!g.credit||p.day!==growthDay()||req.body?.spotlightId!==p.queueId)return res.status(409).json({state:'hold-rights-or-stale'});
+  if(p.listing){const current=await fetchExact(p.listing.key);if(!eligible(current)||fingerprint(current)!==p.fingerprint)return res.status(409).json({state:'hold-stale-listing'});}
+  return await stage(req,res);
+  }catch{return res.status(503).json({state:'hold-data-error'});}
+ });
  app.post('/api/crm/spotlights/preview',async(req,res)=>{
   if(!await broker(req,res))return;if(!originOK(req))return res.sendStatus(400);
+  return stage(req,res);
+ });
+ async function stage(req,res){
   if(await siteIsPrivate())return res.status(409).json({error:'Website is private.'});
   try{const p=(await read()).current,v=req.body||{};
    if(!p||p.day!==growthDay()||v.spotlightId!==p.queueId||!mimeOK(v.mime)||typeof v.media!=='string'||v.media.length>11*1024*1024||! /^[a-zA-Z0-9+/]+={0,2}$/.test(v.media))return res.status(400).json({error:'Invalid or stale preview.'});
@@ -121,7 +164,7 @@ function install(d){
    if(!await setSetting(mediaKey(p.queueId),{path,hash:digest,mime:v.mime,at:new Date().toISOString()}))throw Error();
    res.json({ok:true});
   }catch{return res.status(503).json({error:'Private preview could not be stored; no upload to YouTube was attempted.'});}
- });
+ }
  app.get('/api/crm/spotlights/preview',async(req,res)=>{
   if(!await broker(req,res))return;
   try{const p=(await read()).current;if(!p||p.day!==growthDay())return res.sendStatus(404);
