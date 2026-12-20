@@ -3,7 +3,7 @@
 import os,re,json,time,hashlib,base64,subprocess,sys,io
 from pathlib import Path
 from urllib.request import Request,build_opener,HTTPRedirectHandler
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlencode
 from tempfile import TemporaryDirectory
 from PIL import Image
 from render_spotlight import verify_qr
@@ -24,11 +24,19 @@ def get(url,token=None,data=None,limit=1024*1024,timeout=45):
         result=r.read(limit+1)
     if len(result)>limit:raise ValueError('response exceeds bound')
     return result
+def identity():
+    url=os.environ.get('ACTIONS_ID_TOKEN_REQUEST_URL','')
+    bearer=os.environ.get('ACTIONS_ID_TOKEN_REQUEST_TOKEN','')
+    u=urlparse(url)
+    if u.scheme!='https' or not u.hostname or not u.hostname.endswith('.actions.githubusercontent.com') or not bearer:raise ValueError('Missing GitHub hosted workflow identity')
+    query=('&' if u.query else '?')+urlencode({'audience':API})
+    with opener.open(Request(url+query,headers={'Authorization':'Bearer '+bearer,'Accept':'application/json'}),timeout=30) as r:
+        value=json.loads(r.read(30000))['value']
+    if not re.fullmatch(r'[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+',value):raise ValueError('Unexpected identity')
+    return value
 def main():
-    token=os.environ.get('BC_COMMUNITY_VIDEO_WORKER_TOKEN','')
-    if not re.fullmatch('[a-fA-F0-9]{64}',token):raise ValueError('missing scoped token')
     for _ in range(30):
-        job=json.loads(get(API,token))
+        job=json.loads(get(API,identity()))
         if job['state']!='preparing':break
         time.sleep(10)
     if job['state'] in ('already-attempted','already-staged'):
@@ -56,7 +64,7 @@ def main():
         proof['qrVerified']=verify_qr(out,proof['duration'],job['url'])
         data=out.read_bytes()
         if not proof['qrVerified'] or hashlib.sha256(data).hexdigest()!=proof['sha256']:raise ValueError('QR or render hash failed')
-        result=json.loads(get(API,token,{'id':job['id'],'media':base64.b64encode(data).decode(),'proof':proof},timeout=240))
+        result=json.loads(get(API,identity(),{'id':job['id'],'media':base64.b64encode(data).decode(),'proof':proof},timeout=240))
         if result.get('state')!='accepted' or result.get('privacy')!='public' or not re.fullmatch('[a-zA-Z0-9_-]{11}',result.get('id') or ''):raise ValueError('Public upload not confirmed: '+str(result.get('state')))
         print('PUBLIC https://www.youtube.com/shorts/'+result['id'])
 if __name__=='__main__':

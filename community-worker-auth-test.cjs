@@ -1,0 +1,8 @@
+const assert=require('node:assert/strict'),crypto=require('node:crypto'),{verifier,ISS,AUD,REPO,WF}=require('./community-worker-auth');
+const {privateKey,publicKey}=crypto.generateKeyPairSync('rsa',{modulusLength:2048});
+const jwk={...publicKey.export({format:'jwk'}),kid:'fixture',alg:'RS256',use:'sig'};
+const now=1760000000;
+const claims={iss:ISS,aud:AUD,repository:REPO,repository_id:'1335283679',repository_owner_id:'317374797',ref:'refs/heads/main',workflow_ref:WF,runner_environment:'github-hosted',event_name:'schedule',iat:now,nbf:now,exp:now+300};
+function token(change={},head={}){const b=o=>Buffer.from(JSON.stringify(o)).toString('base64url');const x=b({alg:'RS256',kid:'fixture',...head})+'.'+b({...claims,...change});return 'Bearer '+x+'.'+crypto.sign('RSA-SHA256',Buffer.from(x),privateKey).toString('base64url');}
+const check=verifier(async (u,o)=>{assert.equal(u,ISS+'/.well-known/jwks');assert.equal(o.redirect,'error');return {ok:true,text:async()=>JSON.stringify({keys:[jwk]})}},()=>now*1000);
+(async()=>{assert.equal(await check(token()),true);for(const change of [{repository_id:'other'}, {workflow_ref:'other'}, {ref:'refs/heads/fork'}, {aud:'other'}, {event_name:'pull_request'}, {exp:now-1},{runner_environment:'self-hosted'}])assert.equal(await check(token(change)),false);assert.equal(await check(token({}, {alg:'none'})),false);const t=token();assert.equal(await check(t.slice(0,-3)+'aaa'),false);console.log('PASS: verified RSA signature, exact repository/workflow/ref/runner/audience/trigger and expiration; forged and fork tokens rejected.');})().catch(e=>{console.error(e);process.exitCode=1});

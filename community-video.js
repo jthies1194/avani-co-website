@@ -7,9 +7,9 @@ const licenseOk=v=>['CC BY 4.0','CC BY 3.0','CC0'].includes(v.license);
 const clean=v=>String(v||'').replace(/[<>\r\n]/g,' ').trim();
 function install(d){
  const {app,getSetting,setSetting,growthReserve,growthDay,siteIsPrivate,accuracy,storage,bucket,photos}=d;
- const settings=d.env||process.env;
- const enabled=()=>settings.BC_COMMUNITY_VIDEO_AUTO==='enabled'&&/^[a-f0-9]{64}$/i.test(settings.BC_COMMUNITY_VIDEO_WORKER_TOKEN||'');
- const auth=req=>{const token=settings.BC_COMMUNITY_VIDEO_WORKER_TOKEN||'',a=String(req.headers.authorization||'');return enabled()&&/^Bearer [a-f0-9]{64}$/i.test(a)&&crypto.timingSafeEqual(Buffer.from(a),Buffer.from('Bearer '+token));};
+ const verifyWorker=d.verifyWorker||require('./community-worker-auth').verifier();
+ const enabled=async()=> (await getSetting('growthControl:communityVideoEnabled'))?.enabled===true;
+ const auth=async req=>await enabled()&&await verifyWorker(req.headers.authorization);
  const key=day=>'growthControl:communityVideo:'+day;
  const link=day=>'https://bamacoast.com/discover?utm_source=youtube&utm_medium=organic_social&utm_campaign=community_'+day;
  const id=(day,items)=>'community-'+hash(JSON.stringify([day,items.map(x=>x.sha)])).slice(0,24);
@@ -28,7 +28,7 @@ function install(d){
   const out=[],seen=async k=>!!await getSetting('communityVideoPhoto:'+k);
   const offset=Number(day.slice(-2))%cities.length;
   for(let i=0;i<cities.length&&out.length<6;i++){
-   if(day!==growthDay()||!enabled()||await siteIsPrivate())return null;
+   if(day!==growthDay()||!await enabled()||await siteIsPrivate())return null;
    const city=cities[(i+offset)%cities.length];
    const p=await photos.discover({topic:'local',city,history:[...history,...out],seen,localVideo:true});
    if(!p)continue;
@@ -43,7 +43,7 @@ function install(d){
  const noStore=res=>res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
  function publicJob(j){return {state:j.state==='ready'?'ready':'already-staged',id:j.id,day:j.day,url:j.url,photos:j.photos.map(v=>({title:v.title,city:v.city,author:v.author,license:v.license,licenseUrl:v.licenseUrl,sourceUrl:v.sourceUrl,downloadUrl:v.downloadUrl,sha:v.sha}))};}
  app.get(ROUTE,async(req,res)=>{
-  noStore(res);if(!auth(req))return res.status(403).json({state:'disabled'});
+  noStore(res);if(!await auth(req))return res.status(403).json({state:'disabled'});
   try{if(await siteIsPrivate())return res.status(409).json({state:'private-site'});
    const day=growthDay();if(await getSetting('growthDispatch:youtube:daily:'+day))return res.json({state:'already-attempted'});
    const job=await getSetting(key(day));if(await validJob(job))return res.json(publicJob(job));
@@ -65,7 +65,7 @@ function install(d){
   return !!await setSetting(key(job.day),{...job,state:'staged',sha,path,proof,stagedAt:new Date().toISOString()});
  }
  app.post(ROUTE,async(req,res)=>{
-  noStore(res);if(!auth(req))return res.status(403).json({state:'disabled'});
+  noStore(res);if(!await auth(req))return res.status(403).json({state:'disabled'});
   try{if(await siteIsPrivate())return res.status(409).json({state:'private-site'});
    const j=await getSetting(key(growthDay())),v=req.body;
    if(!j||v?.id!==j.id||typeof v.media!=='string'||v.media.length>11*1024*1024||!/^([A-Za-z0-9+/]+)={0,2}$/.test(v.media))return res.status(400).json({state:'invalid'});
@@ -75,7 +75,7 @@ function install(d){
   }catch{return res.status(503).json({state:'unconfirmed'});}
  });
  async function media(j){
-  if(!enabled()||await siteIsPrivate()||!await validJob(j)||j.state!=='staged'||j.path!=='community/'+j.id+'.mp4'||!await privateBucket())return null;
+  if(!await enabled()||await siteIsPrivate()||!await validJob(j)||j.state!=='staged'||j.path!=='community/'+j.id+'.mp4'||!await privateBucket())return null;
   const r=await storage.from(bucket).download(j.path);if(r.error||!r.data)return null;
   const b=Buffer.from(await r.data.arrayBuffer());return allowedVideo(b)&&hash(b)===j.sha?b:null;
  }

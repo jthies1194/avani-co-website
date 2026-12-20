@@ -1,19 +1,20 @@
 const assert=require('node:assert/strict'),crypto=require('node:crypto'),{install}=require('./community-video'),{install:google,seal,CHANNEL}=require('./google-growth');
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 const db=new Map(),files=new Map(),routes=new Map();let day='2026-12-20',priv=false,bucketPublic=false,provider='public',uploads=0,i=0;
-const auth='Bearer '+'a'.repeat(64),env={BC_COMMUNITY_VIDEO_AUTO:'enabled',BC_COMMUNITY_VIDEO_WORKER_TOKEN:'a'.repeat(64)};
+const auth='Bearer '+'a'.repeat(64),env={};
+db.set('growthControl:communityVideoEnabled',{enabled:true});
 const photoBytes=new Map();
 const photos={meta:v=>v,discover:async({city})=>{const bytes=Buffer.from('mock photo '+(++i)),sha=hash(bytes);photoBytes.set(sha,bytes);return {bytes,sha,pageId:i,title:city+' Alabama beach.jpg',author:'Fixture',license:'CC BY 4.0',licenseUrl:'https://creativecommons.org/licenses/by/4.0/',sourceUrl:'https://commons.wikimedia.org/wiki/File:fixture'+i,downloadUrl:'https://upload.wikimedia.org/wikipedia/commons/test'+i,fingerprint:String(i)}},retrieve:async p=>({bytes:photoBytes.get(p.sha)})};
 const cfg={id:'fixture',secret:'fixture',key:Buffer.alloc(32,1)};
 db.set('growthControl:google:youtube',{sealed:seal({refresh:'fixture'},cfg,'youtube'),clientHash:hash(cfg.id)});
-const d={app:{get:(k,f)=>routes.set('GET '+k,f),post:(k,f)=>routes.set('POST '+k,f)},getSetting:async k=>db.get(k),setSetting:async(k,v)=>{db.set(k,v);return true},growthReserve:async(k,v)=>{if(db.has(k))return false;db.set(k,{state:'claimed',...v});return true},growthDay:()=>day,siteIsPrivate:async()=>priv,accuracy:'Accuracy statement',env,photos,bucket:'fixture',storage:{getBucket:async()=>({data:{public:bucketPublic}}),from:()=>({upload:async(path,b)=>{files.set(path,b);return{}},download:async path=>({data:{arrayBuffer:async()=>Uint8Array.from(files.get(path)).buffer}})})}};
+const d={app:{get:(k,f)=>routes.set('GET '+k,f),post:(k,f)=>routes.set('POST '+k,f)},getSetting:async k=>db.get(k),setSetting:async(k,v)=>{db.set(k,v);return true},growthReserve:async(k,v)=>{if(db.has(k))return false;db.set(k,{state:'claimed',...v});return true},growthDay:()=>day,siteIsPrivate:async()=>priv,accuracy:'Accuracy statement',env,verifyWorker:async a=>a===auth,photos,bucket:'fixture',storage:{getBucket:async()=>({data:{public:bucketPublic}}),from:()=>({upload:async(path,b)=>{files.set(path,b);return{}},download:async path=>({data:{arrayBuffer:async()=>Uint8Array.from(files.get(path)).buffer}})})}};
 let g;const c=install({...d,publish:()=>g.autoPublish()});
 const mock=(body,headers={})=>({ok:true,status:200,json:async()=>body,headers:{get:k=>headers[k]}});
 g=google({...d,checkTemplate:()=>true,config:()=>cfg,verifySpotlight:c.verify,autoCandidate:c.autoCandidate,fetch:async(url,opt)=>{if(url.endsWith('/token'))return mock({access_token:'fixture'});if(url.includes('/channels?'))return mock({items:[{id:CHANNEL}]});if(url.includes('uploadType=resumable')){assert.equal(JSON.parse(opt.body).status.privacyStatus,'public');uploads++;return mock({},{location:'https://youtube.googleapis.com/upload/youtube/v3/videos?upload_id=fixture'});}if(url.includes('upload_id=fixture'))return mock({id:'abcdefghijk',snippet:{channelId:CHANNEL},status:{privacyStatus:provider}});throw Error('Unexpected request');}});
 async function call(method,body,authorization=auth){const r={code:200,set(){},status(n){this.code=n;return this},json(x){this.body=x;return this}};await routes.get(method+' /api/internal/community-video')({headers:{authorization},body},r);return r;}
 (async()=>{
  assert.equal((await call('GET',{},'Bearer wrong')).code,403);
- env.BC_COMMUNITY_VIDEO_AUTO='disabled';assert.equal((await call('GET')).code,403);env.BC_COMMUNITY_VIDEO_AUTO='enabled';
+ db.set('growthControl:communityVideoEnabled',{enabled:false});assert.equal((await call('GET')).code,403);db.set('growthControl:communityVideoEnabled',{enabled:true});
  priv=true;assert.equal((await call('GET')).code,409);priv=false;
  assert.equal((await call('GET')).body.state,'preparing');await new Promise(r=>setImmediate(r));
  const job=(await call('GET')).body;assert.equal(job.state,'ready');assert.equal(job.photos.length,6);
