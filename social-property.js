@@ -1,6 +1,6 @@
 'use strict';
 const crypto=require('node:crypto');
-const reach=require('./growth-intelligence');
+const reach=require('./growth-intelligence'), relocation=require('./growth-relocation');
 const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
 const fmt=n=>Number(n).toLocaleString('en-US');
 const clean=x=>String(x||'').replace(/[<>\r\n]/g,' ').trim().slice(0,140);
@@ -56,13 +56,14 @@ async function selectVideoPhotos(r,count,day,usedHashes=new Set(),net=fetch){
  if(chosen.length<count)throw Error('Not enough fresh distinct photos');
  return chosen.sort((a,b)=>a.index-b.index);
 }
-function link(r,channel,day,agent='jimmythies'){const u=new URL('https://bamacoast.com/listing/'+r.key);u.search=new URLSearchParams({agent,utm_source:channel,utm_medium:'organic_social',utm_campaign:'bamacoast_growth_'+reach.campaignTopic(r)+'_'+day});return u.href}
+function link(r,channel,day,agent='jimmythies',market=null){const u=new URL('https://bamacoast.com/listing/'+r.key);u.search=new URLSearchParams({agent,utm_source:channel,utm_medium:'organic_social',utm_campaign:relocation.campaign(market,day)||'bamacoast_growth_'+reach.campaignTopic(r)+'_'+day});return u.href}
 function title(r,day){const p='$'+fmt(r.price),a=['Would you pay '+p+' for this home?','Take a look at this '+p+' home','What does '+p+' buy in '+r.city+'?'];return a[Number(day.slice(-2))%a.length]+' '+r.city}
 function copy(r,url,day,brokerage,phone,accuracy,idx){
+ const market=relocation.parse(new URL(url).searchParams.get('utm_campaign'));
  const price='$'+fmt(r.price),i=Number(day.slice(-2))%3,location=r.city+', AL',tag=r.city.replace(/[^a-zA-Z0-9]/g,'')+'AL';
  const modes=r.waterfront?['🌊 WATER VIEWS & COASTAL LIVING!','🌅 Imagine starting your morning by the water.','🌴 What would waterfront living look like for you?']:r.acres>=2?['🌳 '+fmt(r.acres)+' ACRES. ROOM TO BREATHE!','🏡 More space, more possibilities: '+fmt(r.acres)+' acres.','🌿 What would you do with '+fmt(r.acres)+' acres?']:r.newBuild?['🔑 BRAND-NEW POSSIBILITIES IN '+r.city.toUpperCase()+'!','🏡 Could this be your next new home?','✨ A fresh start in '+r.city+' — explore this new build.']:r.price>=1e6?['✨ A MILLION-DOLLAR LOOK INSIDE '+r.city.toUpperCase()+'!','🏡 Would you spend '+price+' on this Gulf Coast home?','🌴 Luxury living in '+r.city+' — take a look inside.']:['🏡 What does '+price+' buy in '+r.city+'?','✨ Could this be your next Gulf Coast home?','🔑 Take a peek inside this '+r.city+' home!'];
  const questions=['Which room would you head to first? Tell me below! 👇','What is on your must-have list? Comment below! 👇','Would you tour this one? Tag someone who would love it. 👇'];
- return modes[i]+'\n\n📍 '+location+' | '+price+'\n🛏️ '+r.beds+' beds • '+r.baths+' baths\n📐 '+fmt(r.sqft)+' sq ft'+(r.acres>=1?' • '+fmt(r.acres)+' acres':'')+'\n\n'+questions[i]+'\n\n📸 Explore all '+r.urls.length+' listing photos and request a showing:\n'+url+'\n\n📲 Jimmy Thies | '+brokerage+' | '+phone+'\n\nListing courtesy: '+[r.agent,r.office].filter(Boolean).join(' · ')+'\n'+idx+'\n'+accuracy+'\n\n'+reach.tags(r,'facebook',day).join(' ');
+ return (market?'🌴 '+relocation.hook(market)+'\n\n':'')+modes[i]+'\n\n📍 '+location+' | '+price+'\n🛏️ '+r.beds+' beds • '+r.baths+' baths\n📐 '+fmt(r.sqft)+' sq ft'+(r.acres>=1?' • '+fmt(r.acres)+' acres':'')+'\n\n'+questions[i]+'\n\n📸 Explore all '+r.urls.length+' listing photos and request a showing:\n'+url+'\n\n📲 Jimmy Thies | '+brokerage+' | '+phone+'\n\nListing courtesy: '+[r.agent,r.office].filter(Boolean).join(' · ')+'\n'+idx+'\n'+accuracy+'\n\n'+[...new Set([...reach.tags(r,'facebook',day),...relocation.tags(market)])].join(' ');
 }
 async function publishMulti({api,id,headers,photos,message,net=fetch}){
  if(!Array.isArray(photos)||photos.length<4||photos.length>6||new Set(photos.map(x=>x.sha)).size!==photos.length)throw Error('Photo count gate');
