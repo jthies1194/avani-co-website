@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v292">
+<meta name="build" content="index-v471">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -6799,7 +6799,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v470';
+window.BUILD = 'index-v471';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -24532,7 +24532,7 @@ async function bcMakeYouTubeVideo(draft,accuracy){
  function paint(card){const g=ctx.createLinearGradient(0,0,720,1280);g.addColorStop(0,'#112c48');g.addColorStop(1,'#1e5276');ctx.fillStyle=g;ctx.fillRect(0,0,720,1280);ctx.fillStyle='#d4b26b';ctx.fillRect(55,105,180,7);ctx.font='600 27px system-ui';ctx.fillText('BAMACOAST.COM',55,83);ctx.fillStyle='#fff';drawText(card.head,55,270,610,50,65,5);ctx.fillStyle='#e2edf6';drawText(card.body,55,620,610,29,40,11);ctx.fillStyle='#d4b26b';ctx.fillRect(55,1100,610,2);ctx.fillStyle='#fff';ctx.font='600 24px system-ui';ctx.fillText('Jimmy Thies  |  251-229-3216',55,1150);ctx.font='500 21px system-ui';ctx.fillText('Avani & Co Real Estate | Southern Sands',55,1190);}
  for(const card of cards)paint(card);paint(cards[0]);const stream=canvas.captureStream(12),chunks=[];
  const recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:900000});
- try{return await new Promise((resolve,reject)=>{recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};recorder.onerror=()=>reject(Error('Video recording failed.'));recorder.onstop=()=>resolve(new File(chunks,'bamacoast-today.'+(mime.includes('webm')?'webm':'mp4'),{type:mime.includes('webm')?'video/webm':'video/mp4'}));let i=0;recorder.start();const tick=setInterval(()=>{i++;if(i>=cards.length){clearInterval(tick);if(recorder.state==='recording')recorder.stop();}else paint(cards[i]);},6000);});}finally{stream.getTracks().forEach(t=>t.stop());}
+ try{return await new Promise((resolve,reject)=>{recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};recorder.onerror=()=>reject(Error('Video recording failed.'));recorder.onstop=()=>resolve(new File(chunks,'bamacoast-today.'+(mime.includes('webm')?'webm':'mp4'),{type:mime.includes('webm')?'video/webm':'video/mp4'}));const start=performance.now(),duration=cards.length*6000;recorder.start();const tick=setInterval(()=>{if(recorder.state!=='recording'){clearInterval(tick);return;}const elapsed=performance.now()-start;paint(cards[Math.min(cards.length-1,Math.floor(elapsed/6000))]);ctx.fillStyle='#d4b26b';ctx.fillRect(55,1232,610*Math.min(1,elapsed/duration),3);if(elapsed>=duration){clearInterval(tick);setTimeout(()=>{if(recorder.state==='recording')recorder.stop();},150);}},125);});}finally{stream.getTracks().forEach(t=>t.stop());}
 }
 async function bcLoadGoogle(){
  const box=document.getElementById('bc-google'),owner=currentAgent?.id;if(!box||currentAgent?.role!=='broker')return;
