@@ -225,7 +225,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v274';
+const SERVER_VERSION = 'v275';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -16344,7 +16344,10 @@ async function spotlightCandidates(key){
  return q.rows.map(spotlightRow).filter(Boolean);
 }
 const spotlight=require('./spotlights').install({app,siteIsPrivate,requireSession,getSetting,setSetting,growthDay,accuracy:GROWTH_ACCURACY,credit:GROWTH_IDX_CREDIT,storage:supabase?.storage||null,bucket:process.env.BC_SPOTLIGHT_BUCKET||'bamacoast-spotlight-previews',autoProvision:true,fetchCandidates:()=>spotlightCandidates(),fetchExact:async key=>(await spotlightCandidates(key)).find(r=>r.key===key)});
-require('./google-growth').install({app,siteIsPrivate,requireSession,getSetting,setSetting,growthReserve,growthDay,accuracy:GROWTH_ACCURACY,checkTemplate:growthCheckTemplate,verifySpotlight:spotlight.verify});
+let videoPublisher;
+const communityVideo=require('./community-video').install({app,siteIsPrivate,getSetting,setSetting,growthReserve,growthDay,accuracy:GROWTH_ACCURACY,storage:supabase?.storage||null,bucket:process.env.BC_SPOTLIGHT_BUCKET||'bamacoast-spotlight-previews',photos:growthFresh,publish:()=>videoPublisher.autoPublish()});
+const verifyVideo=v=>String(v?.spotlightId||'').startsWith('community-')?communityVideo.verify(v):spotlight.verify(v);
+videoPublisher=require('./google-growth').install({app,siteIsPrivate,requireSession,getSetting,setSetting,growthReserve,growthDay,accuracy:GROWTH_ACCURACY,checkTemplate:growthCheckTemplate,verifySpotlight:verifyVideo,autoCandidate:communityVideo.autoCandidate});
 
 // Broker-only one-time commissioning check. Uses only existing production
 // credentials, a dedicated private bucket and a locally generated black MP4.

@@ -115,7 +115,7 @@ async function retrieve(record,fetcher=fetch){
 }
 // All candidates are checked for prior use against persistent source/file and
 // fingerprint history, not just the last picture. One bounded search per call.
-async function discover({topic,city,history=[],seen,fetcher=fetch,offset=0,diagnostics=null}){
+async function discover({topic,city,history=[],seen,fetcher=fetch,offset=0,diagnostics=null,localVideo=false}){
  const qs=topicQueries(topic,city);if(!qs.length)return null;
  for(const q of qs){
   const u=new URL(API);u.search=new URLSearchParams({action:'query',format:'json',formatversion:'2',generator:'search',gsrsearch:q.query,gsrnamespace:'6',gsrlimit:'10',gsroffset:String(Math.max(0,Math.min(250,offset))),prop:'imageinfo',iiprop:'url|size|mime|thumbmime|extmetadata',iiurlwidth:'1200',iiextmetadatafilter:'Artist|Attribution|LicenseShortName|LicenseUrl|Restrictions|Permission|ImageDescription|Categories'});
@@ -125,7 +125,7 @@ async function discover({topic,city,history=[],seen,fetcher=fetch,offset=0,diagn
   if(diagnostics)diagnostics.pages=(diagnostics.pages||0)+pages.length;
   let tried=0;
   for(const page of pages){
-   const c=candidate(page,q);if(!c||history.some(h=>h.pageId===c.pageId)||await seen('page:'+c.pageId))continue;
+   const c=candidate(page,q);if(localVideo&&c){const info=page.imageinfo[0].extmetadata||{},location=plain(info.ImageDescription?.value)+' '+plain(info.Categories?.value)+' '+c.title;if(!q.required.every(place=>c.title.toLowerCase().includes(place.toLowerCase()))||! /\balabama\b/i.test(location)||!['CC BY 4.0','CC BY 3.0','CC0'].includes(c.license))continue;}if(!c||history.some(h=>h.pageId===c.pageId)||await seen('page:'+c.pageId))continue;
    if(tried++>=3)break;
    if(diagnostics)diagnostics.eligible=(diagnostics.eligible||0)+1;
    try{

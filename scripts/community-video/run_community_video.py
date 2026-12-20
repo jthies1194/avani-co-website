@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Scoped remote renderer; server alone controls YouTube and private storage."""
+import os,re,json,time,hashlib,base64,subprocess,sys,io
+from pathlib import Path
+from urllib.request import Request,build_opener,HTTPRedirectHandler
+from urllib.parse import urlparse
+from tempfile import TemporaryDirectory
+from PIL import Image
+from render_spotlight import verify_qr
+ROOT=Path(__file__).resolve().parent
+API="https://bamacoast.com/api/internal/community-video"
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):return None
+opener=build_opener(NoRedirect())
+def get(url,token=None,data=None,limit=1024*1024,timeout=45):
+    u=urlparse(url)
+    if token:
+        if url!=API:raise ValueError('invalid token destination')
+    elif u.scheme!='https' or u.netloc not in ('upload.wikimedia.org','thumb.wikimedia.org') or not u.path.startswith('/wikipedia/commons/'):raise ValueError('invalid source')
+    headers={'User-Agent':'BamaCoastMarketing/1.0 (https://bamacoast.com/contact; 251-229-3216)','Accept':'application/json' if token else 'image/jpeg'}
+    if token:headers['Authorization']='Bearer '+token
+    if data is not None:headers['Content-Type']='application/json'
+    with opener.open(Request(url,data=json.dumps(data).encode() if data is not None else None,headers=headers),timeout=timeout) as r:
+        result=r.read(limit+1)
+    if len(result)>limit:raise ValueError('response exceeds bound')
+    return result
+def main():
+    token=os.environ.get('BC_COMMUNITY_VIDEO_WORKER_TOKEN','')
+    if not re.fullmatch('[a-fA-F0-9]{64}',token):raise ValueError('missing scoped token')
+    for _ in range(30):
+        job=json.loads(get(API,token))
+        if job['state']!='preparing':break
+        time.sleep(10)
+    if job['state'] in ('already-attempted','already-staged'):
+        print(job['state']);return
+    if job['state']!='ready':raise ValueError('Source job held: '+job['state'])
+    if not re.fullmatch('community-[a-f0-9]{24}',job['id']) or not 4<=len(job['photos'])<=8:raise ValueError('invalid job')
+    with TemporaryDirectory() as tmp:
+        p=Path(tmp);photos=[]
+        for i,photo in enumerate(job['photos']):
+            raw=get(photo['downloadUrl'],limit=800000)
+            if hashlib.sha256(raw).hexdigest()!=photo['sha']:raise ValueError('source bytes changed')
+            with Image.open(io.BytesIO(raw)) as im:
+                if im.format!='JPEG' or im.width<900 or im.height<480:raise ValueError('image gate failed')
+                im.verify()
+            name=f'photo{i}.jpg';(p/name).write_bytes(raw)
+            photos.append({'file':name,'actualCommunity':True,'constructionScene':False,'city':photo['city'],'credit':photo['author']+' | '+photo['license']})
+        script="What would it look like to make your next move on the Alabama Gulf Coast? From time by the water to exploring a different community, there is a lot to discover. Start with the places that fit the way you want to live, then compare the homes and neighborhoods available today. A local real estate broker can help you narrow down your choices. Scan the code or visit the website link on our channel profile to get started."
+        (p/'script.txt').write_text(script)
+        subprocess.run([sys.executable,str(ROOT/'narrate_spotlight.py'),str(p/'script.txt'),str(p/'voice.wav')],check=True)
+        m={'kind':'community','factsChecked':True,'privatePreview':False,'publicationCandidate':True,'rightsVerified':True,'voiceModel':'kokoro:am_fenrir','voiceFile':'voice.wav','photos':photos,'url':job['url'],'source':'Wikimedia Commons','credit':'Community photo credit in video description','day':job['day'],'headline':'Discover Alabama’s Gulf Coast','subheadline':'Explore coastal communities'}
+        (p/'manifest.json').write_text(json.dumps(m))
+        out=p/'community.mp4'
+        subprocess.run([sys.executable,str(ROOT/'render_spotlight.py'),str(p/'manifest.json'),str(out)],check=True)
+        proof=json.loads(out.with_suffix('.json').read_text())
+        proof['qrVerified']=verify_qr(out,proof['duration'],job['url'])
+        data=out.read_bytes()
+        if not proof['qrVerified'] or hashlib.sha256(data).hexdigest()!=proof['sha256']:raise ValueError('QR or render hash failed')
+        result=json.loads(get(API,token,{'id':job['id'],'media':base64.b64encode(data).decode(),'proof':proof},timeout=240))
+        if result.get('state')!='accepted' or result.get('privacy')!='public' or not re.fullmatch('[a-zA-Z0-9_-]{11}',result.get('id') or ''):raise ValueError('Public upload not confirmed: '+str(result.get('state')))
+        print('PUBLIC https://www.youtube.com/shorts/'+result['id'])
+if __name__=='__main__':
+    try:main()
+    except Exception as e:
+        # Suppress sensitive request data and URLs; preserve explicit gate messages.
+        raise SystemExit('HOLD: '+(str(e) if isinstance(e,ValueError) else type(e).__name__)) from None
