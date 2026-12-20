@@ -76,29 +76,22 @@ def validate(m,root):
 def frame(photo,m,index,n,out):
     im=Image.new('RGB',(W,H),NAVY);d=ImageDraw.Draw(im)
     txt(d,20,16,'BAMACOAST.COM',23,True,GOLD);txt(d,20,50,m['headline'],34,True)
-    if photo and m.get('kind')=='community':
-        from PIL import ImageFilter
+    if photo:
+        # Exactly one photograph, once per scene. A single continuous hero
+        # fills the central area; no duplicate detail, mirror or blurred copy.
         with Image.open(photo) as orig:
             a=ImageOps.exif_transpose(orig).convert('RGB')
-            bg=ImageOps.fit(a,(W,900)).filter(ImageFilter.GaussianBlur(24))
-            im.paste(bg,(0,110))
-            # Preserve the entire landscape on a photo-derived background, with
-            # a second large cropped detail below, not a generic text slide.
-            full=ImageOps.contain(a,(W,520))
-            im.paste(full,((W-full.width)//2,125))
-            detail=ImageOps.fit(a,(W,430),centering=(.53,.55))
-            im.paste(detail,(0,575))
-        d.rectangle((0,1005,W,1105),fill=NAVY)
-        txt(d,20,1018,m['photos'][index]['city'].title()+', Alabama',32,True)
-        txt(d,20,1060,'Explore current homes • Link on channel profile',22,color=IVORY)
-    elif photo:
-        with Image.open(photo) as orig:
-            a=ImageOps.exif_transpose(orig).convert('RGB');a.thumbnail((W,760),Image.Resampling.LANCZOS)
-            im.paste(a,((W-a.width)//2,106+(760-a.height)//2))
-        d.rectangle((0,866,W,1105),fill='#0b354f')
-        txt(d,22,890,m.get('subheadline','Explore coastal Alabama'),31,True)
-        txt(d,22,945,'See current details on BamaCoast.com',23)
-        txt(d,22,993,'Request a personalized home search',22,color=MUTED)
+            # Limit cropping of wide scenes rather than cutting out the subject.
+            # Portrait/square photos get the largest available canvas.
+            aspect=a.width/a.height
+            hero_height=min(900,max(560,round(W/(aspect*.78))))
+            hero=ImageOps.fit(a,(W,hero_height),method=Image.Resampling.LANCZOS,centering=(.5,.5))
+            y=106+(900-hero_height)//2
+            im.paste(hero,(0,y))
+        d.rectangle((0,1006,W,1105),fill=NAVY)
+        label=(m['photos'][index]['city'].title()+', Alabama') if m.get('kind')=='community' else m.get('subheadline','Explore coastal Alabama')
+        txt(d,20,1018,label,32,True)
+        txt(d,20,1060,'See current homes • Link on channel profile',22,color=IVORY)
     else:
         d.rectangle((0,106,W,1105),fill='#0b354f')
         txt(d,24,150,'Find your next home',45,True)
