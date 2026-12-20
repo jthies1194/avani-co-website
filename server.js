@@ -225,7 +225,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v277';
+const SERVER_VERSION = 'v278';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -10280,57 +10280,43 @@ function growthCampaignUrl(path,id,day,medium,agent){
  const u=new URL(path,PUBLIC_ORIGIN);if(agent)u.searchParams.set('agent',slugify(agent));
  u.searchParams.set('utm_source',medium==='email'?'newsletter':'facebook');u.searchParams.set('utm_medium',medium);u.searchParams.set('utm_campaign','bamacoast_growth_'+id+'_'+day);return u.href;
 }
+// Photo-led current listing posts replace the single generic link card.
+const propertySocial=require('./social-property');
+async function propertyMarketingCandidates(topic) {
+ const src=mlsSourceById('baldwin');if(!src)throw Error('MLS unavailable');
+ const wanted=topic==='luxury'?" and ListPrice ge 1000000":topic==='family'?" and BedroomsTotal ge 5 and ListPrice le 400000":topic==='construction'||topic==='incentives'?" and contains(PropertyCondition,'New')":topic==='waterfront'?" and WaterfrontYN eq true":'';
+ const query=async clause=>mlsFetchOne(src,{$filter:mlsWithCounty(ACTIVE_ONLY+" and PropertyType eq 'Residential'"+clause),$top:75,$orderby:'ModificationTimestamp desc'});
+ let q=await query(wanted);if(!q.ok)throw Error('MLS unavailable');
+ const norm=r=>mlsCovered(r)&&mlsDisplayable(r)?propertySocial.normalize(r,listingPhotos(r,Infinity)):null;
+ let rows=q.rows.map(norm).filter(Boolean);if(rows.length<4&&wanted){q=await query('');if(q.ok)rows=[...rows,...q.rows.map(norm).filter(Boolean)];}
+ return [...new Map(rows.map(x=>[x.key,x])).values()];
+}
+async function propertyMarketingExact(key){
+ const r=await mlsFindByKey(key);return r&&mlsCovered(r)&&mlsDisplayable(r)?propertySocial.normalize(r,listingPhotos(r,Infinity)):null;
+}
 async function growthFacebook(day,broker,slot='morning'){
  const dispatch='growthDispatch:facebook:'+day+(slot==='afternoon'?':afternoon':'');
- if(!growthMetaReady()||await getSetting(dispatch))return;
- const id=process.env.META_PAGE_ID,token=process.env.META_PAGE_ACCESS_TOKEN;
- const api='https://graph.facebook.com/v24.0',headers={Authorization:'Bearer '+token};
- // Verify the Page token belongs to the exact configured Page before every post.
+ if(!growthMetaReady()||await getSetting(dispatch)||await siteIsPrivate())return;
+ const id=process.env.META_PAGE_ID,headers={Authorization:'Bearer '+process.env.META_PAGE_ACCESS_TOKEN},api='https://graph.facebook.com/v24.0';
  const me=await fetch(api+'/me?fields=id',{headers,redirect:'error',signal:AbortSignal.timeout(10000)});
  if(!me.ok||String((await me.json()).id)!==id)return;
- const data=await growthRefresh(),ready=data.drafts.filter(d=>d.state==='ready');
- const choice=growthCalendarChoice(day,ready,slot);
- if(!choice)return;
  const prior=await supabase.from(KV_TABLE).select('key,value').ilike('key','growthDispatch:facebook:%').order('key',{ascending:false}).limit(100);
- if(prior.error)throw Error('Could not read photo history.');
- const history=(prior.data||[]).map(x=>x.value).filter(x=>x?.imageId).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
- const seen=async key=>!!(await readCampaignSetting('growthPhotoSeen:'+key,null));
- // Search live licensed photographs first; the seven original pictures are
- // one-use reserves, never an indefinitely rotating default.
- const choices=[choice,...['construction','luxury','local','buyer','seller'].map(k=>ready.find(x=>x.id===k)).filter(x=>x&&x.id!==choice.id)].filter(Boolean);
- let actual=null,post=null,visual=null;
- for(const d of choices.slice(0,3)){
-   const offset=(Math.floor(Date.parse(day+'T12:00:00Z')/86400000)%10)*10;
-   visual=await growthFresh.discover({topic:d.id,city:growthCity(day),history,seen,offset:0});
-   // Offset is used after the first page yields no new matches, to discover
-   // additional photos over time; requests remain bounded.
-   if(!visual&&offset&&history.some(h=>h.pageId))visual=await growthFresh.discover({topic:d.id,city:growthCity(day),history,seen,offset});
-   if(!visual){
-    const v=growthVisuals.choose(d.id,history);
-    if(v&&!history.some(h=>h.imageId===v.id)&&!await seen('static:'+v.id))visual=v;
-   }
-   if(!visual)continue;
-   if(visual.pageId){
-    const {bytes,...record}=visual;
-    if(!await setSetting('growthPhoto:'+visual.id,record))throw Error('Photo provenance could not be saved.');
-   }
-   try{post=await growthPrepareLink(data,d,{agentId:broker.id,name:broker.name},{social:true,visual});actual=d.id;break;}catch(e){visual=null;}
- }
- if(!post||!visual)throw Error('No fresh verified photograph and matching listings.');
- const {link,copy:message}=post;
- if(!new URL(link).pathname.startsWith('/list/'))return;
- growthValidatePublic(message,link,message.includes(GROWTH_IDX_CREDIT));
- await growthVisuals.preflight({link,origin:PUBLIC_ORIGIN,visual,expectedCount:post.expectedCount,expectedSnapshot:post.expectedSnapshot});
+ if(prior.error)throw Error('Photo history unavailable');
+ const history=(prior.data||[]).map(x=>x.value?.listingKey).filter(Boolean);
+ const topics=['luxury','family','construction','waterfront','buyer','incentives','land'];
+ const topic=topics[(new Date(day+'T12:00:00Z').getUTCDay()+(slot==='afternoon'?1:0))%topics.length];
+ const pool=await propertyMarketingCandidates(topic);
+ let r=null,photos=null;
+ for(let i=0;i<4;i++){r=propertySocial.choose(pool,day,topic,history);if(!r)break;history.push(r.key);try{photos=await propertySocial.selectPhotos(r,5);break}catch{photos=null}}
+ if(!r||!photos)throw Error('No fresh listing with five verified photos');
+ const link=propertySocial.link(r,'facebook',day,slugify(broker.name)||'jimmythies'),message=propertySocial.copy(r,link,day,BROKERAGE_NAME,BROKERAGE_PHONE,GROWTH_SOCIAL_ACCURACY,GROWTH_IDX_CREDIT);
+ growthValidatePublic(message,link,true);
+ const fresh=await propertyMarketingExact(r.key);if(!fresh||propertySocial.fingerprint(fresh)!==propertySocial.fingerprint(r))throw Error('Listing changed');
+ const page=await fetch(link,{redirect:'error',signal:AbortSignal.timeout(18000)});if(!page.ok||!(await page.text()).includes('See all '))throw Error('Listing landing page not working');
  if(await siteIsPrivate()||!(await growthControl()).facebook)return;
- // Atomic unique reservations survive restarts and protect against duplicate
- // source pages or identical files in concurrent scheduler processes.
- const used=visual.pageId?['page:'+visual.pageId,'sha:'+visual.sha]:['static:'+visual.id];
- for(const k of used)if(!await growthReserve('growthPhotoSeen:'+k,{imageId:visual.id}))throw Error('Preview photo previously reserved.');
- if(!await setSetting('growthControl:lastPreflight:'+slot,{state:'passed',topic:actual,imageId:visual.id,source:visual.pageId?'commons':'original',at:new Date().toISOString()}))throw Error('Could not save preflight.');
- await growthDelivery(dispatch,async()=>{
-  const r=await fetch(api+'/'+id+'/feed',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({message,link}),redirect:'error',signal:AbortSignal.timeout(15000)});
-  if(!r.ok||!(await r.json()).id)throw Error('Post not confirmed.');
- },{imageId:visual.id,topic:actual,collection:link,pageId:visual.pageId||null,fingerprint:visual.fingerprint||null,source:visual.pageId?'commons':'original'});
+ for(const p of photos)if(!await growthReserve('growthPhotoSeen:listing:'+p.sha,{listingKey:r.key}))throw Error('Photo previously posted');
+ await setSetting('growthControl:lastPreflight:'+slot,{state:'passed',topic,listingKey:r.key,photos:photos.length,source:'actual-listing',at:new Date().toISOString()});
+ await growthDelivery(dispatch,async()=>{await propertySocial.publishMulti({api,id,headers,photos,message});},{listingKey:r.key,photoHashes:photos.map(p=>p.sha),topic,collection:link,imageId:photos[0].sha,source:'actual-listing',format:'multi-photo'});
 }
 let growthConfirmCount={day:'',n:0};
 function growthSubPage(msg,action){
@@ -14194,351 +14180,23 @@ async function listingAppShell({ origin, key, agent, back, title, desc, image, c
    accident while fixing a share button. Crawlers read og: tags regardless of
    noindex, so sharing works either way. */
 app.get('/listing/:key', async (req, res, next) => {
-  const key = String(req.params.key || '').slice(0, 60);
-  if (!key) return next();
-  const origin = `${req.protocol}://${req.get('host')}`;
-  const who = String(req.query.agent || '').slice(0, 60).replace(/[^a-z0-9-]/gi, '');
-
-  let r;
+  const key=String(req.params.key||'').slice(0,60);
+  if(!key)return next();
+  const origin=PUBLIC_ORIGIN,who=String(req.query.agent||'').slice(0,60).replace(/[^a-z0-9-]/gi,'');
   try {
-    const esc = key.replace(/'/g, "''");
-    r = await mlsFindByKey(esc);
-    /* ⚠ ACTIVE_ONLY used to be part of the filter, so an off-market listing came
-       back as "not found" and fell through to the redirect below. Same outcome,
-       reached differently: the lookup is status-blind across feeds, and the status
-       is checked here.
-       ⚠ Exact match, not a prefix: 'Active Under Contract' also begins with
-       'Active' and did NOT satisfy the old filter. */
-    /* ⚠ Was `!== 'Active'`, so sharing a listing that had gone under contract or
-       pending sent every recipient to the search page instead of the home they
-       were sent. The public side already shows Active, Active Under Contract,
-       Pending and Closed; a share link now follows the same rule rather than a
-       stricter one of its own. Off-market statuses still fall through. */
-    if (r && !publicStatus(r.StandardStatus)) r = null;
-  } catch (e) {
-    console.error('[listing share] feed:', e.message);
-    return next();
-  }
-  /* Gone off market between the post and the click — which is normal, and better
-     handled by sending them to the search than by a dead page. */
-  if (!r) return res.redirect(302, origin + '/#listings');
-
-  const e = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const price = r.ListPrice ? '$' + Number(r.ListPrice).toLocaleString() : 'Price on request';
-  /* ⚠ UnparsedAddress on this feed already ends with the city, state and ZIP, so
-     appending City produced "2400 Callaway Road, Gulf Shores AL 36542, Gulf
-     Shores" as the title of every share. Only add the city when it is missing. */
-  const ua = String(r.UnparsedAddress || '').trim();
-  const cityName = String(r.City || '').trim();
-  const hasCity = cityName &&
-    new RegExp('\\b' + cityName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(ua);
-  const addr = (cityName && !hasCity) ? [ua, cityName].filter(Boolean).join(', ') : (ua || cityName);
-  const bits  = [
-    r.BedroomsTotal ? r.BedroomsTotal + ' bd' : '',
-    r.BathroomsTotalInteger ? r.BathroomsTotalInteger + ' ba' : '',
-    r.LivingArea ? Number(r.LivingArea).toLocaleString() + ' sq ft' : '',
-  ].filter(Boolean).join(' \u00b7 ');
-  const img = listingPhotoUrl(r, origin);
-  const credit = listingCredit(r);
-  const remarks = String(r.PublicRemarks || '').replace(/[ \t]+/g, ' ').trim();
-
-  /* ⚠ A bare slice cut mid-word: the preview under a shared link read
-     "...Picture slow mornings in a rocking ch". Cut at the last space instead and
-     mark it as cut. The page itself now shows the description in full — only
-     og:description has a platform limit worth respecting. */
-  const clip = (s, n) => {
-    s = String(s || '').replace(/\s+/g, ' ').trim();
-    if (s.length <= n) return s;
-    const cut = s.slice(0, n - 1);
-    const sp = cut.lastIndexOf(' ');
-    return (sp > n * 0.6 ? cut.slice(0, sp) : cut).replace(/[\s,;:.—-]+$/, '') + '…';
-  };
-  const desc = clip([price, bits, remarks].filter(Boolean).join(' — '), 300);
-
-  /* What the MLS detail view leads with, built only from fields the feed actually
-     returned. A label with nothing behind it is worse than no label, so a row
-     appears only when there is a value for it. */
-  const moneyFmt = v => '$' + Number(v).toLocaleString();
-  const yesNo = v => (v === true || v === 'true' ? 'Yes'
-                    : v === false || v === 'false' ? 'No' : '');
-  const factRows = [
-    ['MLS ID',            r.ListingId],
-    ['Days on market',    r.DaysOnMarket],
-    ['Property type',     r.PropertyType],
-    ['Property sub type', r.PropertySubType],
-    ['Subdivision',       r.SubdivisionName],
-    ['Apx living area',   r.LivingArea ? Number(r.LivingArea).toLocaleString() + ' sq ft' : ''],
-    ['Bedrooms',          r.BedroomsTotal],
-    ['Full bathrooms',    r.BathroomsFull != null ? r.BathroomsFull : r.BathroomsTotalInteger],
-    ['Half bathrooms',    r.BathroomsHalf],
-    ['HOA?',              r.AssociationYN != null ? yesNo(r.AssociationYN) : ''],
-    ['HOA fee',           Number(r.AssociationFee) > 0 ? moneyFmt(r.AssociationFee) : ''],
-    ['Year built',        r.YearBuilt],
-    ['Lot size',          Number(r.LotSizeAcres) > 0
-                            ? Number(r.LotSizeAcres).toFixed(2) + ' acres' : ''],
-    ['Stories',           r.StoriesTotal],
-    ['Garage spaces',     Number(r.GarageSpaces) > 0 ? r.GarageSpaces : ''],
-    ['Waterfront',        r.WaterfrontYN != null ? yesNo(r.WaterfrontYN) : ''],
-    ['Elementary school', r.ElementarySchool],
-    ['Middle school',     r.MiddleOrJuniorSchool || r.MiddleSchool],
-    ['High school',       r.HighSchool],
-  ].filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== '');
-
-  /* "$335,000  -$15K  -4.3%" is the first thing his MLS shows, and on a shared
-     listing a price cut is the most persuasive fact on the page.
-     OriginalListPrice is already in the feed, so it costs nothing to say it. */
-  const origPrice = Number(r.OriginalListPrice) || 0, listPrice = Number(r.ListPrice) || 0;
-  const cutAmt = origPrice > listPrice && listPrice > 0 ? origPrice - listPrice : 0;
-  const cutPct = cutAmt ? (cutAmt / origPrice * 100).toFixed(1) : '';
-  const cutTxt = cutAmt
-    ? '−' + (cutAmt >= 1000 ? '$' + Math.round(cutAmt / 1000) + 'K' : moneyFmt(cutAmt))
-      + '  −' + cutPct + '%'
-    : '';
-
-  const status = String(r.StandardStatus || '').trim();
-  /* Date-only strings are UTC midnight; reading them in local time prints the
-     day before. Same trap the prospecting panel hit. */
-  const onMkt = r.OnMarketDate ? new Date(r.OnMarketDate) : null;
-  const listedTxt = onMkt && !isNaN(onMkt)
-    ? onMkt.toLocaleDateString('en-US',
-        { month: 'numeric', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
-    : '';
-
-  /* Every photo the feed gave us, not just the first. "See the photos" was a
-     promise this page never kept. */
-  const photos = listingPhotos(r, Infinity, img);
-
-  /* Whose link was this? The share carries ?agent=<slug>, and the person who
-     sent it is the person the recipient should be able to reach. */
-  const sharedBy = await agentBySlugFull(String(req.query.agent || '').trim());
-
-  /* ⚠ THE WAY BACK TO A SHARED LIST. A link from /list/<id> carries list=<id>,
-     and without it this page is a dead end: the listing opens over the whole
-     site, and the set of homes the visitor was actually sent is gone. One KV
-     read, only when the parameter is there, only to learn whose list it was —
-     the count is deliberately not used, because a home that sold since the list
-     was sent is dropped from the page and a stated number would then be wrong.
-     A bad or expired id leaves `back` null and the page behaves as before. */
-  const listId = listIdOk(req.query.list) ? String(req.query.list) : '';
-  let back = null;
-  if (listId) {
-    try {
-      const lrec = await getSetting(LIST_KEY(listId));
-      if (lrec && Array.isArray(lrec.keys)) {
-        back = { id: listId, from: String(lrec.agentName || '').slice(0, 60) };
-      }
-    } catch (err) { console.warn('[listing share] list lookup:', err.message); }
-  }
-
-  const canon = `${origin}/listing/${encodeURIComponent(r.ListingKey || key)}`
-    + (who ? `?agent=${encodeURIComponent(who)}` : '');
-  const into = `${origin}/?listing=${encodeURIComponent(r.ListingKey || key)}`
-    + (who ? `&agent=${encodeURIComponent(who)}` : '');
-
-  console.log(`[listing share] ${addr} viewed${who ? ' via ' + who : ''}`);
-
-  res.set('Cache-Control', 'public, max-age=600');
-
-  /* ⚠ A PERSON GETS THE REAL SITE. A CRAWLER GETS THIS PAGE.
-     Until now everyone landed on the simplified page below: eight photos, no
-     swipe, no full screen, no map, no favourites — a different, poorer listing
-     than the same home opened from the search. Nobody wants a reduced listing
-     because they arrived from Facebook.
-
-     So a person is served the application itself with this listing's Open Graph
-     tags written into the head, and it opens the listing on arrival. The page
-     below is kept for crawlers, because Facebook and friends run no JavaScript
-     and need a small, fast document to read a preview out of — and it doubles as
-     the <noscript> fallback inside the shell. One experience for people; a
-     preview document for machines. */
-  const lite = litePage();
-  if (CRAWLER_UA_PATTERN.test(req.headers['user-agent'] || '')) return res.type('html').send(lite);
-
-  const shell = await listingAppShell({
-    origin, key: r.ListingKey || key, agent: who, back,
-    title: `${addr} — ${price}`, desc, image: img, canon, lite,
-  });
-  if (shell) return res.type('html').send(shell);
-  /* If the shell cannot be read for any reason, the simplified page is still a
-     working listing rather than an error. */
-  return res.type('html').send(lite);
-
-  function litePage() { return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,follow">
-<title>${e(addr)} — ${e(price)}</title>
-<meta name="description" content="${e(desc)}">
-<link rel="canonical" href="${e(canon)}">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="${e(BROKERAGE_NAME)}">
-<meta property="og:title" content="${e(addr)} — ${e(price)}">
-<meta property="og:description" content="${e(desc)}">
-<meta property="og:url" content="${e(canon)}">
-${img ? `<meta property="og:image" content="${e(img)}">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="800">` : ''}
-<meta name="twitter:card" content="${img ? 'summary_large_image' : 'summary'}">
-<meta name="twitter:title" content="${e(addr)} — ${e(price)}">
-<meta name="twitter:description" content="${e(desc)}">
-${img ? `<meta name="twitter:image" content="${e(img)}">` : ''}
-<style>
-body{margin:0;background:#FBFAF7;color:#141A3C;
-  font-family:'Public Sans',system-ui,-apple-system,sans-serif;line-height:1.7}
-.w{max-width:720px;margin:0 auto;padding:30px 20px 60px}
-.eb{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:#C89B4E;font-weight:700}
-.hero{width:100%;border-radius:7px;display:block;margin:14px 0 20px;background:#E9E7DF}
-h1{font-family:Georgia,serif;font-size:31px;line-height:1.2;font-weight:400;margin:0 0 4px}
-.pr{font-family:Georgia,serif;font-size:27px;color:#171F63;margin:0 0 6px}
-.bits{font-size:15px;color:#5A6178;margin:0 0 20px}
-.rm{font-size:15px;line-height:1.75;margin:0 0 24px;white-space:pre-line}
-.btn{display:inline-block;background:#171F63;color:#fff;text-decoration:none;
-  padding:15px 28px;border-radius:4px;font-weight:700;font-size:15px}
-.btn:hover{background:#C89B4E;color:#241A08}
-.cr{font-size:12.5px;color:#7A8199;margin-top:22px;padding-top:16px;
-  border-top:1px solid rgba(20,26,60,.12)}
-.ft{font-size:13px;color:#5A6178;margin-top:8px;line-height:1.7}
-.sh{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:22px 0 0;padding-top:18px;border-top:1px solid rgba(20,26,60,.12)}
-.sh-h{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:#5A6178;margin-right:3px}
-.sh a,.sh button{display:inline-block;font-size:13px;font-family:inherit;color:#171F63;background:#fff;border:1px solid rgba(20,26,60,.22);border-radius:3px;padding:8px 13px;text-decoration:none;cursor:pointer}
-.sh a:hover,.sh button:hover{background:#171F63;color:#fff;border-color:#171F63}
-.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:0 0 26px}
-.gal img{width:100%;height:120px;object-fit:cover;border-radius:2px;background:#E8EEF2}
-.ask{background:#fff;border:1px solid rgba(20,26,60,.14);border-radius:4px;padding:22px;margin:0 0 20px}
-.ask-h{font-family:Georgia,serif;font-size:21px;font-weight:400;margin:0 0 4px}
-.ask-s{font-size:14.5px;color:#5A6178;margin:0 0 16px}
-.ask-direct{display:flex;flex-wrap:wrap;gap:9px;margin:0 0 18px}
-.ask-btn{display:inline-block;background:#171F63;color:#fff;text-decoration:none;padding:12px 20px;border-radius:3px;font-weight:700;font-size:14.5px}
-.ask-btn.ghost{background:#fff;color:#171F63;border:1px solid rgba(20,26,60,.25)}
-.ask-f{display:grid;gap:9px}
-.ask-f input,.ask-f textarea{width:100%;border:1px solid rgba(20,26,60,.2);border-radius:3px;padding:12px;font-family:inherit;font-size:15px;color:#141A3C;background:#fff}
-.ask-f textarea{resize:vertical}
-.ask-f button{background:#C89B4E;color:#241A08;border:none;border-radius:3px;padding:13px;font-family:inherit;font-weight:700;font-size:15px;cursor:pointer}
-.hp{position:absolute!important;left:-9999px!important;width:1px!important;height:1px!important;opacity:0!important}
-.btn.ghost{background:#fff;color:#171F63;border:1px solid rgba(20,26,60,.25)}
-.st{display:flex;flex-wrap:wrap;align-items:baseline;gap:9px;margin:0 0 2px}
-.chip{display:inline-block;background:#E8EEF7;color:#171F63;border-radius:3px;
-  padding:3px 9px;font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
-.when{font-size:13px;color:#5A6178}
-.cut{display:inline-block;margin-left:10px;font-family:'Public Sans',system-ui,sans-serif;
-  font-size:15px;font-weight:700;color:#A4303F;white-space:nowrap}
-.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:0 26px;
-  margin:4px 0 26px;border-top:1px solid rgba(20,26,60,.12)}
-.facts div{display:flex;justify-content:space-between;gap:14px;padding:9px 0;
-  border-bottom:1px solid rgba(20,26,60,.09);font-size:14px}
-.facts dt{color:#5A6178;margin:0}
-.facts dd{margin:0;font-weight:600;text-align:right}
-h2{font-family:Georgia,serif;font-size:19px;font-weight:400;margin:0 0 8px}
-@media(max-width:430px){h1{font-size:25px}.pr{font-size:23px}.w{padding:22px 16px 48px}}
-.goback{display:inline-block;margin:0 0 14px;color:#1F2985;font-weight:600;
-  font-size:14.5px;text-decoration:none}
-.goback:hover{text-decoration:underline}
-</style></head><body><div class="w">
-<div class="eb">${e(BROKERAGE_NAME)}</div>
-${back ? `<a class="goback" href="/list/${e(encodeURIComponent(back.id))}">&larr; Back to the homes${
-  back.from ? ' ' + e(back.from) + ' sent you' : ' you were sent'}</a>` : ''}
-${img ? `<img class="hero" src="${e(img)}" alt="${e(addr)}">` : ''}
-<div class="st">${status ? `<span class="chip">${e(status)}</span>` : ''}${
-  listedTxt ? `<span class="when">Listed ${e(listedTxt)}</span>` : ''}</div>
-<h1>${e(ua || 'Address on request')}</h1>
-<div class="pr">${e(price)}${cutTxt ? `<span class="cut">${e(cutTxt)}</span>` : ''}</div>
-<div class="bits">${e([cityName, bits].filter(Boolean).join(' \u00b7 '))}</div>
-${factRows.length ? `<dl class="facts">${factRows.map(([k, v]) =>
-  `<div><dt>${e(k)}</dt><dd>${e(v)}</dd></div>`).join('')}</dl>` : ''}
-${remarks ? `<h2>Description</h2><p class="rm">${e(remarks)}</p>` : ''}
-${/* ⚠ The only action here used to be "See the photos and more like it",
-     pointing at the HOMEPAGE. Three things wrong with that: the wording promised
-     photos this page did not show, the destination was not the listing, and
-     getting back to it meant loading the whole app and hunting for it again —
-     slow, on a link someone was sent. The page now shows the photos itself and
-     offers the thing a recipient actually wants, which is to reach a person. */''}
-${photos.length > 1 ? `<div class="gal">${photos.slice(1).map(u =>
-  `<img src="${e(u)}" alt="${e(addr)}" loading="lazy">`).join('')}</div>` : ''}
-
-<div class="ask" id="ask">
-  <h2 class="ask-h">Interested in this home?</h2>
-  <p class="ask-s">${sharedBy ? `${e(sharedBy.name)} can show it to you.` : 'Send a message and someone will be in touch.'}</p>
-  <div class="ask-direct">
-    ${sharedBy && sharedBy.phone ? `<a class="ask-btn" href="tel:${e(String(sharedBy.phone).replace(/[^0-9+]/g, ''))}">Call ${e(sharedBy.phone)}</a>`
-      : `<a class="ask-btn" href="tel:${e(BROKERAGE_PHONE.replace(/[^0-9+]/g, ''))}">Call ${e(BROKERAGE_PHONE)}</a>`}
-    ${sharedBy && sharedBy.email ? `<a class="ask-btn ghost" href="mailto:${e(sharedBy.email)}?subject=${encodeURIComponent(addr)}">Email ${e(sharedBy.name.split(' ')[0])}</a>` : ''}
-  </div>
-  ${/* A plain form. No fetch, no JavaScript — shared links get opened inside
-       Facebook and Messenger browsers, and a form that needed script would
-       quietly do nothing there. */''}
-  <form class="ask-f" method="POST" action="/api/listing-inquiry">
-    <input type="hidden" name="key" value="${e(r.ListingKey || key)}">
-    <input type="hidden" name="agent" value="${e(String(req.query.agent || ''))}">
-    <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="hp">
-    <input name="name" placeholder="Your name" required maxlength="80">
-    <input name="email" type="email" placeholder="Email" maxlength="120">
-    <input name="phone" type="tel" placeholder="Phone" maxlength="40">
-    <textarea name="message" rows="3" maxlength="1200" placeholder="When could I see it?"></textarea>
-    <button type="submit">Send</button>
-  </form>
-</div>
-
-<a class="btn ghost" href="${e(origin + '/#listings')}">Browse other homes for sale</a>
-<!-- ⚠ The page a shared link opens had no way to pass it on. Someone sent a
-     listing by a friend could look at it and nothing else, which breaks the
-     chain exactly where it is most likely to continue. These are plain links,
-     not script: this page is server-rendered and must work with nothing loaded. -->
-<div class="sh">
-  <span class="sh-h">Send it on</span>
-  <a href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(canon)}" target="_blank" rel="noopener">Facebook</a>
-  <a href="https://twitter.com/intent/tweet?url=${encodeURIComponent(canon)}&text=${encodeURIComponent(addr)}" target="_blank" rel="noopener">X</a>
-  <a href="https://wa.me/?text=${encodeURIComponent(addr + ' ' + canon)}" target="_blank" rel="noopener">WhatsApp</a>
-  <a href="mailto:?subject=${encodeURIComponent(addr)}&body=${encodeURIComponent(addr + '\n\n' + canon)}">Email</a>
-  <button type="button" id="sh-copy" data-url="${e(canon)}">Copy link</button>
-</div>
-<script>
-/* Progressive: the links above already work without this. This only adds the
-   phone's own share sheet and a one-tap copy where the browser supports them. */
-(function(){
-  var b = document.getElementById('sh-copy');
-  if(!b) return;
-  var url = b.getAttribute('data-url');
-  var title = ${JSON.stringify(addr)};
-  if (navigator.share) {
-    b.textContent = 'Share…';
-    b.addEventListener('click', function(){
-      navigator.share({ title: title, text: title, url: url }).catch(function(){});
-    });
-    return;
-  }
-  b.addEventListener('click', function(){
-    /* clipboard is absent in several in-app browsers, so fall back rather than
-       throwing and doing nothing at all. */
-    function done(){ b.textContent = 'Copied'; setTimeout(function(){ b.textContent = 'Copy link'; }, 1600); }
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(url).then(done).catch(manual); return;
-      }
-    } catch(e) {}
-    manual();
-    function manual(){
-      try {
-        var t = document.createElement('textarea');
-        t.value = url; t.setAttribute('readonly','');
-        t.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
-        document.body.appendChild(t); t.select(); t.setSelectionRange(0, url.length);
-        var okc = document.execCommand('copy'); t.remove();
-        if (okc) { done(); return; }
-      } catch(e) {}
-      window.prompt('Copy this link:', url);
-    }
-  });
-})();
-</script>
-${credit ? `<div class="cr">${e(credit)}</div>` : ''}
-<div class="ft">${e(BROKERAGE_NAME)} &middot; ${e(BROKERAGE_PHONE)}<br>
-${/* \u26a0 This used to print DISCLAIMER_GENERAL \u2014 the *article* disclaimer, about
-      market commentary \u2014 sliced to 400 characters, on a page made entirely of
-      MLS listing data. Wrong text, and cut mid-sentence. mlsIdxDisclaimer() is
-      the prescribed IDX wording and carries the MLS as the source, which
-      s.18.3.7 requires. It is not trimmed; see the warning at its definition. */
-  e(mlsIdxDisclaimer())}</div>
-</div></body></html>`; }
+    const raw=await mlsFindByKey(key);
+    if(!raw||!publicStatus(raw.StandardStatus))return res.redirect(302,origin+'/#listings');
+    const r=publicListingDTO(raw);
+    notePhotoHosts(r);
+    const listId=listIdOk(req.query.list)?String(req.query.list):'';
+    const [sharedBy,lrec]=await Promise.all([agentBySlugFull(who),listId?getSetting(LIST_KEY(listId)).catch(()=>null):null]);
+    const back=lrec&&Array.isArray(lrec.keys)?{id:listId,from:String(lrec.agentName||'').slice(0,60)}:null;
+    const img=null; // no placeholder or private-media fallback
+    const photos=listingPhotos(r, Infinity, img);
+    // Short cache only; no client-side homepage or second MLS lookup.
+    res.set('Cache-Control','private, max-age=60');
+    return res.type('html').send(require('./listing-landing').page(r,{origin,key:r.ListingKey||key,agent:who,sharedBy,back,photos,ogImage:listingPhotoUrl(r,origin),credit:listingCreditFull(r),brokerage:BROKERAGE_NAME,phone:BROKERAGE_PHONE,disclaimer:mlsIdxDisclaimer(),source:growthChannel(req.query.utm_source),campaign:growthTag(req.query.utm_campaign)}));
+  }catch(e){console.warn('[listing share] unavailable');return res.status(503).type('html').send('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><h1>Listing temporarily unavailable</h1><p><a href="/#listings">Browse current homes</a></p>');}
 });
 
 /* ================= GRANT AND ASSISTANCE PROGRAMS (server 155) =================
@@ -14930,6 +14588,7 @@ app.post('/api/listing-inquiry', async (req, res) => {
   const who = await agentBySlugFull(String(b.agent || '').trim());
   let growthCampaign=null;
   if(listIdOk(b.list)){try{const rec=await getSetting(LIST_KEY(b.list));if(rec?.growthCampaign&&rec.keys?.includes(key))growthCampaign=cleanCampaign({utm_source:growthChannel(b.utm_source),utm_medium:'organic_social',utm_campaign:rec.growthCampaign});}catch(e){}}
+  if(!growthCampaign&&growthTag(b.utm_campaign)&&['facebook','youtube','tiktok'].includes(growthChannel(b.utm_source)))growthCampaign=cleanCampaign({utm_source:growthChannel(b.utm_source),utm_medium:'organic_social',utm_campaign:growthTag(b.utm_campaign)});
   const lead = {
     id: 'lead_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
     name, email, phone, message,
@@ -16340,8 +15999,8 @@ async function spotlightCandidates(key){
 }
 const spotlight=require('./spotlights').install({app,siteIsPrivate,requireSession,getSetting,setSetting,growthDay,accuracy:GROWTH_ACCURACY,credit:GROWTH_IDX_CREDIT,storage:supabase?.storage||null,bucket:process.env.BC_SPOTLIGHT_BUCKET||'bamacoast-spotlight-previews',autoProvision:true,fetchCandidates:()=>spotlightCandidates(),fetchExact:async key=>(await spotlightCandidates(key)).find(r=>r.key===key)});
 let videoPublisher;
-const communityVideo=require('./community-video').install({app,siteIsPrivate,getSetting,setSetting,growthReserve,growthDay,accuracy:GROWTH_ACCURACY,storage:supabase?.storage||null,bucket:process.env.BC_SPOTLIGHT_BUCKET||'bamacoast-spotlight-previews',photos:growthFresh,publish:()=>videoPublisher.autoPublish()});
-const verifyVideo=v=>String(v?.spotlightId||'').startsWith('community-')?communityVideo.verify(v):spotlight.verify(v);
+const communityVideo=require('./property-video').install({app,siteIsPrivate,getSetting,setSetting,growthReserve,growthDay,accuracy:GROWTH_ACCURACY,storage:supabase?.storage||null,bucket:process.env.BC_SPOTLIGHT_BUCKET||'bamacoast-spotlight-previews',fetchCandidates:propertyMarketingCandidates,fetchExact:propertyMarketingExact,publish:()=>videoPublisher.autoPublish()});
+const verifyVideo=v=>String(v?.spotlightId||'').startsWith('property-')?communityVideo.verify(v):spotlight.verify(v);
 videoPublisher=require('./google-growth').install({app,siteIsPrivate,requireSession,getSetting,setSetting,growthReserve,growthDay,accuracy:GROWTH_ACCURACY,checkTemplate:growthCheckTemplate,verifySpotlight:verifyVideo,autoCandidate:communityVideo.autoCandidate});
 
 // Broker-only one-time commissioning check. Uses only existing production

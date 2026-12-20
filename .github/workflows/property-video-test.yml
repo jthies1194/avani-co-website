@@ -1,0 +1,71 @@
+name: Mobile property automation regression
+on:
+  push:
+    branches: [fresh-growth-2026-12-20]
+    paths: ['scripts/community-video/property_render.py','scripts/community-video/property_regression.py','.github/workflows/property-video-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  quality:
+    if: github.repository_id == '1335283679' && github.ref == 'refs/heads/fresh-growth-2026-12-20'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      OMP_NUM_THREADS: '2'
+      HF_HUB_DISABLE_XET: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate code and private-data protections with mocked providers
+        run: |
+          node --check server.js
+          node public-listing-privacy-test.cjs
+          node social-property-test.cjs
+          node property-video-test.cjs
+          node google-growth-test.cjs
+          node community-worker-auth-test.cjs
+      - name: Restore public voice model
+        uses: actions/cache/restore@v4
+        id: model-cache
+        with:
+          path: ${{ runner.temp }}/spotlight-model/hub
+          key: kokoro-82m-public-model-f3ff357-v1
+      - name: Provision pinned CPU media pipeline
+        shell: bash
+        run: |
+          export HF_HOME="$RUNNER_TEMP/spotlight-model"
+          echo "HF_HOME=$HF_HOME" >> "$GITHUB_ENV"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg espeak-ng fonts-dejavu-core
+          python3 -m venv "$RUNNER_TEMP/spotlight-venv"
+          source "$RUNNER_TEMP/spotlight-venv/bin/activate"
+          python -m pip install --disable-pip-version-check 'torch==2.6.0' --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --disable-pip-version-check 'kokoro==0.9.4' 'numpy==1.26.4' 'Pillow==11.3.0' 'reportlab==4.4.3' 'opencv-python-headless==4.11.0.86' 'zxing-cpp==2.2.0' 'huggingface-hub==0.34.4' 'transformers==4.55.4'
+          python -m pip install --disable-pip-version-check https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+          python -m pip check
+          python - <<'PY'
+          from huggingface_hub import hf_hub_download
+          for filename in ('config.json','kokoro-v1_0.pth','voices/af_heart.pt'):
+              try:
+                  hf_hub_download(repo_id='hexgrad/Kokoro-82M',filename=filename,local_files_only=True)
+              except Exception:
+                  hf_hub_download(repo_id='hexgrad/Kokoro-82M',filename=filename)
+          PY
+      - name: Save public model
+        if: steps.model-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/spotlight-model/hub
+          key: kokoro-82m-public-model-f3ff357-v1
+      - name: Render actual current listing in approved mobile layout
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/spotlight-venv/bin/activate"
+          python scripts/community-video/property_regression.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-property-regression
+          path: |
+            preview-output/property.mp4
+            preview-output/proof.json
+          retention-days: 3
