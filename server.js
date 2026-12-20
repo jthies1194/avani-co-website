@@ -225,7 +225,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v278';
+const SERVER_VERSION = 'v279';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -10033,6 +10033,8 @@ function growthIncentiveMention(r,now=Date.now()){
 }
 function growthCheckTemplate(text){
  const v=String(text||'');if(!v.trim()||/\{[a-zA-Z_]+\}/.test(v))return false;
+ // A real estate broker does not determine financing or incentive eligibility.
+ if(/\b(?:ask (?:me|us)|(?:i|we) (?:can|will|can help))[^.!?\n]{0,140}\b(?:whether (?:you|buyers?) qualif(?:y|ies)|if you qualif(?:y|ied)|(?:determine|confirm|assess|check|verify) (?:your |buyer |loan |financing )?eligibility|pre[- ]?approv(?:e|al))\b/i.test(v))return false;
  // Conservative hold for high-risk language in automated text, not a substitute
  // for legal/MLS review. Never fabricate a finance rate or promotional amount.
  if(/\b(?:guaranteed (?:approval|rate|return|incentive|financing)|no credit check|everyone qualifies|no children|adults only|christians only|no foreigners|perfect for (?:families|young couples)|exclusive to (?:families|singles))\b/i.test(v))return false;
@@ -10091,7 +10093,7 @@ function growthEvergreen(day){
   {id:'local',title:label+' community spotlight',path:'/homes/'+city,hook:'Curious about living in '+label+'? Explore the local real estate market and community information.'},
   {id:'education',title:'Buyer checklist before your next showing',path:'/?q=buy',hook:'Before touring a home, compare the location, condition, commute, insurance considerations and your own priorities. We can help you narrow the options.'},
   {id:'build-education',title:'New construction buyer checklist',path:'/?q=buy',hook:rotate(['Comparing builders? Ask about lot premiums, included features, completion timing, warranties and inspections. We can help you compare new construction.','A model home is not always the base home. Ask for the written list of included features, upgrades and the exact homesite price before deciding.','Considering a new build? Compare the total purchase price, estimated timeline and contract terms across communities.'])},
-  {id:'incentive-education',title:'Builder incentive checklist',path:'/?q=buy',hook:rotate(['Potential builder incentives may vary by home, lender, closing date and eligibility. Ask us to verify written terms and compare the full cost before relying on any offer.','Before choosing a builder promotion, ask which home qualifies, whether lender conditions apply, and when the offer expires. No specific incentive or eligibility is guaranteed.','A headline incentive is only part of the picture. Ask for a written breakdown of price, closing costs, conditions and available options; verify with the builder and lender.'])},
+  {id:'incentive-education',title:'Builder incentive checklist',path:'/?q=buy',hook:rotate(['Potential builder incentives may vary by home, lender, closing date and eligibility. Request written terms from the builder and compare financing and eligibility with your licensed lender before relying on an offer.','Before choosing a builder promotion, confirm which homes the builder includes, whether lender conditions apply, and when the offer expires. Your licensed lender determines financing eligibility.','A headline incentive is only part of the picture. Ask for a written breakdown of price, closing costs, conditions and available options; verify with the builder and lender.'])},
   {id:'relocation',title:'Relocating to the Gulf Coast',path:'/?q=buy',hook:'Planning a move or military relocation? Start with your timing, commute, property needs and questions for your lender. As a Marine veteran and local broker, Jimmy can help you explore the Gulf Coast.'}
  ];
 }
@@ -10217,7 +10219,7 @@ async function growthPrepareLink(data,d,sess,{social=false,visual=null}={}){
  if(agent)url.searchParams.set('agent',agent);
  url.searchParams.set('utm_source','facebook');url.searchParams.set('utm_medium','organic_social');url.searchParams.set('utm_campaign',campaign);
  const link=url.href,contact=(sess.name||BROKERAGE_NAME)+' | '+BROKERAGE_NAME+' | '+BROKERAGE_PHONE;
- const cta=d.id==='seller'?'Want to know where your home fits? Ask me for a personalized market comparison.':d.id==='incentives'||d.id==='incentive-education'?'Ask me which incentives are available and whether you qualify.':d.id==='construction'||d.id==='build-education'?'Want to compare builders, floor plans and completion dates? I can help.':'Which one would you tour first? Open the photos, save your favorites, and register for a personalized search.';
+ const cta=d.id==='seller'?'Want to know where your home fits? Ask me for a personalized market comparison.':d.id==='incentives'||d.id==='incentive-education'?'Ask me about current homes and available builder incentives. Confirm written incentive terms with the builder; your licensed lender can explain financing eligibility, loan terms and requirements.':d.id==='construction'||d.id==='build-education'?'Want to compare builders, floor plans and completion dates? I can help.':'Which one would you tour first? Open the photos, save your favorites, and register for a personalized search.';
  const copy=hook+'\n\n'+cta+'\n'+link+'\n\n'+contact+'\n'+(rows.length?GROWTH_IDX_CREDIT+'\n':'')+(rows.length&&(visual||growthVisuals.choose(d.id))?(visual?.pageId?growthFresh.credit(visual)+' '+visual.licenseUrl:growthVisuals.LABEL)+'\n':'')+GROWTH_SOCIAL_ACCURACY;
  growthValidatePublic(copy,link,!!rows.length);
  const tik=new URL(link);tik.searchParams.set('utm_source','tiktok');
