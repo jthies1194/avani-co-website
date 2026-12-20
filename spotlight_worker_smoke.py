@@ -73,7 +73,7 @@ try:
         run(sys.executable,ROOT/'narrate_spotlight.py',p/'script.txt',p/'voice.wav')
         url=origin+'/listing/'+listing_key+'?utm_source=youtube&utm_medium=organic_social&utm_campaign=bamacoast_growth_spotlight_'+day
         baths=facts['BathroomsFull']+facts['BathroomsHalf']*.5
-        m={'factsChecked':True,'privatePreview':True,'voiceModel':'kokoro:am_fenrir','voiceFile':'voice.wav','photos':photos,'url':url,'source':'Live IDX private QA only; publication rights unverified','credit':'Listing courtesy: '+facts['ListOfficeName']+' | Baldwin REALTORS MLS','day':day,'headline':facts['City']+' home tour','subheadline':f"\${facts['ListPrice']:,.0f} | {facts['BedroomsTotal']} beds | {baths:g} baths".replace('\\$','$')}
+        m={'factsChecked':True,'privatePreview':True,'voiceModel':'kokoro:am_fenrir','voiceFile':'voice.wav','photos':photos,'url':url,'source':'Live IDX private QA only; publication rights unverified','credit':'Listing courtesy: '+facts['ListOfficeName']+' | Baldwin REALTORS MLS','day':day,'headline':facts['City']+' home tour','subheadline':f"${facts['ListPrice']:,.0f} | {facts['BedroomsTotal']} beds | {baths:g} baths"}
         (p/'manifest.json').write_text(json.dumps(m));out=p/'real-private.mp4'
         run(sys.executable,ROOT/'render_spotlight.py',p/'manifest.json',out)
         meta=json.loads(out.with_suffix('.json').read_text());assert meta['sha256']==hashlib.sha256(out.read_bytes()).hexdigest()
