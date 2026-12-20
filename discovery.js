@@ -68,6 +68,10 @@ function install(d){
   if(p&&['construction','incentives','budget','reductions','land'].includes(p.kind)){try{result=await fetchListings(p.kind);}catch{result={rows:[],state:'unavailable'};}}
   res.set('Cache-Control','no-store').type('html').send(render(p,result.rows,accuracy,credit,false,result.state));
  });
+ app.get('/crm/growth-intelligence',async(req,res)=>{
+  res.set({'Cache-Control':'no-store','X-Robots-Tag':'noindex,nofollow','X-Content-Type-Options':'nosniff'});const sess=await requireSession(req,res);if(!sess)return;if(sess.role!=='broker')return res.sendStatus(403);
+  try{const reach=require('./growth-intelligence');const report=await getSetting(reach.KEY);let data=null;try{data=await analytics()}catch{}res.type('html').send(reach.dashboard(report,data));}catch{res.sendStatus(503);}
+ });
  app.get('/api/crm/discovery',async(req,res)=>{
   res.set('Cache-Control','no-store');const sess=await requireSession(req,res);if(!sess)return;if(sess.role!=='broker')return res.sendStatus(403);
   try{const result=await analytics();const status=await getSetting(settingsKey);
@@ -77,7 +81,7 @@ function install(d){
      const copy=p.title+' — '+p.body+' Explore resources or request personalized help: '+url+'\nJimmy Thies | Avani & Co Real Estate | Southern Sands | 251-229-3216\n'+accuracy;
      return {channel,title:p.title,url,copy,script:channel==='youtube'?'Record original footage. Open with '+p.title+'. Explain one checklist item from the guide, then invite viewers to '+url+'. Include the accuracy statement in the description.':''};
    }).filter(x=>d.checkTemplate(x.copy));
-   res.json({external,live:!await siteIsPrivate(),pages:pathList().length,indexnow:status?{accepted:status.accepted,status:status.status,at:status.at,count:status.count}:null,views:result});}catch{res.status(503).json({error:'Discovery status unavailable'});}
+   res.json({external,intelligenceUrl:'/crm/growth-intelligence',live:!await siteIsPrivate(),pages:pathList().length,indexnow:status?{accepted:status.accepted,status:status.status,at:status.at,count:status.count}:null,views:result});}catch{res.status(503).json({error:'Discovery status unavailable'});}
  });
  const timer=setInterval(()=>sweep().catch(()=>{}),30*60000);timer.unref();const start=setTimeout(()=>sweep().catch(()=>{}),180000);start.unref();
  return {sweep};
