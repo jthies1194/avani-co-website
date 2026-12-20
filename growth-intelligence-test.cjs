@@ -1,0 +1,18 @@
+'use strict';
+const assert=require('node:assert/strict'),g=require('./growth-intelligence'),p=require('./social-property');
+const r={city:'Gulf Shores',price:1500000,waterfront:true,acres:0,beds:3,key:'verifiedfixture'};
+const day=new Date().toISOString().slice(0,10),checkedAt=new Date().toISOString();
+const report={checkedAt,youtubeTrends:{checkedAt,state:'ok',tags:['WaterfrontHomes','LuxuryHomes','Viral']},searchTrends:{checkedAt,state:'ok',tags:['WaterfrontHomes']},tagPerformance:{facebook:{BeachHomes:{views:500,samples:1}}}};
+const tags=g.tags(r,'facebook',day,report);assert(tags.includes('#WaterfrontHomes'));assert(!tags.includes('#Viral'));assert(!tags.includes('#LuxuryHomes'));assert(tags.includes('#GulfShoresAL'));assert.equal(tags.length,6);
+const xml='<rss><channel><item><title>new construction homes</title></item><item><title>viral celebrity drama</title></item><item><title>homes for sale</title></item></channel></rss>';
+assert.deepEqual(g.trendTags(xml),['NewConstruction','HomesForSale']);assert.deepEqual(g.observed('#luxuryhomes #VIRAL #WaterfrontHomes'),['LuxuryHomes','WaterfrontHomes']);
+assert.match(p.link({...r,waterfront:false},'facebook',day),/utm_campaign=bamacoast_growth_luxury_/);
+const c='bamacoast_growth_luxury_'+day, url=p.link({...r,waterfront:false},'facebook',day);
+assert.equal(g.campaignIn(url,'facebook'),c);assert.equal(g.campaignIn(url,'youtube'),null);
+const buckets=[{growth:{['facebook:'+c]:8,'fake:bad':99},registrations:{facebook:2}}];
+const post={channel:'facebook',campaign:c,publishedAt:new Date(Date.now()-3*86400000).toISOString(),tags:['LuxuryHomes']};
+const a=g.aggregate(buckets,[post]);assert.equal(a.sources.facebook,8);assert.equal(a.registrations.facebook,2);assert.equal(a.topicPerformance.facebook.luxury.views,8);assert.equal(a.tagPerformance.facebook.LuxuryHomes.views,8);assert(!g.aggregate(buckets,[post,post]).tagPerformance.facebook);
+assert.equal(g.preferredTopic('2026-12-27','luxury',{checkedAt,ownTopics:{youtube:{construction:{samples:3,views:12},land:{samples:1,views:100}}}}),'construction');
+const stale={...report,checkedAt:'2000-01-01',youtubeTrends:{...report.youtubeTrends,checkedAt:'2000-01-01'},searchTrends:{...report.searchTrends,checkedAt:'2000-01-01'}};assert.equal(g.tags(r,'facebook',day,stale).length,6);
+assert(!g.dashboard({checkedAt:'<script>alert(1)</script>'}).includes('<script>'));
+(async()=>{const db=new Map([['analytics:'+day,buckets[0]]]);let requests=0;const read=async k=>db.get(k),write=async(k,v)=>{db.set(k,v);return true},net=async url=>{requests++;assert.equal(url,'https://trends.google.com/trending/rss?geo=US');return new Response(xml,{headers:{'content-type':'application/xml'}});};const d={getSetting:read,setSetting:write,access:async()=>null,net,day};const result=await g.collect(d);assert.equal(result.searchTrends.state,'ok');assert.equal(result.youtubeTrends.state,'not connected');assert.equal(result.sources.facebook,8);await g.collect(d);assert.equal(requests,1);console.log('PASS: relevant tags only, source freshness, sample threshold, campaign correlation, duplicate exclusion, escaping, scheduled cache and unavailable provider state. Mocked provider.');})().catch(e=>{console.error(e);process.exitCode=1});
