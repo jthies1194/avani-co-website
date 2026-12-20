@@ -11,6 +11,9 @@ assert.equal(f.candidate(withInfo({extmetadata:{...attrs,LicenseShortName:{value
 assert.equal(f.candidate(withInfo({extmetadata:{...attrs,Restrictions:{value:'personality rights'}}}),q),null);
 assert.equal(f.candidate(withInfo({thumburl:'https://evil.example/secret.jpg'}),q),null);
 assert.equal(f.candidate(withInfo({thumbwidth:300}),q),null);
+assert(f.candidate(withInfo({thumburl:'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Example.jpg/1280px-Example.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail'}),q));
+assert.equal(f.candidate(withInfo({thumburl:'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Example.jpg/1280px-Example.jpg?evil=1'}),q),null);
+assert(f.candidate(withInfo({extmetadata:{...attrs,LicenseShortName:{value:'CC0'},LicenseUrl:{value:'http://creativecommons.org/publicdomain/zero/1.0/deed.en'}}}),q));
 assert.equal(f.candidate(page,f.topicQueries('local','fairhope')[0]),null);
 const fingerprint=f.fingerprint(original);assert.equal(fingerprint.width,1200);assert.equal(fingerprint.height,630);assert(f.similar(fingerprint.fingerprint,fingerprint.fingerprint));
 assert(!f.similar('0000000000000000','ffffffffffffffff'));assert.throws(()=>f.fingerprint(Buffer.alloc(11000)));
