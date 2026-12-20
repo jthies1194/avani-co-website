@@ -20,6 +20,22 @@ const sources=[
 ];
 const hash=x=>crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const clean=x=>String(x||'').slice(0,250);
+
+ // Normalize real Baldwin IDX records, never documents/video or private fields.
+function normalizeBaldwin(r,identity){
+ if(!r||r.StandardStatus!=='Active'||r.PropertyType!=='Residential'||r.InternetEntireListingDisplayYN===false||r.InternetAddressDisplayYN===false||r.IDXParticipationYN===false)return null;
+ const key=String(r.ListingKey||''),subtype=String(r.PropertySubType||'').trim();
+ const status=String(r.BALDWIN_ConstructionStatus||'').trim();
+ const condition=Array.isArray(r.PropertyCondition)?r.PropertyCondition.join(' '):String(r.PropertyCondition||'');
+ const uncertain=/under construction|to be built|est(?:imated)?\.?\s*completion|proposed construction|rendering|pre.?construction/i.test([r.PublicRemarks,condition,status].join(' '))||
+  ((r.NewConstructionYN===true||/new construction/i.test(condition+' '+status))&&!/^(complete|completed|new construction complete|new construction completed)$/i.test(status));
+ const photos=[...new Set((Array.isArray(r.Media)?r.Media:[]).filter(m=>m&&typeof m==='object'&&String(m.MediaCategory).toLowerCase()==='photo'&&/^image\/(jpeg|jpg|png|webp)$/i.test(String(m.MimeType||''))).map(m=>m.MediaURL||m.MediaUrl).filter(u=>typeof u==='string'&&/^https:\/\/[^/]+\/[^?#]+\.(jpe?g|png|webp)(?:[?#]|$)/i.test(u)))].sort();
+ const full=r.BathroomsFull, half=r.BathroomsHalf;
+ const baths=full!=null&&half!=null&&Number.isInteger(Number(full))&&Number.isInteger(Number(half))&&Number(full)>=0&&Number(half)>=0?Number(full)+.5*Number(half):null;
+ const address=String(r.UnparsedAddress||'').trim(), office=String(r.ListOfficeName||'').trim();
+ return {key,identity,status:r.StandardStatus,house:/^(residential detached|single family(?: residence)?|single family residential)$/i.test(subtype),addressVisible:true,constructionUncertain:uncertain,price:Number(r.ListPrice),beds:Number(r.BedroomsTotal)||0,baths,sqft:Number(r.LivingArea)||0,address,city:String(r.City||''),credit:office?'Listed by: '+office:'',photoCount:photos.length,photoFingerprint:hash(photos),photoDigests:photos.map(hash),modified:String(r.ModificationTimestamp||'')};
+}
+
 function eligible(r){
  return !!(r&&r.key&&/^[a-zA-Z0-9_-]{1,64}$/.test(r.key)&&r.identity&&r.status==='Active'&&r.price>0&&r.beds>0&&r.baths>0&&r.sqft>0&&r.credit&&r.address&&r.photoCount>=8&&typeof r.photoFingerprint==='string'&&r.photoFingerprint.length>=16&&r.house===true&&r.addressVisible===true&&r.constructionUncertain!==true);
 }
@@ -178,4 +194,4 @@ function install(d){
  const timer=setInterval(()=>sweep().catch(()=>{}),30*60000);timer.unref();const start=setTimeout(()=>sweep().catch(()=>{}),120000);start.unref();
  return {sweep,verify};
 }
-module.exports={install,plan,eligible,fingerprint,link,describe,sources};
+module.exports={install,plan,eligible,fingerprint,link,describe,sources,normalizeBaldwin};
