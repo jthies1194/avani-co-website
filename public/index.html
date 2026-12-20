@@ -24549,6 +24549,15 @@ async function bcLoadGoogle(){
   const generate=box.querySelector('[data-yt-generate]'),notice=box.querySelector('[data-yt-ready]');
   if(d.lastUpload?.day===d.day){generate.textContent='Today’s upload already attempted';generate.disabled=true;notice.textContent='Check YouTube Studio before attempting another daily video.';}
   let spotlightId=null;generate.textContent='Review today’s spotlight';
+  const checkLive=document.createElement('button');checkLive.type='button';checkLive.className='btn-sm';checkLive.textContent='Test MLS & private storage';
+  form.insertBefore(checkLive,form.querySelector('button[type=submit]'));
+  checkLive.onclick=()=>run(async()=>{
+   checkLive.disabled=true;notice.textContent='Checking live connections. No publication or lead changes…';
+   try{const rr=await fetch('/api/crm/spotlights/connection-check',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});const result=await rr.json();
+    if(!rr.ok)throw Error(result.error||'Connection test failed.');
+    notice.textContent='MLS: '+result.mls+' ('+(result.eligible??0)+' eligible) · Private storage: '+result.storage+' · Fixture cleanup: '+result.cleanup+'. No publication attempted.';
+   }finally{checkLive.disabled=false;}
+  });
   const rights=document.createElement('label');rights.textContent='Photo/video usage permission or license evidence (required for public spotlight)';const evidence=document.createElement('textarea');evidence.name='rightsEvidence';evidence.maxLength=500;rights.append(evidence);form.insertBefore(rights,form.querySelector('button[type=submit]'));
   const savePreview=document.createElement('button');savePreview.type='button';savePreview.className='btn-sm';savePreview.textContent='Save video privately in CRM';form.insertBefore(savePreview,form.querySelector('button[type=submit]'));
   const facts=document.createElement('label');const checked=document.createElement('input');checked.type='checkbox';checked.name='factsChecked';facts.append(checked,document.createTextNode(' I verified the facts, photo rights, playback, QR code and destination for this exact preview.'));form.insertBefore(facts,form.querySelector('button[type=submit]'));
