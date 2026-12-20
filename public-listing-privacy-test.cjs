@@ -1,0 +1,12 @@
+'use strict';
+const fs=require('fs'),assert=require('node:assert/strict'),vm=require('node:vm');
+const s=fs.readFileSync(require('path').join(__dirname,'server.js'),'utf8');
+const fn=s.match(/function publicListingDTO\(r\)\{[\s\S]*?\n\}/)[0];
+const dto=vm.runInNewContext(fn+';publicListingDTO');
+const row={ListingKey:'fixture',ListPrice:849000,BathroomsFull:3,BathroomsHalf:1,PropertySubType:'Residential Detached',UnparsedAddress:'Fixture',Latitude:30,Longitude:-87,PublicRemarks:'Public remarks',PrivateRemarks:'private fixture',ShowingInstructions:'private fixture',LockBoxSerialNumber:'private fixture',OwnerPhone:'private fixture',FutureBrokerOnlyField:'private fixture',Media:[{MediaURL:'https://example.com/a.jpg',MediaCategory:'Photo',MimeType:'image/jpeg'},{MediaURL:'https://example.com/file.pdf',MediaCategory:'Document',MimeType:'application/pdf'}]};
+const out=dto(row);assert.equal(out.Media.length,1);assert.equal(out.BathroomsHalf,1);assert.equal(out.UnparsedAddress,'Fixture');
+for(const k of ['PrivateRemarks','ShowingInstructions','LockBoxSerialNumber','OwnerPhone','FutureBrokerOnlyField'])assert(!(k in out));
+const hidden=dto({...row,InternetAddressDisplayYN:false});assert(hidden._addressWithheld);
+for(const k of ['UnparsedAddress','Latitude','Longitude','PublicRemarks','Media'])assert(!(k in hidden));
+assert(s.includes('value: ordered.map(publicListingDTO)'));assert(s.includes('value: listingsCache.data.map(publicListingDTO)'));assert(s.includes('const row=staff?one:publicListingDTO(one)'));
+console.log('PASS: public data allowlist excludes private and unknown fields, excludes nonphotos, preserves correct facts and respects address withholding.');
