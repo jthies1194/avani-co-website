@@ -6,6 +6,19 @@ assert.notEqual(plan('2026-12-21',[{identity:r.identity,day:'2026-12-20'}],[r]).
 assert.equal(plan('2026-12-20',[],[r]).id,'north-hills-at-fairhope');
 assert.notEqual(plan('2026-12-20',[{identity:'north-hills-at-fairhope',day:'2026-12-19'}],[r]).id,'north-hills-at-fairhope');
 assert.equal(plan('2026-12-22',[],[r]).kind,'builder');
+
+ // Sanitized shape observed in the actual Baldwin feed: detached subtype, 3 full
+ // and 1 half bath, plus document and virtual-tour assets. URLs are fixtures.
+const liveShape={ListingKey:'real-shape-test',StandardStatus:'Active',PropertyType:'Residential',PropertySubType:'Residential Detached',InternetEntireListingDisplayYN:true,InternetAddressDisplayYN:true,IDXParticipationYN:true,BALDWIN_ConstructionStatus:'Resale',PropertyCondition:[],ListPrice:849000,BedroomsTotal:3,BathroomsFull:3,BathroomsHalf:1,LivingArea:2177,UnparsedAddress:'Fixture address',City:'Gulf Shores',ListOfficeName:'Fixture brokerage',Media:[...Array.from({length:8},(_,i)=>({MediaCategory:'Photo',MimeType:'image/jpeg',MediaURL:'https://example.com/p'+i+'.jpg'})),{MediaCategory:'Document',MimeType:'application/pdf',MediaURL:'https://example.com/doc.pdf'},{MediaCategory:'UnbrandedVirtualTour',MediaURL:'https://example.com/tour'}]};
+const norm=require('./spotlights').normalizeBaldwin;
+const real=norm(liveShape,'id');assert(eligible(real));assert.equal(real.baths,3.5);assert.equal(real.photoCount,8);assert(real.credit);
+assert(!eligible(norm({...liveShape,PropertySubType:'Townhouse'},'id')));
+assert(!eligible(norm({...liveShape,PublicRemarks:'Est. Completion: Dec 2026'},'id')));
+assert(!eligible(norm({...liveShape,Media:liveShape.Media.slice(3)},'id')));
+assert.equal(norm({...liveShape,InternetAddressDisplayYN:false},'id'),null);
+assert.equal(norm({...liveShape,StandardStatus:'Withdrawn'},'id'),null);
+console.log('PASS: real Baldwin field-shape regression (sanitized fixture, no private data).');
+
 const routes={},db=new Map(),files=new Map();
 let day='2026-12-21',role='broker',current=r,privacy=false,bucketPublic=false,fetches=0;
 const response=()=>({code:200,set(){return this},status(n){this.code=n;return this},sendStatus(n){this.code=n;return this},json(x){this.body=x;return this},type(x){this.mime=x;return this},send(x){this.body=x;return this}});
