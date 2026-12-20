@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v269';
+const SERVER_VERSION = 'v270';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -10456,7 +10456,7 @@ async function growthAutoSweep(){
    const data=await growthRefresh(),key='growthDispatch:digest:'+day;
    const selected=growthCalendarChoice(day,data.drafts.filter(d=>d.state==='ready'));const list=(selected?'Scheduled topic: '+selected.title+'\n\n':'')+data.drafts.filter(d=>d.state==='ready').map(d=>'• '+d.title+(d.keys?' ('+d.keys.length+' selected listings)':'')).join('\n');
    const radar=await growthRadar(await crmLeadRows({role:'broker'}),{role:'broker'});
-   await growthDelivery(key,()=>mailer.sendMail({to:broker.email,subject:'BamaCoast daily growth briefing',text:'Lead Radar: '+radar.buyers+' buyer opportunities, '+radar.sellers+' seller opportunities, '+radar.reengage+' contacts to review. No automatic outreach based on scores.\n\nToday’s marketing drafts are ready for review:\n'+list+'\n\nOpen Growth Center: '+PUBLIC_ORIGIN+'/#crm\n\n'+GROWTH_ACCURACY}));
+   await growthDelivery(key,()=>mailer.sendMail({to:broker.email,subject:'BamaCoast daily growth briefing',text:'Lead Radar: '+radar.buyers+' buyer opportunities, '+radar.sellers+' seller opportunities, '+radar.reengage+' contacts to review. No automatic outreach based on scores.\n\nToday’s marketing drafts are ready for review:\n'+list+'\n\nYOUTUBE REMINDER: Your daily video topic is ready. Open the Growth Center, select Review today’s YouTube video, check the preview and press Approve and send to YouTube when you are ready.\n\nOpen Growth Center: '+PUBLIC_ORIGIN+'/#campaign-center\n\n'+GROWTH_ACCURACY}));
   }
  }catch(e){console.error('[growth automation] sweep failed');}finally{growthAutoRunning=false;}
 }
@@ -16210,6 +16210,7 @@ async function discoveryAnalytics(){
   return {pages,sources,inquiries};
 }
 discovery.install({app,siteIsPrivate,requireSession,getSetting,setSetting,articlesPublic,growthReserve,growthDay,fetchListings:discoveryListings,accuracy:GROWTH_ACCURACY,credit:GROWTH_IDX_CREDIT,analytics:discoveryAnalytics,checkTemplate:growthCheckTemplate});
+require('./google-growth').install({app,siteIsPrivate,requireSession,getSetting,setSetting,growthReserve,growthDay,accuracy:GROWTH_ACCURACY,checkTemplate:growthCheckTemplate});
 
 app.get('/homes/:slug', async (req, res, next) => {
   const a = AREAS.find(x => x.slug === String(req.params.slug || '').toLowerCase());
