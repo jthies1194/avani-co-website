@@ -1,7 +1,7 @@
-name: Spotlight isolated voice and render test
+name: Spotlight isolated three-link render validation
 on:
   push:
-    branches: [spotlight-review-2026-12-20]
+    branches: [spotlight-render-validation-2026-12-20]
     paths:
       - '.github/workflows/spotlight-voice-test.yml'
       - 'spotlight_worker_smoke.py'
@@ -9,8 +9,6 @@ on:
       - 'render_spotlight.py'
       - 'spotlights.js'
       - 'run_daily_spotlight.py'
-  schedule:
-    - cron: '0 13 * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,7 +17,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   private-regression:
-    if: github.event_name == 'push' || (github.ref_name == 'main' && vars.BC_SPOTLIGHT_PRIVATE_WORKER == 'enabled')
+    if: github.ref_name == 'spotlight-render-validation-2026-12-20'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -48,7 +46,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/spotlight-venv"
           source "$RUNNER_TEMP/spotlight-venv/bin/activate"
           python -m pip install --disable-pip-version-check 'torch==2.6.0' --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install --disable-pip-version-check 'kokoro==0.9.4' 'numpy==1.26.4' 'Pillow==11.3.0' 'reportlab==4.4.3' 'opencv-python-headless==4.11.0.86' 'huggingface-hub==0.34.4' 'transformers==4.55.4'
+          python -m pip install --disable-pip-version-check 'kokoro==0.9.4' 'numpy==1.26.4' 'Pillow==11.3.0' 'reportlab==4.4.3' 'opencv-python-headless==4.11.0.86' 'zxing-cpp==2.2.0' 'huggingface-hub==0.34.4' 'transformers==4.55.4'
           python -m pip install --disable-pip-version-check https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
           python -m pip check
           python - <<'PY'
@@ -66,7 +64,6 @@ jobs:
           path: ${{ runner.temp }}/spotlight-model/hub
           key: kokoro-82m-public-model-f3ff357-v1
       - name: Generate fresh natural narration and decode test video
-        if: github.event_name == 'push'
         working-directory: source
         shell: bash
         run: |
@@ -76,12 +73,3 @@ jobs:
           node analytics-retry-test.cjs
           node storage-provision-test.cjs
           node worker-access-test.cjs
-      - name: Daily private CRM preparation
-        if: github.event_name != 'push' && github.ref_name == 'main' && vars.BC_SPOTLIGHT_PRIVATE_WORKER == 'enabled'
-        working-directory: source
-        env:
-          BC_SPOTLIGHT_WORKER_TOKEN: ${{ secrets.BC_SPOTLIGHT_WORKER_TOKEN }}
-        shell: bash
-        run: |
-          source "$RUNNER_TEMP/spotlight-venv/bin/activate"
-          python run_daily_spotlight.py
