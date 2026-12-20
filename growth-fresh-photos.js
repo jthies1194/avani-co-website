@@ -20,11 +20,22 @@ const plain=s=>String(s||'').replace(/<[^>]*>/g,' ').replace(/&amp;/gi,'&').repl
 function urlOk(raw,host,prefix){
  try{const u=new URL(raw);return u.protocol==='https:'&&u.hostname===host&&!u.port&&!u.username&&!u.password&&u.pathname.startsWith(prefix)&&!u.hash&&!u.search;}catch{return false;}
 }
+function thumbOk(raw){
+ try{const u=new URL(raw);
+  if(!['upload.wikimedia.org','thumb.wikimedia.org'].includes(u.hostname)||u.protocol!=='https:'||u.port||u.username||u.password||u.hash||!u.pathname.startsWith('/wikipedia/commons/'))return false;
+  const values={utm_source:'commons.wikimedia.org',utm_campaign:'imageinfo',utm_content:'thumbnail'};
+  for(const [k,v] of u.searchParams)if(values[k]!==v)return false;
+  return true;
+ }catch{return false;}
+}
+function licenseMatches(raw,canonical){
+ try{const a=new URL(raw),b=new URL(canonical);return ['http:','https:'].includes(a.protocol)&&a.hostname===b.hostname&&!a.port&&!a.username&&!a.password&&!a.search&&!a.hash&&a.pathname.replace(/\/deed\.[a-z-]+$/i,'').replace(/\/$/,'')===b.pathname.replace(/\/$/,'');}catch{return false;}
+}
 function topicQueries(topic,city){
  const place=String(city||'').replace(/-/g,' ').trim();
  if(!/^[a-z ]{3,30}$/i.test(place))return [];
  const area=place+' Alabama';
- const local={query:'"'+place+'" Alabama',required:[place],subject:/\b(beach|pier|park|bay|lagoon|waterfront|downtown|street|harbor|marina|sunset|shore|trail|boardwalk|river|nature|landscape)\b/i};
+ const local={query:'"'+place+'" Alabama '+(/gulf shores|orange beach/i.test(place)?'beach':/fairhope|daphne/i.test(place)?'pier':'park'),required:[place],subject:/\b(beach|pier|park|bay|lagoon|waterfront|downtown|street|harbor|marina|sunset|shore|trail|boardwalk|river|nature|landscape)\b/i};
  const coast={query:'"Gulf Shores" Alabama beach',required:['gulf shores'],subject:/\b(beach|pier|park|bay|lagoon|waterfront|harbor|marina|sunset|shore|trail|boardwalk|river|nature|landscape)\b/i};
  const home={query:'modern house exterior',required:[],subject:/\b(house|home|residence|residential)\b/i};
  const kitchen={query:'modern kitchen interior',required:[],subject:/\b(kitchen|interior)\b/i};
@@ -42,14 +53,14 @@ function candidate(page,q){
  const i=page?.imageinfo?.[0],m=i?.extmetadata||{},item=k=>plain(m[k]?.value);
  const title=plain(page?.title).replace(/^File:/i,'');
  if(!i||!Number.isSafeInteger(page.pageid)||!title||title.length>180||!/^.+\.jpe?g$/i.test(title)||i.mime!=='image/jpeg'||(i.thumbmime&&i.thumbmime!=='image/jpeg'))return null;
- if(!urlOk(i.thumburl,'upload.wikimedia.org','/wikipedia/commons/')||!urlOk(i.descriptionurl,'commons.wikimedia.org','/wiki/File:'))return null;
+ if(!thumbOk(i.thumburl)||!urlOk(i.descriptionurl,'commons.wikimedia.org','/wiki/File:'))return null;
  const author=item('Attribution')||item('Artist'),license=item('LicenseShortName'),licenseUrl=licenses[license];
  if(!licenseUrl||!author||author.length>110||!/^[^<>\u0000-\u001f]+$/u.test(author)||item('Restrictions')||item('Permission').length>250||!/^https?:\/\/creativecommons\.org\//i.test(String(m.LicenseUrl?.value||'')))return null;
  // Require the verified license identifier and canonical license URL to agree.
- if(String(m.LicenseUrl?.value).replace(/^http:/,'https:').replace(/\/$/,'')!==licenseUrl.replace(/\/$/,''))return null;
+ if(!licenseMatches(m.LicenseUrl?.value,licenseUrl))return null;
  const info=title+' '+item('ImageDescription')+' '+item('Categories');
  if(q.required.some(v=>!info.toLowerCase().includes(v.toLowerCase()))||!q.subject.test(info))return null;
- if(/\b(map|diagram|drawing|illustration|logo|flag|poster|signage|screenshot|rendering|concept|demolition|under construction|construction site|portrait|selfie|group photo|crowd|festival|parade|protest|accident|disaster|hurricane damage|flood damage|historical photograph|black and white)\b/i.test(title+' '+item('ImageDescription')))return null;
+ if(/\b(map|diagram|drawing|illustration|logo|flag|poster|signage|screenshot|rendering|concept|demolition|under construction|construction site|portrait|selfie|group photo|crowd|festival|parade|protest|accident|disaster|oil spill|emergency response|hurricane damage|flood damage|historical photograph|black and white)\b/i.test(title+' '+item('ImageDescription')))return null;
  const width=Number(i.thumbwidth),height=Number(i.thumbheight);
  if(!Number.isInteger(width)||!Number.isInteger(height)||width<900||height<480||width>1800||height>1600||width/height<1.18||width/height>2.6)return null;
  return {pageId:page.pageid,title,author,license,licenseUrl,sourceUrl:i.descriptionurl,downloadUrl:i.thumburl,width,height};
@@ -87,7 +98,7 @@ function fingerprint(bytes){
 }
 function similar(a,b){if(!/^[a-f0-9]{16}$/.test(a)||!/^[a-f0-9]{16}$/.test(b))return false;let n=BigInt('0x'+a)^BigInt('0x'+b),c=0;while(n){n&=n-1n;c++;}return c<=7;}
 function meta(v){
- if(!v||!/^commons-[a-f0-9]{64}$/.test(v.id)||v.id!=='commons-'+v.sha||!Number.isSafeInteger(v.pageId)||!urlOk(v.downloadUrl,'upload.wikimedia.org','/wikipedia/commons/')||!urlOk(v.sourceUrl,'commons.wikimedia.org','/wiki/File:')||licenses[v.license]!==v.licenseUrl||!v.author||v.author.length>110||!v.title||v.title.length>180||!/^[a-f0-9]{16}$/.test(v.fingerprint)||!Number.isInteger(v.width)||!Number.isInteger(v.height)||v.width<900||v.height<480||v.width>1800||v.height>1600)return null;
+ if(!v||!/^commons-[a-f0-9]{64}$/.test(v.id)||v.id!=='commons-'+v.sha||!Number.isSafeInteger(v.pageId)||!thumbOk(v.downloadUrl)||!urlOk(v.sourceUrl,'commons.wikimedia.org','/wiki/File:')||licenses[v.license]!==v.licenseUrl||!v.author||v.author.length>110||!v.title||v.title.length>180||!/^[a-f0-9]{16}$/.test(v.fingerprint)||!Number.isInteger(v.width)||!Number.isInteger(v.height)||v.width<900||v.height<480||v.width>1800||v.height>1600)return null;
  return {...v,path:'/growth-photo/'+v.id+'.jpg',label:LABEL};
 }
 function credit(v){return 'Photo: '+v.author+' · '+v.license+' · Wikimedia Commons; resized preview. '+LABEL;}
@@ -115,7 +126,7 @@ async function discover({topic,city,history=[],seen,fetcher=fetch,offset=0}){
     const bytes=await bounded(c.downloadUrl,{fetcher,type:'image/jpeg',limit:800000}),sha=digest(bytes);
     if(await seen('sha:'+sha))continue;
     const f=fingerprint(bytes);
-    if(f.width!==c.width||f.height!==c.height||history.some(h=>similar(h.fingerprint,f.fingerprint)))continue;
+    if(Math.abs(f.width/f.height-c.width/c.height)>.035||f.width<c.width*.85||f.width>c.width*1.2||history.some(h=>similar(h.fingerprint,f.fingerprint)))continue;
     const v=meta({...c,...f,id:'commons-'+sha,sha});if(!v)continue;
     const out={...v,bytes};remember(out);return out;
    }catch(e){if(Date.now()<pauseUntil)return null;}
