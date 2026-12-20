@@ -27,10 +27,8 @@ with TemporaryDirectory(prefix='spotlight-smoke-') as d:
     run(sys.executable,ROOT/'render_spotlight.py',p/'manifest.json',out)
     metadata=json.loads(out.with_suffix('.json').read_text())
     assert metadata['sha256']==hashlib.sha256(out.read_bytes()).hexdigest()
-    cap=cv2.VideoCapture(str(out));cap.set(cv2.CAP_PROP_POS_MSEC,(metadata['duration']-2)*1000)
-    ok,frame=cap.read();cap.release();assert ok
-    decoded,_,_=cv2.QRCodeDetector().detectAndDecode(frame[270:665,10:415])
-    assert decoded==url, 'QR did not decode to exact tracked destination'
+    from render_spotlight import verify_qr
+    assert verify_qr(out,metadata['duration'],url), 'QR did not decode to exact tracked destination'
     print('PASS: fresh Fenrir narration, complete H.264/AAC decode, exact QR, media hash. No production access or posting.')
 
 # One-time requested real-listing private integration test. No artifact upload,
@@ -50,7 +48,7 @@ def snapshot():
     assert row and row.get('StandardStatus')=='Active' and row.get('PropertySubType')=='Residential Detached'
     assert row.get('InternetEntireListingDisplayYN') is True and row.get('InternetAddressDisplayYN') is True
     assert row.get('BALDWIN_ConstructionStatus')=='Resale'
-    photos=[m['MediaURL'] for m in row.get('Media',[]) if m.get('MediaCategory')=='Photo' and m.get('MimeType')=='image/jpeg' and urlparse(m['MediaURL']).hostname=='media.perchwell.com']
+    photos=[m['MediaURL'] for m in row.get('Media',[]) if m.get('MediaCategory')=='Photo' and m.get('MimeType') in (None,'image/jpeg') and urlparse(m['MediaURL']).hostname=='media.perchwell.com']
     photos=list(dict.fromkeys(photos));assert len(photos)>=8
     assert isinstance(row.get('BathroomsFull'),int) and isinstance(row.get('BathroomsHalf'),int)
     return {k:row.get(k) for k in ('ListPrice','BedroomsTotal','BathroomsFull','BathroomsHalf','LivingArea','ListOfficeName','City','ModificationTimestamp')},photos
@@ -77,9 +75,8 @@ try:
         (p/'manifest.json').write_text(json.dumps(m));out=p/'real-private.mp4'
         run(sys.executable,ROOT/'render_spotlight.py',p/'manifest.json',out)
         meta=json.loads(out.with_suffix('.json').read_text());assert meta['sha256']==hashlib.sha256(out.read_bytes()).hexdigest()
-        cap=cv2.VideoCapture(str(out));cap.set(cv2.CAP_PROP_POS_MSEC,(meta['duration']-2)*1000);ok,frame=cap.read();cap.release();assert ok
-        assert cv2.QRCodeDetector().detectAndDecode(frame[270:665,10:415])[0]==url
-        after,after_urls=snapshot();assert after==facts and after_urls==urls
+        assert verify_qr(out,meta['duration'],url),'real-listing QR mismatch'
+        after,after_urls=snapshot();assert after==facts and after_urls==urls,'listing changed during render'
         print('PASS: live active Baldwin detached home, 8 real photo downloads, fresh voice, decoded video, exact QR, unchanged live facts; no artifact or post.')
 except Exception as exc:
-    raise SystemExit('HOLD: live real-property test '+type(exc).__name__+'; no posting.') from None
+    raise SystemExit('HOLD: live real-property test '+type(exc).__name__+(' ('+str(exc)+')' if isinstance(exc,AssertionError) and str(exc) in ('real-listing QR mismatch','listing changed during render') else '')+'; no posting.') from None
