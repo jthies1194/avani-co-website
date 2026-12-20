@@ -1,6 +1,7 @@
 'use strict';
 const p=require('./social-property');
-const ROUTE='/api/internal/community-video',FORMAT='mobile-property-v1',VOICE='kokoro:af_heart';
+const ROUTE='/api/internal/community-video',FORMAT='cinematic-property-v2',PHOTO_COUNT=10,MUSIC=require('./property-music.json');
+function trackFor(day,history){const recent=history.filter(x=>x.musicId).slice(-MUSIC.length+1).map(x=>x.musicId);const offset=Math.floor(Date.parse(day+'T00:00:00Z')/86400000)%MUSIC.length;return Array.from({length:MUSIC.length},(_,i)=>MUSIC[(offset+i)%MUSIC.length]).find(t=>!recent.includes(t.id));}
 function install(d){
  const {app,getSetting,setSetting,growthReserve,growthDay,siteIsPrivate,accuracy,storage,bucket,fetchCandidates,fetchExact}=d;
  const verifyWorker=d.verifyWorker||require('./community-worker-auth').verifier();
@@ -11,24 +12,24 @@ function install(d){
  const noStore=res=>res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
  let building;
  async function privateBucket(){if(!storage)return false;const r=await storage.getBucket(bucket);return !r.error&&r.data?.public===false}
- function valid(j){return j?.format===FORMAT&&j.day===growthDay()&&j.url===p.link(j.listing,'youtube',j.day)&&Array.isArray(j.photos)&&j.photos.length===6&&j.photos.every(x=>p.photoURL(x.url)&&/^[a-f0-9]{64}$/.test(x.sha)&&j.listing.urls.includes(x.url))&&new Set(j.photos.map(x=>x.sha)).size===6&&j.id===id(j.day,j.listing,j.photos)}
+ function valid(j){return j?.format===FORMAT&&j.day===growthDay()&&j.url===p.link(j.listing,'youtube',j.day)&&Array.isArray(j.photos)&&j.photos.length===PHOTO_COUNT&&j.photos.every(x=>p.photoURL(x.url)&&/^[a-f0-9]{64}$/.test(x.sha)&&j.listing.urls.includes(x.url))&&new Set(j.photos.map(x=>x.sha)).size===PHOTO_COUNT&&MUSIC.some(t=>JSON.stringify(t)===JSON.stringify(j.music))&&j.id===id(j.day,j.listing,j.photos)}
  async function unchanged(j){const r=await fetchExact(j.listing.key);return !!r&&p.fingerprint(r)===p.fingerprint(j.listing)}
  async function prepare(day){
   if(!await privateBucket())return null;
   const history=await getSetting(historyKey)||[],pool=await fetchCandidates(['luxury','family','construction','waterfront','buyer','incentives','land'][new Date(day+'T12:00:00Z').getUTCDay()]);
-  const seen=Array.isArray(history)?history.map(x=>x.key):[];
+  const recent=Array.isArray(history)?history:[],seen=recent.map(x=>x.key),usedHashes=new Set(recent.flatMap(x=>x.photoHashes||[])),music=trackFor(day,recent);if(!music)return null;
   for(let attempt=0;attempt<5;attempt++){
    if(day!==growthDay()||!await enabled()||await siteIsPrivate())return null;
    const listing=p.choose(pool,day,['luxury','family','construction','waterfront','buyer','incentives','land'][new Date(day+'T12:00:00Z').getUTCDay()],seen);if(!listing)break;seen.push(listing.key);
-   let photos;try{photos=(await p.selectPhotos(listing,6,d.fetchPhotoNet||fetch)).map(({url,sha})=>({url,sha}));}catch{continue}
+   let photos;try{photos=(await p.selectVideoPhotos(listing,PHOTO_COUNT,day,usedHashes,d.fetchPhotoNet||fetch)).map(({url,sha})=>({url,sha}));}catch{continue}
    if(!await unchanged({listing}))continue;
-   const job={format:FORMAT,id:id(day,listing,photos),day,listing,photos,url:p.link(listing,'youtube',day),state:'ready'};
+   const job={format:FORMAT,id:id(day,listing,photos),day,listing,photos,music,url:p.link(listing,'youtube',day),state:'ready'};
    if(!await setSetting(key(day),job))throw Error('Job storage unavailable');return job;
   }
   await setSetting('growthControl:propertyVideoHealth',{day,state:'hold-no-verified-property'});return null;
  }
  function start(day){if(!building)building=prepare(day).catch(async()=>{await setSetting('growthControl:propertyVideoHealth',{day,state:'hold-source-or-storage'});return null}).finally(()=>building=null);return building}
- function publicJob(j){const {urls,...listing}=j.listing;return {state:j.state==='ready'?'ready':'already-staged',format:FORMAT,id:j.id,day:j.day,url:j.url,listing,photos:j.photos}}
+ function publicJob(j){const {urls,...listing}=j.listing;return {state:j.state==='ready'?'ready':'already-staged',format:FORMAT,id:j.id,day:j.day,url:j.url,listing,photos:j.photos,music:j.music}}
  app.get(ROUTE,async(req,res)=>{
   noStore(res);if(!await auth(req))return res.status(403).json({state:'disabled'});
   try{if(await siteIsPrivate())return res.status(409).json({state:'private-site'});
@@ -39,7 +40,7 @@ function install(d){
  });
  const allowed=b=>b.length>=1024&&b.length<=8*1024*1024&&b.toString('ascii',4,8)==='ftyp';
  async function stage(j,b,v){
-  if(!valid(j)||j.state!=='ready'||!await privateBucket()||!allowed(b)||v?.sha256!==p.hash(b)||v.format!==FORMAT||v.voiceModel!==VOICE||v.qrVerified!==true||v.factsChecked!==true||v.width!==720||v.height!==1280||v.photos!==6||v.url!==j.url||v.day!==j.day||!Number.isFinite(v.duration)||v.duration<23||v.duration>58||JSON.stringify(v.sourceHashes)!==JSON.stringify(j.photos.map(x=>x.sha)))return false;
+  if(!valid(j)||j.state!=='ready'||!await privateBucket()||!allowed(b)||v?.sha256!==p.hash(b)||v.format!==FORMAT||v.musicId!==j.music.id||v.musicSha!==j.music.sha||v.motion!=='cinematic-push-pull-full-pan'||v.qrVerified!==true||v.factsChecked!==true||v.width!==720||v.height!==1280||v.photos!==PHOTO_COUNT||v.url!==j.url||v.day!==j.day||!Number.isFinite(v.duration)||v.duration<48||v.duration>59||JSON.stringify(v.sourceHashes)!==JSON.stringify(j.photos.map(x=>x.sha)))return false;
   if(!await unchanged(j))return false;
   // Re-read source bytes to prevent changed media or a stale job from publishing.
   for(const photo of j.photos){const fresh=await p.fetchPhoto(photo.url,d.fetchPhotoNet||fetch);if(fresh.sha!==photo.sha)return false}
@@ -54,7 +55,7 @@ function install(d){
   }
   const saved=await store.upload(path,b,{contentType:'video/mp4',upsert:false});if(saved.error)return false;
   const history=await getSetting(historyKey)||[];
-  if(!await setSetting(historyKey,[...(Array.isArray(history)?history:[]),{key:j.listing.key,day:j.day}].slice(-90)))return false;
+  if(!await setSetting(historyKey,[...(Array.isArray(history)?history:[]),{key:j.listing.key,day:j.day,musicId:j.music.id,photoHashes:j.photos.map(x=>x.sha)}].slice(-90)))return false;
   return !!await setSetting(key(j.day),{...j,state:'staged',sha,path,proof:v});
  }
  app.post(ROUTE,async(req,res)=>{
@@ -71,9 +72,9 @@ function install(d){
   const r=await storage.from(bucket).download(j.path);if(r.error||!r.data)return null;
   const b=Buffer.from(await r.data.arrayBuffer());return allowed(b)&&p.hash(b)===j.sha?b:null;
  }
- function metadata(j){const r=j.listing;return {title:p.title(r,j.day).slice(0,100),description:'Explore this current '+r.city+' property and its full photo gallery: '+j.url+'\n'+r.address+' · $'+r.price.toLocaleString('en-US')+' · '+r.beds+' beds · '+r.baths+' baths · '+r.sqft.toLocaleString('en-US')+' sq ft.\nJimmy Thies | Avani & Co Real Estate Southern Sands | 251-229-3216\nListing courtesy: '+[r.agent,r.office].filter(Boolean).join(' · ')+' | Baldwin REALTORS® MLS. Listing photos credited to their brokerage/MLS; rights remain with their owners.\n'+accuracy,privacy:'public',madeForKids:false,synthetic:true,approved:true,mime:'video/mp4',spotlightId:j.id,generatedDay:j.day,rightsEvidence:'Broker-authorized public listing media for BamaCoast social marketing with listing brokerage and MLS attribution. Exact public photos checked, no private content.',factsChecked:true}}
+ function metadata(j){const r=j.listing;return {title:p.title(r,j.day).slice(0,100),description:'Explore this current '+r.city+' property and its full photo gallery: '+j.url+'\n'+r.address+' · $'+r.price.toLocaleString('en-US')+' · '+r.beds+' beds · '+r.baths+' baths · '+r.sqft.toLocaleString('en-US')+' sq ft.\nJimmy Thies | Avani & Co Real Estate Southern Sands | 251-229-3216\nListing courtesy: '+[r.agent,r.office].filter(Boolean).join(' · ')+' | Baldwin REALTORS® MLS. Listing photos credited to their brokerage/MLS; rights remain with their owners.\nMusic: '+j.music.title+' — '+j.music.artist+' (Mixkit Stock Music Free License). '+j.music.license+'\n'+accuracy,privacy:'public',madeForKids:false,synthetic:true,approved:true,mime:'video/mp4',spotlightId:j.id,generatedDay:j.day,rightsEvidence:'Broker-authorized public listing media for BamaCoast social marketing with listing brokerage and MLS attribution. Exact public photos checked, no private content.',factsChecked:true}}
  async function autoCandidate(){const j=await getSetting(key(growthDay())),b=await media(j);return b?{...metadata(j),media:b.toString('base64')}:null}
  async function verify(v){const j=await getSetting(key(growthDay())),b=await media(j);if(!b||v.spotlightId!==j.id||p.hash(Buffer.from(v.media,'base64'))!==j.sha)return false;const expected=metadata(j);return Object.keys(expected).every(k=>expected[k]===v[k])}
  return {autoCandidate,verify};
 }
-module.exports={install,FORMAT,VOICE};
+module.exports={install,FORMAT,PHOTO_COUNT,trackFor};

@@ -42,6 +42,19 @@ async function selectPhotos(r,count,net=fetch){
  if(results.length<count)throw Error('Not enough distinct working photos');
  return results;
 }
+async function selectVideoPhotos(r,count,day,usedHashes=new Set(),net=fetch){
+ // Spread the camera route across the full current gallery, keeping its MLS ordering.
+ const base=r.urls.slice(0,60), chosen=[],seen=new Set(usedHashes);
+ const stride=Math.max(1,Math.floor(base.length/count));
+ const start=Number.parseInt(hash(day+r.key).slice(0,6),16)%stride;
+ const indices=Array.from({length:base.length},(_,i)=>i).sort((a,b)=>((a-start+stride)%stride)-((b-start+stride)%stride)||a-b);
+ for(let i=0;i<indices.length&&chosen.length<count;i+=4){
+  const batch=await Promise.all(indices.slice(i,i+4).map(index=>fetchPhoto(base[index],net).then(p=>({...p,index})).catch(()=>null)));
+  for(const p of batch)if(p&&!seen.has(p.sha)&&chosen.length<count){seen.add(p.sha);chosen.push(p)}
+ }
+ if(chosen.length<count)throw Error('Not enough fresh distinct photos');
+ return chosen.sort((a,b)=>a.index-b.index);
+}
 function link(r,channel,day,agent='jimmythies'){const u=new URL('https://bamacoast.com/listing/'+r.key);u.search=new URLSearchParams({agent,utm_source:channel,utm_medium:'organic_social',utm_campaign:'bamacoast_growth_spotlight_'+day});return u.href}
 function title(r,day){const p='$'+fmt(r.price),a=['Would you pay '+p+' for this home?','Take a look at this '+p+' home','What does '+p+' buy in '+r.city+'?'];return a[Number(day.slice(-2))%a.length]+' '+r.city}
 function copy(r,url,day,brokerage,phone,accuracy,idx){
@@ -63,4 +76,4 @@ async function publishMulti({api,id,headers,photos,message,net=fetch}){
  const res=await net(api+'/'+id+'/feed',{method:'POST',headers:{...headers,'Content-Type':'application/x-www-form-urlencoded'},body,redirect:'error',signal:AbortSignal.timeout(30000)});
  const p=await res.json();if(!res.ok||!p.id)throw Error('Multi-photo post not confirmed');return p.id;
 }
-module.exports={normalize,photoURL,choose,fingerprint,fetchPhoto,selectPhotos,link,title,copy,publishMulti,hash};
+module.exports={normalize,photoURL,choose,fingerprint,fetchPhoto,selectPhotos,selectVideoPhotos,link,title,copy,publishMulti,hash};

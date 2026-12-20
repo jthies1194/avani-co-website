@@ -24,8 +24,8 @@ def main():
   if j['state']!='preparing':break
   time.sleep(8)
  if j['state'] in ('already-attempted','already-staged'):print(j['state']);return
- if j['state']!='ready' or j.get('format')!='mobile-property-v1':raise ValueError('Checked property not ready: '+j['state'])
- if not re.fullmatch(r'property-[a-f0-9]{24}',j['id']) or len(j['photos'])!=6:raise ValueError('Invalid job')
+ if j['state']!='ready' or j.get('format')!=render.FORMAT:raise ValueError('Checked property not ready: '+j['state'])
+ if not re.fullmatch(r'property-[a-f0-9]{24}',j['id']) or len(j['photos'])!=10:raise ValueError('Invalid job')
  u=urlsplit(j['url'])
  if u.scheme!='https' or u.netloc!='bamacoast.com' or u.path!='/listing/'+j['listing']['key']:raise ValueError('Wrong destination')
  with TemporaryDirectory() as tmp:
@@ -38,7 +38,7 @@ def main():
    h=dhash(a)
    if any(np.count_nonzero(h!=old)<=4 for old in seen):raise ValueError('Near duplicate photo')
    seen.append(h);imgs.append(a)
-  render.configure(j);mp4,proof=render.render(imgs+[None],Path(tmp),j)
+  render.configure(j);mp4,proof=render.render(imgs,Path(tmp),j)
   payload={'id':j['id'],'media':base64.b64encode(mp4.read_bytes()).decode(),'proof':proof}
   result=json.loads(get(API,identity(),payload,timeout=240))
   if result.get('state')!='accepted' or result.get('privacy')!='public' or not re.fullmatch(r'[A-Za-z0-9_-]{11}',result.get('id') or ''):raise ValueError('Public upload not confirmed: '+str(result.get('state')))
