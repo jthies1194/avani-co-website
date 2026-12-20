@@ -37,7 +37,7 @@ def main():
     if state!='ready-private':
         if state in ('hold-no-candidate','hold-media-rights','hold-stale-listing','already-staged'):print(state);return
         raise ValueError('Worker job unavailable')
-    s=job['spotlight'];g=job['media']
+    s=job['spotlight'];g=job['media']; public_candidate=job.get('renderMode')=='publication-candidate' and g.get('autoPublic') is True and s.get('kind')=='home'
     if not re.fullmatch('[a-f0-9]{24}',s['id']):raise ValueError('Unexpected ID')
     with TemporaryDirectory(prefix='bc-daily-') as d:
         p=Path(d);photos=[]
@@ -57,7 +57,7 @@ def main():
         subprocess.run([sys.executable,str(ROOT/'narrate_spotlight.py'),str(p/'script.txt'),str(p/'voice.wav')],check=True)
         listing=s.get('listing')
         detail=f"${listing['price']:,.0f} | {listing['beds']} beds | {listing['baths']} baths" if listing else 'Explore current information and local guidance'
-        manifest={'factsChecked':True,'privatePreview':True,'voiceModel':'kokoro:am_fenrir','voiceFile':'voice.wav','photos':photos,'url':s['link'],'source':g['source'],'credit':g['credit'],'day':s['day'],'headline':s['title'].replace(' · ',' in '),'subheadline':detail}
+        manifest={'factsChecked':True,'privatePreview':not public_candidate,'publicationCandidate':public_candidate,'rightsVerified':public_candidate,'voiceModel':'kokoro:am_fenrir','voiceFile':'voice.wav','photos':photos,'url':s['link'],'source':g['source'],'credit':g['credit'],'day':s['day'],'headline':s['title'].replace(' · ',' in '),'subheadline':detail}
         (p/'manifest.json').write_text(json.dumps(manifest))
         out=p/'preview.mp4'
         subprocess.run([sys.executable,str(ROOT/'render_spotlight.py'),str(p/'manifest.json'),str(out)],check=True,stdout=subprocess.DEVNULL)
@@ -66,7 +66,8 @@ def main():
         if not verify_qr(out,result['duration'],s['link']):raise ValueError('QR validation failed')
         data=out.read_bytes()
         if hashlib.sha256(data).hexdigest()!=result['sha256']:raise ValueError('Media hash mismatch')
-        answer=json.loads(request(ENDPOINT,token,{'spotlightId':s['id'],'mime':'video/mp4','media':base64.b64encode(data).decode()}))
+        if public_candidate and (result.get('state')!='publication-candidate' or result.get('rightsVerified') is not True):raise ValueError('Publication render verification failed')
+        answer=json.loads(request(ENDPOINT,token,{'spotlightId':s['id'],'mime':'video/mp4','renderMode':'publication-candidate' if public_candidate else 'private-review','media':base64.b64encode(data).decode()}))
         if answer.get('ok') is not True:raise ValueError('Preview was not staged')
         print('READY: private CRM video staged; public upload not attempted.')
 if __name__=='__main__':
