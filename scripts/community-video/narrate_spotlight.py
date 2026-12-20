@@ -12,9 +12,13 @@ def main():
     try:
         from kokoro import KPipeline
         pipeline=KPipeline(lang_code='a',repo_id='hexgrad/Kokoro-82M')
-        clips=[np.asarray(audio.detach().cpu() if hasattr(audio,'detach') else audio,dtype=np.float32) for _,_,audio in pipeline(text,voice='am_fenrir',speed=0.94) if audio is not None]
-        if not clips or any(not np.all(np.isfinite(c)) for c in clips):raise ValueError('No valid audio')
-        samples=np.concatenate(clips);seconds=len(samples)/24000
+        def synth(speed):
+            clips=[np.asarray(audio.detach().cpu() if hasattr(audio,'detach') else audio,dtype=np.float32) for _,_,audio in pipeline(text,voice='am_fenrir',speed=speed) if audio is not None]
+            if not clips or any(not np.all(np.isfinite(c)) for c in clips):raise ValueError('No valid audio')
+            return np.concatenate(clips)
+        samples=synth(.94);seconds=len(samples)/24000
+        if seconds<22 or seconds>42:
+            samples=synth(.84 if seconds<22 else 1.04);seconds=len(samples)/24000
         if not 22<=seconds<=42:raise ValueError(f'Narration duration {seconds:.2f}s outside target; revise script')
         if np.sqrt(np.mean(samples*samples))<.005:raise ValueError('Silent narration')
         a.output.parent.mkdir(parents=True,exist_ok=True)

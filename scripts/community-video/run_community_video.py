@@ -59,10 +59,14 @@ def main():
             name=f'photo{i}.jpg';(p/name).write_bytes(raw)
             photos.append({'file':name,'actualCommunity':True,'constructionScene':False,'city':photo['city'],'credit':photo['author'][:60]+' | '+photo['license']+(' | Archival' if photo.get('archiveId') else '')})
         script="What would it look like to make your next move on the Alabama Gulf Coast? From time by the water to exploring a different community, there is a lot to discover. Start with the places that fit the way you want to live, then compare the homes and neighborhoods available today. A local real estate broker can help you narrow down your choices. Scan the code or visit the website link on our channel profile to get started."
-        if any(x.get('archiveId') for x in job['photos']):script='Take a glimpse into the coastal communities of Alabama. These historical photographs offer a look at places along the Gulf Coast. If you are thinking about moving here today, explore current homes, compare neighborhoods and ask a local real estate broker about the details that matter to you. For up to date properties and information, scan the code or visit the website link in our channel profile.'
+        if any(x.get('archiveId') for x in job['photos']):script='Take a glimpse into the coastal communities of Alabama. These historical photographs offer a look at places along the Gulf Coast, from time near the water to the natural scenery along local trails. Think about the type of neighborhood you would enjoy, and how you would spend your weekends. If you are considering a move today, explore current homes and ask a local real estate broker about the details that matter to you. Scan the code or visit our channel profile for current properties.'
         STEP='generate narration'
         (p/'script.txt').write_text(script)
-        subprocess.run([sys.executable,str(ROOT/'narrate_spotlight.py'),str(p/'script.txt'),str(p/'voice.wav')],check=True)
+        result=subprocess.run([sys.executable,str(ROOT/'narrate_spotlight.py'),str(p/'script.txt'),str(p/'voice.wav')],capture_output=True,text=True,env={**os.environ,'BC_SYNTHETIC_TEST':'1'})
+        if result.returncode:
+            safe=' '.join(x for x in result.stderr.splitlines() if x.startswith('HOLD: natural narration failed'))
+            raise ValueError(safe[:150] or 'Narration generation failed without a duration result')
+        print(result.stdout.strip())
         m={'kind':'community','factsChecked':True,'privatePreview':False,'publicationCandidate':True,'rightsVerified':True,'voiceModel':'kokoro:am_fenrir','voiceFile':'voice.wav','photos':photos,'url':job['url'],'source':'Wikimedia Commons','credit':'Community photo credit in video description','day':job['day'],'headline':'Discover Alabama’s Gulf Coast','subheadline':'Explore coastal communities'}
         (p/'manifest.json').write_text(json.dumps(m))
         STEP='render and decode video'
