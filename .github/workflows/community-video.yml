@@ -16,16 +16,15 @@ jobs:
     timeout-minutes: 20
     env:
       OMP_NUM_THREADS: '2'
-      HF_HUB_DISABLE_XET: '1'
     steps:
       - name: Checkout reviewed worker revision
         shell: bash
         run: |
           git init source
           git -C source remote add origin https://github.com/jthies1194/avani-co-website.git
-          git -C source fetch --depth 1 origin 4c871c3809d903b195117ccc1ed4e1fc1a57525c
+          git -C source fetch --depth 1 origin 0ba748fe3f048cad4117689d13b02dc798e00e2c
           git -C source checkout --detach FETCH_HEAD
-          test "$(git -C source rev-parse HEAD)" = 4c871c3809d903b195117ccc1ed4e1fc1a57525c
+          test "$(git -C source rev-parse HEAD)" = 0ba748fe3f048cad4117689d13b02dc798e00e2c
           node source/community-worker-auth-test.cjs
           node source/property-video-test.cjs
           node source/social-property-test.cjs
@@ -50,39 +49,15 @@ jobs:
           if state not in ('ready','preparing','already-attempted','already-staged'): sys.exit('::error::Production source gate: '+str(state)[:100])
           print('Production connection verified: '+state)
           PY
-      - name: Restore public voice model
-        uses: actions/cache/restore@v4
-        id: model-cache
-        with:
-          path: ${{ runner.temp }}/spotlight-model/hub
-          key: kokoro-82m-property-model-af-heart-v1
-      - name: Provision pinned CPU media pipeline
+      - name: Provision pinned cinematic media pipeline
         shell: bash
         run: |
-          export HF_HOME="$RUNNER_TEMP/spotlight-model"
-          echo "HF_HOME=$HF_HOME" >> "$GITHUB_ENV"
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg espeak-ng fonts-dejavu-core
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
           python3 -m venv "$RUNNER_TEMP/spotlight-venv"
           source "$RUNNER_TEMP/spotlight-venv/bin/activate"
-          python -m pip install --disable-pip-version-check 'torch==2.6.0' --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install --disable-pip-version-check 'kokoro==0.9.4' 'numpy==1.26.4' 'Pillow==11.3.0' 'reportlab==4.4.3' 'opencv-python-headless==4.11.0.86' 'zxing-cpp==2.2.0' 'huggingface-hub==0.34.4' 'transformers==4.55.4'
-          python -m pip install --disable-pip-version-check https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+          python -m pip install --disable-pip-version-check 'numpy==1.26.4' 'Pillow==11.3.0' 'reportlab==4.4.3' 'zxing-cpp==2.2.0'
           python -m pip check
-          python - <<'PY'
-          from huggingface_hub import hf_hub_download
-          for filename in ('config.json','kokoro-v1_0.pth','voices/af_heart.pt'):
-              try:
-                  hf_hub_download(repo_id='hexgrad/Kokoro-82M',filename=filename,local_files_only=True)
-              except Exception:
-                  hf_hub_download(repo_id='hexgrad/Kokoro-82M',filename=filename)
-          PY
-      - name: Save public model
-        if: steps.model-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ runner.temp }}/spotlight-model/hub
-          key: kokoro-82m-property-model-af-heart-v1
       - name: Render current licensed photographs, verify quality and publish
         shell: bash
         working-directory: source/scripts/community-video
