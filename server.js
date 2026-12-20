@@ -15176,8 +15176,8 @@ app.get('/growth-photo-source-check',async(req,res)=>{
  if(!growthSourceCheck||Date.now()-growthSourceCheckAt>3600000){
   growthSourceCheckAt=Date.now();
   growthSourceCheck=(async()=>{
-   const v=await growthFresh.discover({topic:'local',city:'gulf-shores',seen:async()=>false});
-   return v?{ok:true,source:'Wikimedia Commons',title:v.title,license:v.license,width:v.width,height:v.height,sourceUrl:v.sourceUrl}:{ok:false,source:'Wikimedia Commons',message:'No eligible source image returned.'};
+   const diagnostics={};const v=await growthFresh.discover({topic:'local',city:'gulf-shores',seen:async()=>false,diagnostics});
+   return v?{ok:true,source:'Wikimedia Commons',title:v.title,license:v.license,width:v.width,height:v.height,sourceUrl:v.sourceUrl}:{ok:false,source:'Wikimedia Commons',message:'No eligible source image returned.',diagnostics};
   })().catch(()=>({ok:false,source:'Wikimedia Commons',message:'Discovery unavailable.'}));
  }
  res.set('Cache-Control','no-store');res.json(await growthSourceCheck);
