@@ -1614,12 +1614,12 @@ header.stuck .nav-agent:hover{color:var(--gold-deep) !important}
 #view-site .hero-alt{margin:18px auto 0}
 #view-site .scroll-cue{display:none}
 #view-site .home-categories{padding-top:24px;padding-bottom:20px}
-.home-categories h2{font-family:'Fraunces',Georgia,serif;font-size:clamp(24px,3vw,34px);font-weight:400;margin:0 0 18px;color:var(--ink)}
+.home-categories h2{font-family:Georgia,serif;font-size:clamp(24px,3vw,34px);font-weight:400;margin:0 0 18px;color:var(--ink)}
 .home-category-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
 .home-category{min-height:124px;text-align:left;display:flex;flex-direction:column;justify-content:flex-end;gap:8px;border:1px solid rgba(23,31,99,.15);border-top:3px solid #b89959;border-radius:7px;padding:18px 13px;background:#f4efe5;color:#171f63;font-family:inherit;cursor:pointer;transition:background .15s,transform .15s}
 .home-category:nth-child(2n){background:#eaf0f3}
 .home-category:nth-child(3n){background:#17274c;color:white}
-.home-category strong{font-family:'Fraunces',Georgia,serif;font-size:19px;line-height:1.16;font-weight:600}
+.home-category strong{font-family:Georgia,serif;font-size:19px;line-height:1.16;font-weight:600}
 .home-category span{font-size:12px;line-height:1.4;opacity:.85}
 .home-category:hover{transform:translateY(-2px);box-shadow:0 5px 14px rgba(23,31,99,.09)}
 .home-category:focus-visible,.card-address-link:focus-visible,#hero-location:focus-visible{outline:3px solid #b89959;outline-offset:2px}
@@ -2070,7 +2070,7 @@ header.stuck .nav-agent:hover{color:var(--gold-deep) !important}
            carries. A hardcoded list goes wrong the moment the MLS adds a subtype,
            and goes wrong silently — a filter for something nobody uses returns
            nothing and looks broken. -->
-      <select id="f-subtype" onchange="runSearch()">
+      <select id="f-subtype" onchange="CURRENT_PTYPE='';document.querySelectorAll('#ptype-tabs button').forEach(b=>b.classList.toggle('on',!b.dataset.ptype));runSearch()">
         <option value="">Any kind of property</option>
       </select>
     </div>
@@ -2150,7 +2150,8 @@ Call Jimmy · 251-229-3216
 <div class="saved-list" id="saved-list"></div>
 <div class="ptype-tabs" id="ptype-tabs">
   <button class="on" data-ptype="" onclick="setPropertyType('')">All</button>
-  <button data-ptype="residential" onclick="setPropertyType('residential')">Homes</button>
+  <button data-ptype="houses" onclick="setPropertyType('houses')">Houses</button>
+  <button data-ptype="attached" onclick="setPropertyType('attached')">Condos &amp; townhouses</button>
   <button data-ptype="land" onclick="setPropertyType('land')">Land &amp; lots</button>
   <button data-ptype="commercial" onclick="setPropertyType('commercial')">Commercial</button>
   <button data-ptype="lease" onclick="setPropertyType('lease')">For lease</button>
@@ -6788,7 +6789,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v465';
+window.BUILD = 'index-v466';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -9832,7 +9833,7 @@ function homeCategory(kind){
   if(typeof STATUS_OPTIONS !== 'undefined' && typeof STATUS_DEFAULT_SET !== 'undefined')
     renderStatusChips(STATUS_OPTIONS, Array.from(STATUS_DEFAULT_SET));
   document.querySelectorAll('.price-quick button').forEach(b => b.classList.remove('on'));
-  CURRENT_PTYPE = kind === 'land' ? 'land' : 'residential';
+  CURRENT_PTYPE = kind === 'land' ? 'land' : kind === 'condos' ? 'attached' : 'houses';
   document.querySelectorAll('#ptype-tabs button').forEach(b => b.classList.toggle('on',b.dataset.ptype === CURRENT_PTYPE));
   if(kind === 'condos') el('f-subtype').value = condo.value;
   if(kind === 'luxury') el('pmin').value = el('f-price-min').value = '1000000';
@@ -13783,6 +13784,7 @@ let CURRENT_PTYPE = '';
 
 function setPropertyType(t){
   CURRENT_PTYPE = t;
+  const subtype=document.getElementById('f-subtype');if(subtype)subtype.value='';
   document.querySelectorAll('#ptype-tabs button').forEach(b =>
     b.classList.toggle('on', (b.dataset.ptype || '') === t));
   window.visibleCount = 12;
@@ -24461,9 +24463,10 @@ async function bcLoadAutomation(){
    ['digest','Daily internal briefing',d.mailer?'Email configured · '+d.digestState:'Email unavailable'],
    ['newsletter','Weekly opt-in newsletter',d.marketingReady?d.subscribers+' confirmed subscribers · 20 per day max':'Marketing sender not configured'],
    ['guides','Weekly local guides',d.siteLive?d.guidesPublished+' of '+d.guidesTotal+' scheduled guides published':'Site is private; publication paused'],
-   ['facebook','Daily Facebook Page posts',d.facebookConfigured?(d.siteLive?'Page credentials configured · '+d.facebookState:'Site is private; publishing paused'):'Awaiting Meta Page ID and access token']
+   ['facebook','Daily Facebook Page posts',d.facebookConfigured?(d.siteLive?'Page credentials configured · '+d.facebookState:'Site is private; publishing paused'):'Awaiting Meta Page ID and access token'],
+   ['engagement','Facebook comment & message email alerts',!d.mailer?'Email sender unavailable':d.engagement?'Comments: '+d.engagement.comments+' · Messages: '+d.engagement.messages+' · Last check: '+bcDate(d.engagement.checkedAt):'Awaiting first permission check']
   ];
-  box.innerHTML='<small>Automation runs from 8 AM Central, with durable duplicate-send protection. All generated posts include an accuracy disclaimer.</small>'+rows.map(([id,label,note])=>'<div class="bc-row" style="display:flex;align-items:center;gap:12px;justify-content:space-between"><div><b>'+bcSafe(label)+'</b><br><small>'+bcSafe(note)+'</small></div><label style="display:flex;align-items:center;gap:6px;white-space:nowrap"><input type="checkbox" data-growth-auto="'+id+'" '+(d.cfg[id]?'checked':'')+'> Enabled</label></div>').join('')+'<small>Existing listing alerts and follow-up campaigns continue separately. No imported contacts are automatically enrolled in the newsletter.</small>';
+  box.innerHTML='<small>Publishing runs from 8 AM Central. Engagement checks run every 30 minutes, covering recent posts and unread conversations when authorized. The first successful check sets a baseline. All generated posts include an accuracy disclaimer.</small>'+rows.map(([id,label,note])=>'<div class="bc-row" style="display:flex;align-items:center;gap:12px;justify-content:space-between"><div><b>'+bcSafe(label)+'</b><br><small>'+bcSafe(note)+'</small></div><label style="display:flex;align-items:center;gap:6px;white-space:nowrap"><input type="checkbox" data-growth-auto="'+id+'" '+(d.cfg[id]?'checked':'')+'> Enabled</label></div>').join('')+'<small>Existing listing alerts and follow-up campaigns continue separately. No imported contacts are automatically enrolled in the newsletter.</small><p><a class="btn-sm" href="https://business.facebook.com/latest/inbox" target="_blank" rel="noopener noreferrer">Open Facebook comments &amp; messages</a></p><small>TikTok video scripts and captions are prepared in the daily drafts below; publishing is completed in TikTok Studio, not automatically.</small>';
   box.querySelectorAll('[data-growth-auto]').forEach(input=>input.onchange=async()=>{input.disabled=true;try{const r=await fetch('/api/crm/growth-automation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({[input.dataset.growthAuto]:input.checked})});if(!r.ok)throw Error('Not saved');showToast('Automation preferences saved.');}catch(e){input.checked=!input.checked;showToast('Could not save.');}finally{input.disabled=false;}});
  }catch(e){if(box.isConnected)box.textContent='Cannot load automation status. Refresh to retry.';}
 }
@@ -24500,6 +24503,10 @@ async function bcLoadGrowth(d){
     out.innerHTML='<textarea aria-label="Editable social post" rows="6" style="width:100%;margin-top:8px;box-sizing:border-box">'+bcSafe(v.copy)+'</textarea><div class="bc-actions"><button class="btn-sm" data-copy-post>Copy post</button><button class="btn-sm" data-copy-link>Copy link</button><a class="btn-sm" href="'+bcSafe(u.href)+'" target="_blank" rel="noopener">Preview page</a></div><details><summary>Scannable QR code</summary><img alt="Public campaign QR code" width="180" height="180" loading="lazy" src="'+bcSafe(qr)+'"></details>';
     out.querySelector('[data-copy-post]').onclick=()=>bcGrowthCopy(bcWithAccuracy(out.querySelector('textarea').value));
     out.querySelector('[data-copy-link]').onclick=()=>bcGrowthCopy(u.href);
+    if(v.tiktok){
+      const panel=document.createElement('details');panel.innerHTML='<summary>TikTok video &amp; caption</summary><p>Record original footage or use media you have permission to use. Review the video and caption before posting.</p><textarea aria-label="TikTok video script" rows="6" style="width:100%" readonly>'+bcSafe(v.tiktok.script)+'</textarea><textarea aria-label="TikTok caption" rows="6" style="width:100%">'+bcSafe(v.tiktok.caption)+'</textarea><div class="bc-actions"><button class="btn-sm" data-tiktok-script>Copy script</button><button class="btn-sm" data-tiktok-caption>Copy caption</button><button class="btn-sm" data-tiktok-link>Copy tracking link</button><a class="btn-sm" href="https://www.tiktok.com/tiktokstudio/upload" target="_blank" rel="noopener noreferrer">Open TikTok Studio</a></div><small>Manual upload or scheduling. No automatic publication or paid advertising.</small>';
+      out.appendChild(panel);panel.querySelector('[data-tiktok-script]').onclick=()=>bcGrowthCopy(v.tiktok.script);panel.querySelector('[data-tiktok-caption]').onclick=()=>bcGrowthCopy(bcWithAccuracy(panel.querySelectorAll('textarea')[1].value));panel.querySelector('[data-tiktok-link]').onclick=()=>bcGrowthCopy(v.tiktok.link);
+    }
    }catch(e){out.textContent=e.message;}finally{btn.disabled=false;}
   });
  }catch(e){if(host.isConnected)host.textContent='Could not load daily drafts. Refresh the overview to retry.';}
