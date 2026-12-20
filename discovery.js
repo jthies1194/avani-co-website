@@ -1,0 +1,81 @@
+'use strict';
+const crypto=require('node:crypto');
+const ORIGIN='https://bamacoast.com';
+const VERSION='2026-12-20.2';
+const KEY=crypto.createHash('sha256').update('bamacoast.com public indexnow ownership v1').digest('hex').slice(0,32);
+const esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const pages=[
+ ['new-construction','New construction in Baldwin County','Compare new builds, included features, lot premiums, inspection windows, completion dates and builder warranties. Ask for the complete written price, including upgrades.','construction'],
+ ['builder-incentives','Builder incentives in coastal Alabama','Ask which properties qualify, whether incentives require a preferred lender, whether closing dates apply and whether a price credit can be combined with other offers. These listings mention possible incentives; verify exact terms with the builder and lender.','incentives'],
+ ['homes-under-300k','New construction under $300,000','Compare the total price rather than a base model price. Include lot premiums, upgrades, taxes and insurance in your planning. Listings shown meet the stated price at the time checked.','budget'],
+ ['price-reductions','Recently reduced Baldwin County homes','Compare the current asking price with other similar homes. A price change is not a guarantee of value or seller flexibility.','reductions'],
+ ['acreage','Land and acreage in Baldwin County','Before buying land, investigate access, utilities, survey boundaries, flood exposure, zoning, septic feasibility and any restrictions.','land'],
+ ['relocation','Moving to the Alabama Gulf Coast','Compare travel times, flood zones, insurance quotes, property types and local services. Visit the areas you are considering and ask for a personalized itinerary.'],
+ ['va-buyers','VA home-buying preparation','Ask a VA-approved lender about eligibility, funding fee exemptions, appraisal and closing costs. Compare lenders and request written estimates. Jimmy Thies is a Marine Corps veteran and real estate broker; the brokerage is not a lender.'],
+ ['sell-your-home','What could your Baldwin County home sell for?','Request a local comparative market analysis based on property condition, recent comparable sales, competing inventory and your preferred timing. A broker opinion is not an appraisal.','seller'],
+ ['market-reports','Personalized Baldwin County market updates','Choose your area and property type. Ask for comparable listings, recent sales and changes relevant to your plans rather than relying on a countywide average.','report'],
+ ['payment-calculator','Home payment calculator','Enter your own loan terms, local taxes, insurance and association dues. Compare scenarios with a qualified lender. Estimates exclude items you do not enter; no quoted rate or lender offer.','payment'],
+ ['condo-calculator','Coastal condo cash-flow worksheet','Enter your own income and costs. Verify association rules, assessments, rental restrictions, management fees, occupancy and taxes independently. No revenue or return is promised.','condo']
+].map(([slug,title,body,kind])=>({slug,title,body,kind,path:'/discover/'+slug}));
+const pathList=()=>['/discover',...pages.map(p=>p.path)];
+const pathFor=p=>p.kind==='seller'?'seller':p.kind==='incentives'?'incentives':['construction','budget'].includes(p.kind)?'construction':p.kind==='reductions'?'reductions':p.kind==='land'?'land':p.slug==='relocation'||p.slug==='va-buyers'?'relocation':'buyer';
+const cash=n=>Number.isFinite(n)?n.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}):'Unavailable';
+const fields=(arr)=>arr.map(([id,label,value,min,max,step])=>'<label>'+esc(label)+'<input required type="number" name="'+id+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'"></label>').join('');
+function calculator(kind){
+ const payment=kind==='payment';
+ const f=payment?[['price','Home price ($)',350000,1,100000000,1],['down','Down payment ($)',70000,0,100000000,1],['rate','Annual interest rate (%)','',0,30,0.01],['years','Loan term (years)',30,1,50,1],['tax','Annual property taxes ($)','',0,1000000,1],['ins','Annual insurance ($)','',0,1000000,1],['hoa','Monthly association dues / other loan costs ($)',0,0,100000,1]]:[['rent','Estimated annual rental revenue ($)','',0,100000000,1],['loan','Annual financing payments ($)','',0,100000000,1],['fees','Annual HOA, insurance and taxes ($)','',0,100000000,1],['cost','Annual maintenance, management and other expenses ($)','',0,100000000,1]];
+ return '<form id="worksheet" class="worksheet" data-kind="'+kind+'">'+fields(f)+'<button>Calculate estimate</button><output id="calc-result" aria-live="polite"></output></form>';
+}
+const css='*{box-sizing:border-box}body{margin:0;background:#f8f6f1;color:#162842;font:16px/1.6 system-ui, sans-serif}header{background:#fff;border-bottom:1px solid #e6e1d7}nav,main,footer{max-width:1140px;margin:auto;padding:20px 24px}nav{display:flex;gap:22px;align-items:center;flex-wrap:wrap}nav a{font-weight:650;text-decoration:none;color:#162842}nav strong{margin-right:auto;font:700 24px Georgia}h1,h2,h3{font-family:Georgia,serif;line-height:1.15}h1{font-size:clamp(35px,6vw,62px);font-weight:400;margin:10px 0}h2{font-weight:400;font-size:30px}a{color:#163d65}p{max-width:76ch}.hero{background:#102e4b;color:#fff;padding:clamp(24px,5vw,54px);border-radius:12px}.hero p{color:#e6eef8;font-size:18px}.hero a,button,.button{display:inline-block;background:#c9a253;border:0;border-radius:6px;padding:13px 20px;color:#142b40;font-weight:700;text-decoration:none;font-size:16px;cursor:pointer;margin:5px 8px 5px 0}.secondary{background:#fff!important;border:1px solid #d9dce1}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:16px}.tile,.worksheet,.listing{background:white;border:1px solid #e7e0d5;border-radius:10px;padding:20px}.tile{text-decoration:none}.tile h3{margin:0 0 10px;font-size:23px}.tile p{margin:0;color:#46556a;font-size:14px}.listing img{width:100%;height:165px;object-fit:cover;border-radius:6px}.listing strong{display:block;font-size:23px}.worksheet{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:14px}label{display:flex;flex-direction:column;font-weight:600;font-size:14px}input{padding:11px;border:1px solid #a5b0bd;border-radius:5px;font:inherit;width:100%}output{grid-column:1/-1;font-weight:700;font-size:22px}small,footer{color:#536174;font-size:13px}.note{padding:15px;background:#fff3d4;border-radius:6px}.spaced{margin-top:36px}';
+const clientScript=String.raw`(()=>{const q=new URLSearchParams(location.search),ref=document.referrer;let source=q.get('utm_source')||'direct';try{if(source==='direct'&&ref){const h=new URL(ref).hostname;if(/(^|\.)google\./.test(h)&&(/(^|\.)google\.(com|[a-z]{2}|co\.[a-z]{2})$/.test(h)))source='google';else if(h==='chatgpt.com'||h==='chat.openai.com')source='chatgpt';else if(h==='www.bing.com'||h==='bing.com')source='bing';}}catch{}const allowed=['google','chatgpt','bing','facebook','newsletter','google-business','youtube','pinterest','direct'];if(!allowed.includes(source))source='direct';const campaign=/^bamacoast_growth_[a-z-]+_\d{4}-\d{2}-\d{2}$/.test(q.get('utm_campaign')||'')?q.get('utm_campaign'):document.body.dataset.campaign;const params=new URLSearchParams({utm_source:source,utm_medium:'discovery',utm_campaign:campaign});document.querySelectorAll('a[data-track]').forEach(a=>{const u=new URL(a.href);params.forEach((v,k)=>u.searchParams.set(k,v));const agent=q.get('agent');if(agent&&/^[a-z0-9-]{1,60}$/i.test(agent))u.searchParams.set('agent',agent);a.href=u.href;});try{navigator.sendBeacon('/api/pv',new Blob([JSON.stringify({p:location.pathname,r:ref,c:campaign,s:source})],{type:'application/json'}));}catch{}const form=document.getElementById('worksheet');if(form)form.addEventListener('submit',e=>{e.preventDefault();const x=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,Number(v)]));let n,label;if(form.dataset.kind==='payment'){if(x.down>x.price){document.getElementById('calc-result').textContent='Down payment cannot exceed home price.';return;}const loan=x.price-x.down,r=x.rate/1200,m=x.years*12;n=(r===0?loan/m:loan*r/(-Math.expm1(-m*Math.log1p(r))))+(x.tax+x.ins)/12+x.hoa;label='Estimated monthly total: ';}else{n=x.rent-x.loan-x.fees-x.cost;label='Estimated annual cash flow before income taxes: ';}document.getElementById('calc-result').textContent=label+new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n);});})();`;
+function render(p,rows,disclaimer,credit,privateMode,fetchState){
+ const title=p?p.title:'Buy, sell and explore the Alabama Gulf Coast';
+ const body=p?p.body:'Find new construction, possible builder incentives, relocation information, property updates and practical tools for buying or selling in Baldwin County.';
+ const pathname=p?p.path:'/discover';
+ const campaign='bamacoast_growth_'+(p?pathFor(p):'buyer')+'_'+new Date().toISOString().slice(0,10);
+ const tiles=pages.filter(x=>!p||x.slug!==p.slug).map(x=>'<a class="tile" data-track href="'+x.path+'"><h3>'+esc(x.title)+'</h3><p>'+esc(x.body)+'</p></a>').join('');
+ const listings=rows.map(r=>'<article class="listing">'+(r.photo?'<img loading="lazy" alt="'+esc(r.address)+'" src="'+esc(r.photo)+'">':'')+'<strong>'+cash(r.price)+'</strong><p>'+esc(r.address)+'</p><small>'+esc(r.facts)+' · '+esc(r.credit)+'</small><br><a data-track href="/?listing='+encodeURIComponent(r.key)+'">View property details →</a></article>').join('');
+ const cta=p?.kind==='seller'?'Request a home valuation':'Get personalized property alerts';
+ const action=p?.kind==='seller'?'sell':'buy';
+ return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+' | BamaCoast</title><meta name="description" content="'+esc(body)+'"><link rel="canonical" href="'+ORIGIN+pathname+'">'+(privateMode?'<meta name="robots" content="noindex,nofollow">':'')+'<meta property="og:title" content="'+esc(title)+'"><meta property="og:description" content="'+esc(body)+'"><meta property="og:url" content="'+ORIGIN+pathname+'"><style>'+css+'</style></head><body data-campaign="'+campaign+'"><header><nav><strong><a href="/">BamaCoast.com</a></strong><a href="/discover">Buyer &amp; seller resources</a><a href="/homes">Communities</a><a href="/insights">Guides</a></nav></header><main><section class="hero"><h1>'+esc(title)+'</h1><p>'+esc(body)+'</p><a data-track href="/?q='+action+'">'+cta+'</a><a data-track class="secondary" href="/?register=1">Create a free account</a></section>'+(p&&['construction','budget','incentives','reductions','land'].includes(p.kind)?'<section class="spaced"><h2>Current listing selection</h2><p class="note">'+(fetchState==='unavailable'?'Current MLS information is temporarily unavailable. Request a search instead.':rows.length?'Selected active listings, checked before display. '+(p.kind==='incentives'?'Possible incentives only; exact availability and terms are not independently confirmed.':'Prices and availability may change.'):'No verified matching properties in this selection right now. Request a personalized search.')+'</p><div class="grid">'+listings+'</div><small>'+esc(credit)+'</small></section>':'')+(p&&['payment','condo'].includes(p.kind)?'<section class="spaced"><h2>Your own estimate</h2>'+calculator(p.kind)+'</section>':'')+(p?.kind==='report'?'<section><h2>Get updates by city</h2><a data-track class="button" href="/homes">Choose a community</a><a data-track class="button" href="/?q=buy">Request a report</a></section>':'')+'<section class="spaced"><h2>'+(!p?'Explore real estate resources':'More resources')+'</h2><div class="grid">'+tiles+'</div></section><section class="spaced"><h2>Let’s talk about your plans</h2><p>Jimmy Thies | Avani &amp; Co Real Estate | Southern Sands</p><a class="button" href="tel:2512293216">Call 251-229-3216</a><a data-track class="button secondary" href="/?q='+action+'">'+cta+'</a></section></main><footer>'+esc(disclaimer)+'<br>'+esc(credit)+'<br>REALTOR® is a registered collective membership mark of the National Association of REALTORS®.</footer><script>'+clientScript+'</script></body></html>';
+}
+function install(d){
+ const {app,siteIsPrivate,requireSession,getSetting,setSetting,articlesPublic,articleSlugify,growthReserve,growthDay,fetchListings,accuracy,credit,analytics}=d;
+ const settingsKey='growthControl:indexnowStatus';
+ async function sweep(){
+  if(await siteIsPrivate())return;
+  const articles=await articlesPublic(),paths=[...pathList(),...articles.filter(a=>/^[a-z0-9-]+$/.test(a.slug||'')).map(a=>'/insights/'+a.slug)];
+  const fingerprint=crypto.createHash('sha256').update(JSON.stringify([VERSION,paths,articles.map(a=>[a.slug,a.updatedAt||'',a.title,a.body])])).digest('hex');
+  const prev=await getSetting(settingsKey);
+  if(prev?.fingerprint===fingerprint&&prev?.accepted===true)return;
+  const key='growthDispatch:indexnow:'+growthDay()+':'+fingerprint;
+  const ready=await fetch(ORIGIN+'/'+KEY+'.txt',{redirect:'error',signal:AbortSignal.timeout(10000)}).catch(()=>null);if(!ready?.ok||await ready.text()!==KEY)return;
+  if(!await growthReserve(key))return;
+  let status=0;try{
+   const result=await fetch('https://api.indexnow.org/indexnow',{method:'POST',headers:{'Content-Type':'application/json; charset=utf-8'},body:JSON.stringify({host:'bamacoast.com',key:KEY,keyLocation:ORIGIN+'/'+KEY+'.txt',urlList:[...new Set(paths)].slice(0,1000).map(p=>ORIGIN+p)}),redirect:'error',signal:AbortSignal.timeout(12000)});status=result.status;
+  }catch{}
+  await setSetting(settingsKey,{fingerprint,accepted:status===200||status===202,status,at:new Date().toISOString(),count:paths.length});
+ }
+ app.get('/'+KEY+'.txt',async(req,res)=>{if(await siteIsPrivate())return res.sendStatus(404);res.type('text/plain').send(KEY);});
+ app.get(['/discover','/discover/:slug'],async(req,res)=>{
+  const slug=req.params.slug,p=slug?pages.find(x=>x.slug===slug):null;if(slug&&!p)return res.sendStatus(404);
+  const priv=await siteIsPrivate();if(priv)return res.status(404).set('X-Robots-Tag','noindex,nofollow').send('Not available.');
+  let result={rows:[],state:'ready'};
+  if(p&&['construction','incentives','budget','reductions','land'].includes(p.kind)){try{result=await fetchListings(p.kind);}catch{result={rows:[],state:'unavailable'};}}
+  res.set('Cache-Control','no-store').type('html').send(render(p,result.rows,accuracy,credit,false,result.state));
+ });
+ app.get('/api/crm/discovery',async(req,res)=>{
+  res.set('Cache-Control','no-store');const sess=await requireSession(req,res);if(!sess)return;if(sess.role!=='broker')return res.sendStatus(403);
+  try{const result=await analytics();const status=await getSetting(settingsKey);
+   const day=growthDay(),index=new Date(day+'T12:00:00Z').getUTCDay(),order=['relocation','payment-calculator','new-construction','sell-your-home','va-buyers','builder-incentives','price-reductions'];
+   const p=pages.find(x=>x.slug===order[index]);const external=['google-business','youtube','pinterest'].map(channel=>{
+     const url=ORIGIN+p.path+'?utm_source='+channel+'&utm_medium=organic_social&utm_campaign=bamacoast_growth_'+pathFor(p)+'_'+day;
+     const copy=p.title+' — '+p.body+' Explore resources or request personalized help: '+url+'\nJimmy Thies | Avani & Co Real Estate | Southern Sands | 251-229-3216\n'+accuracy;
+     return {channel,title:p.title,url,copy,script:channel==='youtube'?'Record original footage. Open with '+p.title+'. Explain one checklist item from the guide, then invite viewers to '+url+'. Include the accuracy statement in the description.':''};
+   }).filter(x=>d.checkTemplate(x.copy));
+   res.json({external,live:!await siteIsPrivate(),pages:pathList().length,indexnow:status?{accepted:status.accepted,status:status.status,at:status.at,count:status.count}:null,views:result});}catch{res.status(503).json({error:'Discovery status unavailable'});}
+ });
+ const timer=setInterval(()=>sweep().catch(()=>{}),30*60000);timer.unref();const start=setTimeout(()=>sweep().catch(()=>{}),180000);start.unref();
+ return {sweep};
+}
+module.exports={install,pathList,render,KEY,pages};

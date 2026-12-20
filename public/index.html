@@ -2682,6 +2682,7 @@ document.addEventListener('DOMContentLoaded', () => {
   </div>
 </section>
 
+<section style="max-width:1180px;margin:36px auto;padding:0 22px"><h2 style="font-family:Georgia,serif;font-size:clamp(24px,4vw,37px);margin:0 0 12px">Find your next move</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px"><a class="btn-sm" style="display:block;padding:18px;border:1px solid #c6a35c;text-decoration:none" href="/discover/new-construction">New construction →</a><a class="btn-sm" style="display:block;padding:18px;border:1px solid #c6a35c;text-decoration:none" href="/discover/builder-incentives">Builder incentives →</a><a class="btn-sm" style="display:block;padding:18px;border:1px solid #c6a35c;text-decoration:none" href="/discover/sell-your-home">What's my home worth? →</a><a class="btn-sm" style="display:block;padding:18px;border:1px solid #c6a35c;text-decoration:none" href="/discover">All buyer &amp; seller resources →</a></div></section>
 <section class="about" id="about">
   <div class="about-grid">
     <div class="about-photo rv">
@@ -3097,6 +3098,8 @@ function wcTick(){ wcPaintUS(); wcPaintWorld(); }
       <a href="#value">Home Valuation</a>
       <a href="#about">About</a>
       <a href="/insights">Guides &amp; Articles</a>
+      <a href="/discover">Buyer &amp; Seller Resources</a>
+      <a href="/discover/new-construction">New Construction &amp; Builder Incentives</a>
       <a href="#" onclick="openClientAuthOrAccount();return false;">Client Login</a>
       <a href="/?leaveReview=1">Leave a Review</a>
       <a href="#" onclick="applyToJoin();return false;">Join the Brokerage</a>
@@ -6796,7 +6799,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v468';
+window.BUILD = 'index-v469';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -9935,6 +9938,7 @@ document.addEventListener('DOMContentLoaded', () => {
      flow (?creset=) already had its own opener; the agent flow never got one. */
   if(typeof maybeOpenAgentResetFromURL === 'function') maybeOpenAgentResetFromURL();
   if(typeof qzCheckQuery === 'function') qzCheckQuery();
+  try{const u=new URL(location.href);if(u.searchParams.get('register')==='1'){u.searchParams.delete('register');history.replaceState({},'',u.pathname+u.search+u.hash);setTimeout(()=>openClientAuthOrAccount(),500);}}catch(e){}
   if(typeof qsCheckMls === 'function') qsCheckMls();
   if(typeof maybeShowAgentProfile === 'function'){
     maybeShowAgentProfile().then(shown => { if(shown) return; });
@@ -24505,6 +24509,16 @@ async function bcLoadSocialSummary(){
  }catch{if(box.isConnected){status.textContent='Could not read social connection status. The test button is still available.';}}
 }
 
+async function bcLoadDiscovery(){
+ const box=document.getElementById('bc-discovery'),owner=currentAgent?.id;if(!box||currentAgent.role!=='broker')return;
+ try{
+  const r=await fetch('/api/crm/discovery');if(!r.ok)throw Error();const d=await r.json();if(!box.isConnected||owner!==currentAgent?.id)return;
+  const n=Object.values(d.views?.pages||{}).reduce((a,b)=>a+Number(b||0),0),sources=['google','bing','chatgpt','google-business','youtube','pinterest'];
+  box.innerHTML='<h3>Search &amp; Discovery</h3><div class="bc-metrics"><div class="bc-metric"><b>'+Number(d.pages)+'</b><small>Resource pages</small></div><div class="bc-metric"><b>'+n+'</b><small>Resource page views · 30 days</small></div></div><p>IndexNow: '+(d.indexnow?.accepted?'Submission accepted (not proof of indexing)':d.indexnow?'Last submission not accepted; automatic daily retry':'Waiting for first submission')+(d.indexnow?.at?' · '+bcDate(d.indexnow.at):'')+'</p><div class="bc-actions"><a class="btn-sm" href="/discover" target="_blank">Open resource center</a><a class="btn-sm" href="https://search.google.com/search-console" target="_blank" rel="noopener">Google Search Console</a><a class="btn-sm" href="https://www.bing.com/webmasters" target="_blank" rel="noopener">Bing Webmaster Tools</a><a class="btn-sm" href="https://bamacoast.com/sitemap.xml" target="_blank" rel="noopener">Sitemap</a></div><details><summary>Search traffic &amp; CRM inquiries (30 days)</summary><small>Tagged site views and recorded CRM inquiries, not confirmed rankings or unique people. Untagged referrals may not be attributed.</small>'+sources.map(s=>'<div class="bc-row">'+bcSafe(s)+' · '+Number(d.views?.sources?.[s]||0)+' tagged views · '+Number(d.views?.inquiries?.[s]||0)+' inquiries</div>').join('')+'</details><details><summary>Today’s Google Business / YouTube / Pinterest drafts</summary><small>Manual publishing until platform access and permissions are verified. Content is prepared daily; no ads or fees.</small>'+(d.external||[]).map((x,i)=>'<div class="bc-row"><b>'+bcSafe(x.channel)+'</b><p>'+bcSafe(x.title)+'</p><button class="btn-sm" data-disc-copy="'+i+'">Copy checked post &amp; link</button>'+(x.script?'<button class="btn-sm" data-disc-script="'+i+'">Copy video outline</button>':'')+'</div>').join('')+'<div class="bc-actions"><a class="btn-sm" href="https://business.google.com/" target="_blank" rel="noopener">Google Business</a><a class="btn-sm" href="https://studio.youtube.com/" target="_blank" rel="noopener">YouTube Studio</a><a class="btn-sm" href="https://www.pinterest.com/" target="_blank" rel="noopener">Pinterest</a></div></details><small>ChatGPT search: crawl eligible when site is public. Search Console, business account and platform authorization not yet verified.</small>';
+  box.querySelectorAll('[data-disc-copy]').forEach(b=>b.onclick=()=>bcGrowthCopy(d.external[Number(b.dataset.discCopy)].copy));
+  box.querySelectorAll('[data-disc-script]').forEach(b=>b.onclick=()=>bcGrowthCopy(d.external[Number(b.dataset.discScript)].script));
+ }catch{if(box.isConnected)box.innerHTML='<h3>Search &amp; Discovery</h3><p>Status temporarily unavailable.</p><button class="btn-sm" onclick="bcLoadDiscovery()">Retry</button>';}
+}
 async function bcLoadAutomation(){
  const box=document.getElementById('bc-growth-automation'),owner=currentAgent?.id;if(!box||!owner||currentAgent.role!=='broker')return;
  box.innerHTML='<small>Checking automated distribution…</small>';
@@ -24585,6 +24599,7 @@ async function renderCampaignCenter(){
    el.innerHTML=`<div class="bc-center"><div class="bc-head"><h2>Growth Center</h2><p>Find buyers and sellers, share daily campaigns and follow up with priority contacts.</p></div>
    ${broker?'<div id="bc-social-summary" class="bc-panel" style="border:2px solid #b89243"><h3>Social Media &amp; Alerts</h3><p data-social-status>Checking connections…</p><div class="bc-actions"><button class="btn-sm primary" type="button" data-social-test style="padding:10px 14px;font-weight:700">Send Test Email</button><a class="btn-sm" href="https://business.facebook.com/latest/inbox" target="_blank" rel="noopener noreferrer">Open Facebook Inbox</a></div><small data-social-note role="status">Checking notification email…</small></div>':''}
    ${bcRadarHtml(d)}
+   ${broker?'<div class="bc-panel" id="bc-discovery"><h3>Search &amp; Discovery</h3><p>Checking search distribution…</p></div>':''}
    <div class="bc-metrics">${metric(d.leadCount,'Total leads')}${metric(active,'Running sequences')}${metric(reminders,'Open reminders')}${metric(due,'Steps due')}</div>
    <div class="bc-columns bc-overview"><div class="bc-panel"><h3>Lead conversion funnel</h3><small>Site-wide page views (30 days): <b>${d.pageViews30==null?'Unavailable':Number(d.pageViews30).toLocaleString()}</b> · not unique visitors</small><div class="bc-funnel" style="margin-top:10px">${funnel}</div><small>Current leads at or beyond each stage, including imported contacts. This is a pipeline snapshot, not a historical conversion rate.</small></div>
    <div class="bc-panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>Campaigns</h3>${links}</div>${d.campaigns.slice(0,5).map(c=>`<div class="bc-row"><b>${bcSafe(c.name)}</b><small>${c.paused?'Paused':c.isDefault?'Built-in':c.trigger==='manual'?'Manual':'Enabled'} · ${c.stats.active} active</small></div>`).join('')||'<p>No campaigns yet.</p>'}</div></div>
@@ -24603,7 +24618,7 @@ async function renderCampaignCenter(){
    const q=el.querySelector('#bc-queue-search');q.value=bcQueueFilter;q.oninput=()=>{bcQueueFilter=q.value.toLowerCase().trim();bcQueuePage=0;bcPaintQueue();};bcPaintQueue();return;
   }
   bcBindActions(el,d);
-  if(overview){el.querySelectorAll("[data-growth-lead]").forEach(btn=>btn.onclick=()=>{const l=d.priority?.[Number(btn.dataset.growthLead)];if(l)bfOpenLead(l.id);});bcBindRadar(d);void bcLoadSocialSummary();void bcLoadGrowth(d);void bcLoadAutomation();void bcLoadTikTok();}
+  if(overview){el.querySelectorAll("[data-growth-lead]").forEach(btn=>btn.onclick=()=>{const l=d.priority?.[Number(btn.dataset.growthLead)];if(l)bfOpenLead(l.id);});bcBindRadar(d);void bcLoadSocialSummary();void bcLoadDiscovery();void bcLoadGrowth(d);void bcLoadAutomation();void bcLoadTikTok();}
  }catch(e){el.innerHTML='<p>Lead generation could not be loaded.</p><button class="btn-sm" onclick="renderCampaignCenter()">Retry</button>';}
 }
 async function bcCreateDraft(kind){

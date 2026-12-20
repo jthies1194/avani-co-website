@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v268';
+const SERVER_VERSION = 'v269';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -9565,7 +9565,7 @@ const PV_ALL_KEEP = 300, PV_ALL_PRUNE_AT = 420;
 function growthTag(v){
  const k=String(v||'');return /^bamacoast_growth_(?:new|reductions|family|luxury|land|seller|buyer|local|education|relocation|construction|incentives|build-education|incentive-education|weekly-local|weekly-buyer|weekly-seller|weekly-build)_[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(k)?k:'';
 }
-function growthChannel(v){const k=String(v||'');return ['facebook','tiktok','newsletter'].includes(k)?k:'unknown';}
+function growthChannel(v){const k=String(v||'');return ['facebook','tiktok','newsletter','google','chatgpt','bing','google-business','youtube','pinterest','direct'].includes(k)?k:'unknown';}
 function pvGrowthCount(bucket,campaign,source){const tag=growthTag(campaign);if(!tag)return;bucket.growth=bucket.growth||Object.create(null);const key=growthChannel(source)+':'+tag;if(Object.keys(bucket.growth).length<100||Object.hasOwn(bucket.growth,key))bucket.growth[key]=(bucket.growth[key]||0)+1;}
 function pvToday() { return new Date().toISOString().slice(0, 10); }
 
@@ -16172,6 +16172,45 @@ app.post('/api/program/remind', async (req, res) => {
   res.json({ ok: true });
 });
 
+// Discovery integrations use the same authenticated CRM, IDX and public site gate.
+const discovery = require('./discovery');
+const discoveryCache = new Map();
+async function discoveryListings(kind) {
+  const prev=discoveryCache.get(kind);if(prev&&Date.now()-prev.at<60000)return prev.promise;
+  const promise=(async()=>{
+    const topic=GROWTH_TOPICS.find(t=>t.id===(kind==='budget'?'construction':kind));
+    const src=mlsSourceById('baldwin');if(!topic||!src)return {rows:[],state:'unavailable'};
+    const filter=topic.filter+(kind==='budget'?' and ListPrice le 300000':'');
+    const result=await mlsFetchOne(src,{$filter:mlsWithCounty(ACTIVE_ONLY+' and '+filter),$orderby:'ModificationTimestamp desc',$top:80});
+    if(!result.ok)return {rows:[],state:'unavailable'};
+    const now=Date.now(),seen=new Set(),rows=[];
+    for(const r of result.rows){
+      if(r.StandardStatus!=='Active'||!mlsCovered(r)||!mlsDisplayable(r)||isLeaseType(r.PropertyType)||!topic.match(r,now)||!(Number(r.ListPrice)>0)||(kind==='budget'&&Number(r.ListPrice)>300000))continue;
+      const key=String(r.ListingKey||''),identity=mlsDedupeKey(r)||key;if(!key||key.length>64||seen.has(identity))continue;seen.add(identity);
+      mlsApplyAddressOptOut(r);
+      rows.push({key,price:Number(r.ListPrice),address:[r.UnparsedAddress||'Address withheld',r.City].filter(Boolean).join(', '),facts:[r.BedroomsTotal?r.BedroomsTotal+' beds':'',r.BathroomsTotalInteger?r.BathroomsTotalInteger+' baths':''].filter(Boolean).join(' · '),credit:listingCredit(r),photo:r._addressWithheld?'':listingPhotoUrl(r,PUBLIC_ORIGIN)});
+      if(rows.length>=12)break;
+    }
+    return {rows,state:'ready'};
+  })().catch(()=>({rows:[],state:'unavailable'}));
+  discoveryCache.set(kind,{at:Date.now(),promise});return promise;
+}
+async function discoveryAnalytics(){
+  if(!supabase)throw Error('Analytics unavailable');
+  const days=Array.from({length:30},(_,i)=>new Date(Date.now()-i*86400000).toISOString().slice(0,10));
+  const {data,error}=await supabase.from(KV_TABLE).select('key,value').in('key',days.map(day=>PV_PREFIX+day));
+  if(error)throw Error('Analytics unavailable');
+  const pages={},sources={};
+  for(const b of [...(data||[]).map(x=>x.value),...days.map(day=>PV_BUFFER[day])]){
+    for(const [path,n] of Object.entries(b?.paths||{}))if(discovery.pathList().includes(path))pages[path]=(pages[path]||0)+(Number(n)||0);
+    for(const [key,n] of Object.entries(b?.growth||{})){const [s,t]=key.split(':');if(['google','bing','chatgpt','google-business','youtube','pinterest'].includes(s)&&growthTag(t))sources[s]=(sources[s]||0)+(Number(n)||0);}
+  }
+  const leads=await crmLeadRows({role:'broker'}),inquiries={};
+  for(const l of leads){if(Date.parse(l.createdAt||'')<Date.now()-30*86400000||!Number.isFinite(Date.parse(l.createdAt||'')))continue;const f=[l.campaign?.first||l.campaign,l.campaign?.last].find(t=>['google','bing','chatgpt','google-business','youtube','pinterest'].includes(t?.utm_source));if(f)inquiries[f.utm_source]=(inquiries[f.utm_source]||0)+1;}
+  return {pages,sources,inquiries};
+}
+discovery.install({app,siteIsPrivate,requireSession,getSetting,setSetting,articlesPublic,growthReserve,growthDay,fetchListings:discoveryListings,accuracy:GROWTH_ACCURACY,credit:GROWTH_IDX_CREDIT,analytics:discoveryAnalytics,checkTemplate:growthCheckTemplate});
+
 app.get('/homes/:slug', async (req, res, next) => {
   const a = AREAS.find(x => x.slug === String(req.params.slug || '').toLowerCase());
   if (!a) return next();
@@ -17973,7 +18012,7 @@ app.post('/api/site-mode', async (req, res) => {
 });
 
 app.get('/robots.txt', async (req, res) => {
-  const origin = `${req.protocol}://${req.get('host')}`;
+  const origin = PUBLIC_ORIGIN;
   /* ⚠ Never cache this. It is one line long, it changes the moment the broker presses
      a button, and a stale copy sitting in a CDN says "Disallow: /" to every crawler
      long after the site went live — which looks exactly like the switch not working. */
@@ -17986,7 +18025,7 @@ app.get('/robots.txt', async (req, res) => {
 });
 
 app.get('/sitemap.xml', async (req, res) => {
-  const origin = `${req.protocol}://${req.get('host')}`;
+  const origin = PUBLIC_ORIGIN;
   res.set('Cache-Control', 'no-store, must-revalidate');
   const urls = [{ loc: origin + '/', pri: '1.0' }];
   try {
@@ -18020,11 +18059,11 @@ app.get('/sitemap.xml', async (req, res) => {
      above the guides. */
   urls.push({ loc: origin + '/homes', pri: '0.9' });
   AREAS.forEach(a => { urls.push({ loc: origin + '/homes/' + a.slug, pri: '0.9' }); });
-  const today = new Date().toISOString().slice(0, 10);
+  discovery.pathList().forEach(p=>urls.push({loc: PUBLIC_ORIGIN+p,pri:'0.8'}));
   res.type('application/xml').send(
 `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.map(u => `  <url><loc>${u.loc}</loc><lastmod>${today}</lastmod><priority>${u.pri}</priority></url>`).join('\n')}
+${urls.map(u => `  <url><loc>${u.loc}</loc><priority>${u.pri}</priority></url>`).join('\n')}
 </urlset>
 `);
 });
