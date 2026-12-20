@@ -5370,6 +5370,7 @@ return json.keys || [];
 }
 
 function switchView(v){
+try{if(v!=='crm'&&typeof prRprReset==='function')prRprReset();}catch(e){}
 document.getElementById('view-site').classList.toggle('active', v==='site');
 document.getElementById('view-crm').classList.toggle('active', v==='crm');
 /* The marketing header belongs to the public site. Inside the CRM it only ate
@@ -6773,7 +6774,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v461';
+window.BUILD = 'index-v462';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -6806,6 +6807,7 @@ function saveAgentSession(a){
   }catch(e){}
 }
 function clearAgentSession(){
+  try{if(typeof prRprReset==='function')prRprReset();}catch(e){}
   try{
     sessionStorage.removeItem(AGENT_SESSION_KEY);
     localStorage.removeItem(AGENT_SESSION_KEY);
@@ -12178,6 +12180,7 @@ function renderCrmNav(){
 }
 
 function showCrmSection(id){
+  try{if(id!=='sec-prospect'&&typeof prRprReset==='function')prRprReset();}catch(e){}
   /* ⚠ Leaving Leads with the phone sheet open used to freeze the whole app. The sheet
      lives inside #sec-leads, so hiding the section hid it — but hiding is not closing,
      and the body scroll lock it had taken stayed on with no visible control left to
@@ -34199,19 +34202,21 @@ function renderProspectSection(){
  <div class="pr-f"><label for="pr-max">to</label><input id="pr-max" type="number" min="0"></div>
  <button type="submit" class="btn-sm primary" id="pr-bbo-go">Search &amp; screen</button></div></form>
  <div class="bc-actions" style="margin:12px 0"><button class="btn-sm" data-pr-view="current" onclick="prOpenProspectView('current')">Opportunities</button><button class="btn-sm" data-pr-view="saved" onclick="prOpenProspectView('saved')">Saved</button><button class="btn-sm" data-pr-view="dismissed" onclick="prOpenProspectView('dismissed')">Dismissed</button><button class="btn-sm" data-pr-view="excluded" onclick="prOpenProspectView('excluded')">Excluded / unverified</button></div>
+ <details style="margin:10px 0;border:1px solid #dce1e9;border-radius:8px;padding:10px"><summary>Match RPR owner records</summary><p>In RPR use Mailing Labels → CSV → <strong>Property address</strong> and Owner Name. Tax Billing exports cannot safely match the listed property. The file remains in this browser tab; only exact street, city and ZIP matches are shown. No phone or email is inferred.</p><label style="display:flex;gap:8px;align-items:flex-start"><input id="pr-rpr-property" type="checkbox" onchange="if(!this.checked)prRprReset()"> I confirm this is a permitted RPR Property-address export.</label><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0"><label for="pr-rpr-file">RPR CSV</label><input id="pr-rpr-file" type="file" accept=".csv,text/csv" onchange="prRprLoad(this)"><button type="button" class="btn-sm" onclick="prRprReset()">Clear imported records</button><a href="https://blog.narrpr.com/support/how-do-i-create-mailing-labels-or-csv-export/" target="_blank" rel="noopener noreferrer">RPR export instructions</a></div><div id="pr-rpr-msg" role="status">No owner export loaded.</div></details>
  <div id="pr-bbo-note" role="status" style="margin:12px 0;color:#5a6378">Searching in the background…</div><div id="pr-bbo-results"></div><div id="pr-bbo-page" class="bc-actions"></div>
  </div>
+ <div class="bc-panel" id="pr-safety-panel"><details><summary><strong>Agent safety</strong></summary><p>Verify identity using permitted sources. Before meeting an unfamiliar prospect, review safety precautions and follow office procedures. FOREWARN is available for permitted safety and fraud checks on eligible prospects; do not use it to obtain leads or screen cold-call lists without written authorization. No report or criminal-history information is stored here.</p><div style="display:grid;gap:8px"><label><input type="checkbox"> Confirm the person's identity and contact details.</label><label><input type="checkbox"> Review applicable contact preferences and Do Not Call requirements before outreach.</label><label><input type="checkbox"> Arrange a safe meeting plan and notify a colleague when applicable.</label></div><small style="display:block;margin:8px 0">These reminders are temporary and do not certify safety or decide eligibility for any real estate service.</small><a class="btn-sm" href="https://www.forewarn.com/" target="_blank" rel="noopener noreferrer">Open FOREWARN (eligible safety checks only)</a> <a href="https://www.forewarn.com/faqs/" target="_blank" rel="noopener noreferrer">Permitted-use guidance</a></details></div>
  <div class="bc-panel"><h3>Add an interested seller</h3><p>Choose a screened prospect above after the owner expresses interest. The server will recheck the current listing before saving. Confirm the owner has no exclusive representation and agrees to follow-up.</p>
  <form id="pr-seller-form" onsubmit="prSaveSeller(event)" autocomplete="off"><input type="hidden" id="pr-listing-key">
- <div class="pr-row"><div class="pr-f wide"><label for="pr-owner">Owner name</label><input id="pr-owner" required maxlength="120" placeholder="Owner-provided name"></div><div class="pr-f wide"><label for="pr-property">Screened property address</label><input id="pr-property" required maxlength="300" readonly></div></div>
- <div class="pr-row"><div class="pr-f wide"><label for="pr-email">Email (if owner agreed to email follow-up)</label><input id="pr-email" type="email" maxlength="254" autocomplete="off"></div><div class="pr-f wide"><label for="pr-phone">Phone (owner provided)</label><input id="pr-phone" type="tel" maxlength="40" autocomplete="off"></div></div>
+ <div class="pr-row"><div class="pr-f wide"><label for="pr-owner">Owner name</label><input id="pr-owner" required maxlength="120" placeholder="Confirm owner-provided name"></div><div class="pr-f wide"><label for="pr-property">Screened property address</label><input id="pr-property" required maxlength="300" readonly></div></div>
+ <div id="pr-owner-source" role="status" style="margin:8px 0"></div><div class="pr-row"><div class="pr-f wide"><label for="pr-email">Email (if owner agreed to email follow-up)</label><input id="pr-email" type="email" maxlength="254" autocomplete="off"></div><div class="pr-f wide"><label for="pr-phone">Phone (owner provided)</label><input id="pr-phone" type="tel" maxlength="40" autocomplete="off"></div></div>
  <div class="pr-row"><div class="pr-f wide"><label for="pr-status">Current verified status</label><select id="pr-status" required disabled><option value="">Not yet verified</option><option value="Expired">Expired</option><option value="Canceled">Canceled / terminated</option><option value="Unlisted">Not currently listed</option><option value="Active">Relisted / active / coming soon</option><option value="Pending">Pending / under contract</option><option value="Withdrawn">Withdrawn / temporarily off market</option><option value="Closed">Sold / closed</option><option value="Unknown">Unable to verify</option></select></div><div class="pr-f wide"><label for="pr-notes">Conversation / follow-up notes</label><input id="pr-notes" maxlength="600" placeholder="What the owner requested"></div></div>
  <div id="pr-screen-result" role="status">Hold — current status not verified.</div><label style="display:flex;gap:8px;align-items:flex-start;margin:12px 0"><input id="pr-verify" type="checkbox" required onchange="prScreenStatus()" style="width:auto;margin-top:3px"> I confirmed the owner’s identity and property address, no active exclusive representation, and the owner expressed interest and agreed to follow-up via the information provided.</label>
  <button type="submit" id="pr-save" class="btn-sm primary" disabled>Add to Leads</button><small style="display:block;margin-top:8px">Saves a contacted seller. No campaign starts or message is sent automatically.</small><div id="pr-say"></div>
  </form></div>
  <details class="bc-panel"><summary>Property history (IDX display only)</summary>${typeof phBoxHtml === 'function' ? phBoxHtml() : ''}</details><div class="bc-panel"><h3>Share tracked lead-generation links</h3><div class="bc-actions">${[['seller','Home value'],['buyer','Listing alerts'],['condos','Condos'],['waterfront','Waterfront'],['luxury','Luxury'],['affordable','Under $400k'],['new','New construction'],['land','Land']].map(([k,v])=>`<button class="btn-sm" onclick="bcCopyMarketingLink('${k}')">Copy ${v} link</button>`).join('')}</div></div>
  </div>`;
- prLastJob=null;prCityData=null;prLoadCityPrefs();prScreenStatus();prOpenProspectView("current");
+ prLastJob=null;prCityData=null;prRprReset();prLoadCityPrefs();prScreenStatus();prOpenProspectView("current");
 }
 function prScreenStatus(){
  const sel=document.getElementById('pr-status'), verified=document.getElementById('pr-verify'), result=document.getElementById('pr-screen-result'), submit=document.getElementById('pr-save');
@@ -34229,7 +34234,7 @@ async function prSaveSeller(e){
  try{
  const r=await fetch('/api/crm/interested-seller',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:val('pr-owner'),address:val('pr-property'),email:val('pr-email'),phone:val('pr-phone'),status:val('pr-status'),listingKey:val('pr-listing-key'),notes:val('pr-notes'),confirmed:document.getElementById('pr-verify').checked})});
  const d=await r.json();if(!r.ok)throw Error(d.error||'Could not save seller.');
- f.reset();prScreenStatus();showToast('Interested seller saved. No message sent.');await bfOpenLead(d.id);
+ f.reset();prRprClearHint();prScreenStatus();showToast('Interested seller saved. No message sent.');await bfOpenLead(d.id);
  }catch(err){prSay(err.message,true);}finally{prScreenStatus();}
 }
 
@@ -34240,7 +34245,7 @@ function prOpenProspectView(view){if(!['current','excluded','saved','dismissed']
 function prCityButtons(){
  const grid=document.getElementById('pr-city-grid'),prefs=document.getElementById('pr-city-prefs'),note=document.getElementById('pr-daily-status');if(!grid||!prefs||!note||!prCityData)return;
  const d=prCityData,p=d.preferences,summary=new Map(d.daily.map(x=>[x.city,x]));
- note.textContent=d.automationAvailable?(p.enabled?'Daily search enabled for 6 AM Central.':'Daily search is paused.'):'Daily automation pending authorized MLS connection. Manual search remains available.';
+ note.textContent=d.automationAvailable?(p.enabled?'Daily search enabled for 6 AM Central.':'Daily search is paused.'):'Daily preferences saved; automation awaits authorized broker feed access. Search checks current connection.';
  grid.innerHTML='';prefs.innerHTML='';
  for(const city of d.cities){const j=summary.get(city),b=document.createElement('button');b.type='button';b.className='btn-sm';b.style.textAlign='left';b.style.whiteSpace='normal';b.textContent=city+' · '+(j?.state==='done'?j.eligible+' screened':j?.state==='partial'?j.eligible+' (partial)':j?.state==='running'?'scanning':j?.state==='error'?'unavailable':'Search');b.onclick=()=>prChooseCity(city);grid.append(b);
  const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.value=city;check.checked=p.cities.includes(city);label.append(check,document.createTextNode(' '+city));prefs.append(label);}
@@ -34250,14 +34255,14 @@ async function prLoadCityPrefs(){try{const r=await fetch('/api/prospect/preferen
 async function prSaveCityPrefs(){const out=document.getElementById('pr-pref-msg');try{let r=await fetch('/api/prospect/preferences',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cities:[...document.querySelectorAll('#pr-city-prefs input:checked')].map(x=>x.value),days:Number(document.getElementById('pr-auto-days').value),enabled:document.getElementById('pr-auto-enabled').checked})});let d=await r.json();if(!r.ok)throw Error(d.error||'Could not save.');await prLoadCityPrefs();if(out)out.textContent='Preferences saved.';}catch(e){if(out)out.textContent=e.message;}}
 async function prChooseCity(city){
  document.getElementById('pr-city').value=city;document.getElementById('pr-days').value=String(prCityData?.preferences?.days||30);document.getElementById('pr-kind').value='';document.getElementById('pr-min').value='';document.getElementById('pr-max').value='';
- prSetView('current');const f=document.getElementById('pr-seller-form');if(f)f.reset();prScreenStatus();
+ prSetView('current');const f=document.getElementById('pr-seller-form');if(f)f.reset();prRprClearHint();prScreenStatus();
  const epoch=++prBrokerEpoch,host=document.getElementById('pr-bbo-results');if(host)host.innerHTML='';document.getElementById('pr-bbo-page').innerHTML='';prLastJob=null;document.getElementById('pr-bbo-note').textContent='Loading today’s '+city+' results…';
  try{const r=await fetch('/api/prospect/daily?city='+encodeURIComponent(city),{cache:'no-store'}),j=await r.json();if(epoch!==prBrokerEpoch||!host?.isConnected)return;
- if(r.ok&&['done','partial','running'].includes(j.state)){const f=document.getElementById('pr-seller-form');if(f)f.reset();prScreenStatus();prBrokerRows=j.rows||[];document.getElementById('pr-bbo-go').disabled=false;prBrokerRender({...j,daily:true},0);return;}
+ if(r.ok&&['done','partial','running'].includes(j.state)){const f=document.getElementById('pr-seller-form');if(f)f.reset();prRprClearHint();prScreenStatus();prBrokerRows=j.rows||[];document.getElementById('pr-bbo-go').disabled=false;prBrokerRender({...j,daily:true},0);return;}
  }catch(e){}
  if(epoch===prBrokerEpoch&&host?.isConnected)prBrokerScan(0);
 }
-async function prSetMark(i,state){const x=prBrokerRows[i];if(!x?.listingKey||prMarkBusy)return;prMarkBusy=true;const selected=document.getElementById('pr-listing-key');if(state==='dismissed'&&selected?.value===x.listingKey){document.getElementById('pr-seller-form').reset();prScreenStatus();}
+async function prSetMark(i,state){const x=prBrokerRows[i];if(!x?.listingKey||prMarkBusy)return;prMarkBusy=true;const selected=document.getElementById('pr-listing-key');if(state==='dismissed'&&selected?.value===x.listingKey){document.getElementById('pr-seller-form').reset();prRprClearHint();prScreenStatus();}
  try{const r=await fetch('/api/prospect/mark',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({listingKey:x.listingKey,state})}),d=await r.json();if(!r.ok)throw Error(d.error||'Could not update bookmark.');if(prCityData)prCityData.preferences.marks=d.marks;showToast(state==='saved'?'Prospect saved.':state==='dismissed'?'Prospect dismissed.':'Prospect restored.');if(prLastJob)prBrokerRender(prLastJob,prLastSkip);
  }catch(e){showToast(e.message);}finally{prMarkBusy=false;}
 }
@@ -34266,7 +34271,7 @@ async function prBrokerScan(skip){
  const epoch=++prBrokerEpoch,host=document.getElementById('pr-bbo-results'),note=document.getElementById('pr-bbo-note'),go=document.getElementById('pr-bbo-go'),pager=document.getElementById('pr-bbo-page');
  if(!host||!note||!go||!pager)return;
  prBrokerSkip=skip;prLastJob=null;prBrokerRows=[];host.innerHTML='';pager.innerHTML='';go.disabled=true;note.textContent='Checking the broker feed and current property histories…';
- const f=document.getElementById('pr-seller-form');if(f)f.reset();prScreenStatus();
+ const f=document.getElementById('pr-seller-form');if(f)f.reset();prRprClearHint();prScreenStatus();
  const v=id=>document.getElementById(id)?.value||'';
  const q=new URLSearchParams({skip:String(skip),view:prView,city:v('pr-city'),days:v('pr-days'),kind:v('pr-kind'),min:v('pr-min'),max:v('pr-max')});
  try{
@@ -34290,19 +34295,90 @@ function prBrokerRender(job,skip){
  const marks=prMarks(),rows=prBrokerRows,good=rows.filter(x=>x.screen?.eligible&&marks.get(x.listingKey)!=='dismissed').length;
  const visible=rows.map((x,i)=>({x,i})).filter(({x})=>prView==='current'?x.screen?.eligible&&marks.get(x.listingKey)!=='dismissed':prView==='excluded'?!x.screen?.eligible&&marks.get(x.listingKey)!=='dismissed':prView==='saved'?marks.get(x.listingKey)==='saved':marks.get(x.listingKey)==='dismissed');
  note.textContent=(job.daily?'Daily snapshot · ':'')+(job.state==='done'?'Screened ':'Screening / partial — ')+rows.length+' records · '+good+' potential sellers · '+(job.total??'…')+' search matches'+(job.completedAt?' · '+new Date(job.completedAt).toLocaleString():'')+(job.error?' · '+job.error:'');
- host.innerHTML=visible.map(({x,i})=>{const e=escapeHtml,ok=x.screen?.eligible&&marks.get(x.listingKey)!=='dismissed',mark=marks.get(x.listingKey),reason=x.screen?.reason||'Unverified';return '<div class="pr-card '+(ok?'':'unk')+'"><div class="pr-main"><div class="pr-addr">'+e(x.address||'Address unavailable')+'</div><div>'+e(x.city||'')+' '+e(x.zip||'')+' · MLS '+e(x.listingKey)+'</div><div>'+e(x.status||'')+' · '+e(String(x.offMarketDate||'').slice(0,10))+(x.price?' · $'+Number(x.price).toLocaleString():'')+'</div><span class="pr-flag '+(ok?'call':'unk')+'">'+e(reason)+'</span></div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">'+(ok?'<button class="btn-sm primary" onclick="prBrokerChoose('+i+')">Interested seller</button>':'')+(mark==='dismissed'?'<button class="btn-sm" onclick="prSetMark('+i+',&quot;restore&quot;)">Restore</button>':(mark==='saved'?'<button class="btn-sm" onclick="prSetMark('+i+',&quot;restore&quot;)">Unsave</button>':'<button class="btn-sm" onclick="prSetMark('+i+',&quot;saved&quot;)">Save</button>')+'<button class="btn-sm" onclick="prSetMark('+i+',&quot;dismissed&quot;)">Dismiss</button>')+'</div></div>';}).join('');
+ host.innerHTML=visible.map(({x,i})=>{const e=escapeHtml,ok=x.screen?.eligible&&marks.get(x.listingKey)!=='dismissed',mark=marks.get(x.listingKey),reason=x.screen?.reason||'Unverified';return '<div class="pr-card '+(ok?'':'unk')+'"><div class="pr-main"><div class="pr-addr">'+e(x.address||'Address unavailable')+'</div><div>'+e(x.city||'')+' '+e(x.zip||'')+' · MLS '+e(x.listingKey)+'</div><div>'+e(x.status||'')+' · '+e(String(x.offMarketDate||'').slice(0,10))+(x.price?' · $'+Number(x.price).toLocaleString():'')+'</div><span class="pr-flag '+(ok?'call':'unk')+'">'+e(reason)+'</span>'+(ok?prRprOwnerHint(x):'')+'</div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">'+(ok?'<button class="btn-sm primary" onclick="prBrokerChoose('+i+')">Interested seller</button>':'')+(mark==='dismissed'?'<button class="btn-sm" onclick="prSetMark('+i+',&quot;restore&quot;)">Restore</button>':(mark==='saved'?'<button class="btn-sm" onclick="prSetMark('+i+',&quot;restore&quot;)">Unsave</button>':'<button class="btn-sm" onclick="prSetMark('+i+',&quot;saved&quot;)">Save</button>')+'<button class="btn-sm" onclick="prSetMark('+i+',&quot;dismissed&quot;)">Dismiss</button>')+'</div></div>';}).join('');
  if(!visible.length)host.textContent='No '+prView+' results on this page.';
  if(job.daily){pager.innerHTML='<button class="btn-sm" onclick="prOpenProspectView(&quot;current&quot;)">Refresh live search</button>';return;}
  if(job.state==='done')pager.innerHTML=(skip>0?'<button class="btn-sm" onclick="prBrokerScan('+Math.max(0,skip-12)+')">Previous</button>':'')+(skip+rows.length<job.total&&rows.length?'<button class="btn-sm" onclick="prBrokerScan('+(skip+12)+')">Next 12</button>':'');
 }
 function prBrokerChoose(i){
  const x=prBrokerRows[i];if(!x?.screen?.eligible||prMarks().get(x.listingKey)==='dismissed')return;
- const f=document.getElementById('pr-seller-form');f.reset();
+ const f=document.getElementById('pr-seller-form');f.reset();document.querySelectorAll('#pr-safety-panel input[type=checkbox]').forEach(x=>x.checked=false);
  document.getElementById('pr-listing-key').value=x.listingKey;
  document.getElementById('pr-property').value=x.address;
+ const owner=prRprMatch(x),hint=document.getElementById('pr-owner-source');if(owner){document.getElementById('pr-owner').value=owner.name;if(hint)hint.textContent='RPR recorded owner (not independently verified) · '+owner.mail+'. Confirm with owner before saving.';}else prRprClearHint();
  document.getElementById('pr-status').value=/cancel/i.test(x.status)?'Canceled':'Expired';
  prScreenStatus();f.scrollIntoView({behavior:'smooth',block:'start'});document.getElementById('pr-owner').focus();
 }
+/* RPR supported CSV exports: parse in the agent's browser, never upload or
+   retain the file, never infer unavailable phone/email or billing addresses.
+   Only explicitly property-address exports may be matched. */
+let prRprRows=new Map(),prRprAgent='',prRprFileEpoch=0;
+function prRprReset(){
+ ++prRprFileEpoch;prRprRows=new Map();prRprAgent='';
+ const hint=document.getElementById('pr-owner-source');if(hint?.textContent){document.getElementById('pr-seller-form')?.reset();hint.textContent='';prScreenStatus();}
+ document.querySelectorAll('#pr-safety-panel input[type=checkbox]').forEach(x=>x.checked=false);
+ const file=document.getElementById('pr-rpr-file'),confirm=document.getElementById('pr-rpr-property'),note=document.getElementById('pr-rpr-msg');
+ if(file)file.value='';if(confirm)confirm.checked=false;if(note)note.textContent='No owner export loaded.';
+ if(prLastJob)prBrokerRender(prLastJob,prLastSkip);
+}
+function prRprParse(text){
+ const rows=[];let row=[],cell='',state='field';
+ const finish=()=>{row.push(cell);rows.push(row);row=[];cell='';state='field';if(rows.length>2002)throw Error('File exceeds the 2,000-row RPR export limit.');};
+ text=String(text).replace(/^\uFEFF/,'');
+ for(let i=0;i<text.length;i++){
+  const c=text[i];if(state==='quoted'){if(c==='"'){if(text[i+1]==='"'){cell+='"';i++;}else state='closed';}else cell+=c;continue;}
+  if(c===','){row.push(cell);cell='';state='field';continue;}
+  if(c==='\r'||c==='\n'){if(c==='\r'&&text[i+1]==='\n')i++;finish();continue;}
+  if(state==='closed')throw Error('Invalid CSV quoting.');
+  if(c==='"'){if(cell)throw Error('Invalid CSV quoting.');state='quoted';}else cell+=c;
+ }
+ if(state==='quoted')throw Error('Unclosed CSV quote.');if(row.length||cell||state==='closed')finish();
+ return rows.filter(r=>r.some(v=>v.trim()));
+}
+function prRprAddr(s){
+ return String(s||'').trim().toUpperCase().replace(/\./g,'').replace(/\b(APARTMENT|APT|UNIT)\s*#?\s*/g,' #').replace(/\s*#\s*/g,' #').replace(/\b(STREET|ROAD|AVENUE|DRIVE|LANE|BOULEVARD|COURT|CIRCLE|PLACE|HIGHWAY|PARKWAY|TRAIL)\b/g,w=>({STREET:'ST',ROAD:'RD',AVENUE:'AVE',DRIVE:'DR',LANE:'LN',BOULEVARD:'BLVD',COURT:'CT',CIRCLE:'CIR',PLACE:'PL',HIGHWAY:'HWY',PARKWAY:'PKWY',TRAIL:'TRL'})[w]).replace(/\s+/g,' ').trim();
+}
+function prRprKey(address,city,zip){
+ const a=prRprAddr(address),c=String(city||'').trim().toUpperCase().replace(/\s+/g,' '),z=String(zip||'').trim().match(/^(\d{5})(?:-\d{4})?$/)?.[1];
+ return a&&c&&z?a+'|'+c+'|'+z:'';
+}
+function prRprMapping(csv){
+ const rows=prRprParse(csv);if(rows.length<2||rows.length>2001)throw Error('Choose an RPR CSV containing 1–2,000 records.');
+ const h=rows[0].map(x=>x.trim().toLowerCase().replace(/[^a-z0-9]/g,'')),idx=(...names)=>names.map(n=>h.indexOf(n)).find(i=>i>=0)??-1;
+ const namecol=idx('fullname','ownername'),addrcol=idx('fullstreetaddress','address'),citycol=idx('city'),statecol=idx('state'),zipcol=idx('zip','zipcode'),mailcol=idx('ondonotmaillist','donotmail');
+ if([namecol,addrcol,citycol,statecol,zipcol,mailcol].some(i=>i<0))throw Error('Missing RPR columns: full name, street address, city, state, ZIP or Do Not Mail.');
+ const out=new Map();let skipped=0;
+ for(const row of rows.slice(1)){
+  if(row.length!==h.length){skipped++;continue;}
+  const key=prRprKey(row[addrcol],row[citycol],row[zipcol]),name=String(row[namecol]||'').trim().slice(0,120),state=String(row[statecol]||'').trim().toUpperCase();
+  if(!key||state!=='AL'||!name||/CURRENT RESIDENT/i.test(name)||/^[=+@-]/.test(name)){skipped++;continue;}
+  const dn=String(row[mailcol]||'').trim().toLowerCase(),mail=['yes','y','true','1'].includes(dn)?'Do Not Mail':(['no','n','false','0'].includes(dn)?'Not flagged in export':'Unknown — verify before mail');
+  const item={name,mail};
+  if(out.has(key)){const prev=out.get(key);if(!prev||prev.name!==name||prev.mail!==mail)out.set(key,null);}else out.set(key,item);
+ }
+ return {out,skipped,count:rows.length-1};
+}
+function prRprMatch(x){if(!currentAgent?.id||prRprAgent!==String(currentAgent.id))return null;return prRprRows.get(prRprKey(x?.address,x?.city,x?.zip))||null;}
+async function prRprLoad(input){
+ const status=document.getElementById('pr-rpr-msg'),flag=document.getElementById('pr-rpr-property'),file=input.files?.[0],agent=String(currentAgent?.id||''),epoch=++prRprFileEpoch;
+ prRprRows=new Map();prRprAgent='';
+ const prior=document.getElementById('pr-owner-source');if(prior?.textContent){document.getElementById('pr-seller-form')?.reset();prior.textContent='';prScreenStatus();}
+ if(!status)return;
+ try{
+  if(!agent||!flag?.checked)throw Error('Confirm the RPR export uses Property address, not Tax Billing.');
+  if(!file||file.size>2*1024*1024||!file.name.toLowerCase().endsWith('.csv'))throw Error('Choose an RPR CSV under 2 MB.');
+  const parsed=prRprMapping(await file.text());if(epoch!==prRprFileEpoch||!status.isConnected||String(currentAgent?.id||'')!==agent||!flag.checked)return;
+  prRprRows=parsed.out;prRprAgent=agent;
+  const n=[...parsed.out.values()].filter(Boolean).length;status.textContent=n+' unique property-address owner records available locally; '+(parsed.count-n)+' ambiguous or skipped. No file uploaded. Cleared when leaving the session or reopening this page.';
+ }catch(e){if(epoch!==prRprFileEpoch)return;status.textContent=e.message;input.value='';}
+ if(prLastJob&&status.isConnected)prBrokerRender(prLastJob,prLastSkip);
+}
+function prRprOwnerHint(x){
+ const m=prRprMatch(x);if(!m)return '';
+ return '<div style="margin-top:5px"><strong>RPR recorded owner:</strong> '+escapeHtml(m.name)+' <small>· '+escapeHtml(m.mail)+' · Verify current ownership before contact.</small></div>';
+}
+
+function prRprClearHint(){const el=document.getElementById('pr-owner-source');if(el)el.textContent='';}
 function prSay(msg, bad){
   const el = document.getElementById('pr-say');
   if(!el) return;

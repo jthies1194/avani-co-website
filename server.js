@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v261';
+const SERVER_VERSION = 'v262';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -2100,11 +2100,11 @@ async function bboFetch(params){
  let response;
  for(const resource of ['Properties','Property']){
   const url=new URL('https://api.bridgedataoutput.com/api/v2/OData/'+encodeURIComponent(src.dataset)+'/bbo/'+resource);
-  url.searchParams.set('access_token',src.token);for(const [k,v] of Object.entries(params))url.searchParams.set(k,String(v));
-  try{response=await fetch(url.toString(),{signal:AbortSignal.timeout(9000)});}catch(e){throw Error('Broker feed temporarily unavailable. No property has been cleared.');}
+  for(const [k,v] of Object.entries(params))url.searchParams.set(k,String(v));
+  try{response=await fetch(url.toString(),{headers:{Authorization:'Bearer '+src.token},redirect:'error',signal:AbortSignal.timeout(9000)});}catch(e){throw Error('Broker feed temporarily unavailable. No property has been cleared.');}
   if(response.status!==404||resource==='Property')break;
  }
- if(!response.ok){if([401,403,404].includes(response.status))throw Error('The broker-only feed did not authorize this request. No IDX fallback was used.');throw Error('Broker feed query failed (HTTP '+response.status+'). No property has been cleared.');}
+ if(!response.ok){if([401,403].includes(response.status))throw Error('Broker MLS access denied (HTTP '+response.status+'). The Baldwin broker-feed permission or token needs verification. No IDX fallback was used.');if(response.status===404)throw Error('Broker MLS feed not found (HTTP 404). Verify the approved feed type and dataset. No IDX fallback was used.');throw Error('Broker feed query failed (HTTP '+response.status+'). No property has been cleared.');}
  let data;try{data=await response.json();}catch(e){throw Error('Broker feed returned an invalid response.');}
  if(!Array.isArray(data.value))throw Error('Broker feed did not return listing records.');
  return {rows:data.value,count:Number.isInteger(data['@odata.count'])?data['@odata.count']:null};
