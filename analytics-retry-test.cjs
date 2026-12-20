@@ -1,0 +1,21 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const src=fs.readFileSync(require('node:path').join(__dirname,'server.js'),'utf8');
+const section=src.slice(src.indexOf('function pvMergeInto('),src.indexOf('/* The permanent total.'));
+let release,attempts=0,db={};
+const sandbox={PV_LAST_FLUSH:0,PV_FLUSHING:null,PV_BUFFER:{'2026-12-20':{paths:{'/discover':1},refs:{},agents:{},total:1,growth:{'youtube:spotlight':1},registrations:{youtube:1}}},PV_PREFIX:'analytics:',getSetting:async k=>structuredClone(db[k]),setSetting:async(k,v)=>{attempts++;if(attempts===1){await new Promise(r=>release=r);return false;}db[k]=structuredClone(v);return true;},pvAddAllTime:async()=>{}};
+vm.createContext(sandbox);vm.runInContext(section,sandbox);
+(async()=>{
+ const a=sandbox.pvFlush(),b=sandbox.pvFlush();assert.equal(a,b);
+ while(!release)await new Promise(r=>setImmediate(r));
+ sandbox.PV_BUFFER['2026-12-20']={paths:{'/discover':2},refs:{},agents:{},total:2,growth:{'youtube:spotlight':2},registrations:{facebook:1}};
+ release();await a;
+ assert.equal(sandbox.PV_BUFFER['2026-12-20'].total,3);
+ assert.equal(sandbox.PV_BUFFER['2026-12-20'].registrations.youtube,1);
+ assert.equal(sandbox.PV_BUFFER['2026-12-20'].registrations.facebook,1);
+ await sandbox.pvFlush();assert.equal(db['analytics:2026-12-20'].total,3);
+ assert.equal(db['analytics:2026-12-20'].growth['youtube:spotlight'],3);
+ assert.equal(db['analytics:2026-12-20'].registrations.youtube,1);
+ assert.equal(attempts,2);
+ console.log('PASS: serialized analytics flush, failed-write merge, UTM registration and traffic preservation');
+})().catch(e=>{console.error(e);process.exitCode=1});

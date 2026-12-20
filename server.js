@@ -9548,6 +9548,7 @@ const GOAL_EMAIL_EVENTS = /^(welcomed|letter_sent|listings_sent|email_sent)$/;
 const PV_PREFIX = 'analytics:';       // analytics:YYYY-MM-DD
 let PV_BUFFER = {};                   // { day: { paths:{}, refs:{}, agents:{}, total:n } }
 let PV_LAST_FLUSH = 0;
+let PV_FLUSHING = null;
 
 /* ⚠ THE ALL-TIME ROW IS A SEPARATE RECORD AND "CLEAR ALL COUNTS" NEVER TOUCHES IT.
    The broker's words: "we need to be able to have a permanent save of the overall
@@ -9620,7 +9621,20 @@ function pvMergeInto(dst, add) {
   return dst;
 }
 
-async function pvFlush() {
+function pvRequeue(day,add){
+  const dst=PV_BUFFER[day]||(PV_BUFFER[day]={paths:{},refs:{},agents:{},total:0});
+  pvMergeInto(dst,add);
+  for(const g of ['growth','registrations'])if(add[g]){
+    dst[g]=dst[g]||Object.create(null);
+    for(const [k,n] of Object.entries(add[g]))if(g==='registrations'||Object.keys(dst[g]).length<100||Object.hasOwn(dst[g],k))dst[g][k]=(Number(dst[g][k])||0)+Number(n||0);
+  }
+}
+function pvFlush(){
+  if(PV_FLUSHING)return PV_FLUSHING;
+  PV_FLUSHING=pvFlushOnce().finally(()=>{PV_FLUSHING=null;});
+  return PV_FLUSHING;
+}
+async function pvFlushOnce() {
   PV_LAST_FLUSH = Date.now();
   const days = Object.keys(PV_BUFFER);
   /* ⚠ Only counts that ACTUALLY LANDED in a day row go on to the all-time row.
@@ -9643,9 +9657,9 @@ async function pvFlush() {
       if(add.registrations){cur.registrations=cur.registrations||{};for(const [k,v] of Object.entries(add.registrations))cur.registrations[k]=(Number(cur.registrations[k])||0)+Number(v||0);}
       const ok = await setSetting(key, cur);
       /* ⚠ Put the counts back in the buffer if the write failed, or they are gone. */
-      if (ok === false) { PV_BUFFER[day] = add; continue; }
+      if (!ok) { pvRequeue(day,add); continue; }
       pvMergeInto(landed, add);
-    } catch (e) { PV_BUFFER[day] = add; }
+    } catch (e) { pvRequeue(day,add); }
   }
   if (landed.total) await pvAddAllTime(landed);
 }
@@ -16222,9 +16236,11 @@ function spotlightRow(r){
   const house=r.PropertyType==='Residential'&&/^(single family(?: residence)?|single family residential)$/i.test(subtype);
   const uncertain=growthIsNewBuild(r)||/under construction|to be built|estimated completion|proposed construction|rendering/i.test(String(r.PublicRemarks||'')+' '+String(r.PropertyCondition||''));
   const media=Array.isArray(r.Media)?r.Media:[];
-  const photoCount=new Set(media.map(m=>typeof m==='string'?m:m?.MediaURL||m?.MediaUrl).filter(u=>typeof u==='string'&&u.startsWith('https:'))).size;
+  const photoURLs=[...new Set(media.map(m=>typeof m==='string'?m:m?.MediaURL||m?.MediaUrl).filter(u=>typeof u==='string'&&u.startsWith('https:')))].sort();
+  const photoCount=photoURLs.length;
+  const baths=(r.BathroomsFull!=null&&r.BathroomsHalf!=null)?Number(r.BathroomsFull)+0.5*Number(r.BathroomsHalf):null;
   const key=String(r.ListingKey||'');
-  return {key,identity:growthHash(String(mlsDedupeKey(r)||key)),status:r.StandardStatus,house,addressVisible,constructionUncertain:uncertain,price:Number(r.ListPrice),beds:Number(r.BedroomsTotal)||0,baths:r.BathroomsFull!=null?Number(r.BathroomsFull)+0.5*(Number(r.BathroomsHalf)||0):Number(r.BathroomsTotalInteger)||0,sqft:Number(r.LivingArea)||0,address:String(r.UnparsedAddress||'')+', '+String(r.City||''),city:String(r.City||''),credit:listingCredit(r),photoCount,modified:String(r.ModificationTimestamp||'')};
+  return {key,identity:growthHash(String(mlsDedupeKey(r)||key)),status:r.StandardStatus,house,addressVisible,constructionUncertain:uncertain,price:Number(r.ListPrice),beds:Number(r.BedroomsTotal)||0,baths,sqft:Number(r.LivingArea)||0,address:String(r.UnparsedAddress||'')+', '+String(r.City||''),city:String(r.City||''),credit:listingCredit(r),photoCount,photoFingerprint:growthHash(JSON.stringify(photoURLs)),modified:String(r.ModificationTimestamp||'')};
 }
 async function spotlightCandidates(key){
  const src=mlsSourceById('baldwin');if(!src)throw Error('MLS unavailable');

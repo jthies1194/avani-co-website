@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'), {plan,eligible,install,link}=require('./spotlights');
-const r={key:'home1',identity:'same-address',status:'Active',house:true,addressVisible:true,constructionUncertain:false,photoCount:12,price:1500000,beds:4,baths:3,sqft:3000,city:'Fairhope',address:'Test home, Fairhope',credit:'Test Brokerage',modified:'2026-12-19'};
-assert(eligible(r));for(const patch of [{status:'Pending'},{status:'Withdrawn'},{photoCount:3},{house:false},{addressVisible:false},{constructionUncertain:true}])assert(!eligible({...r,...patch}));
+const r={key:'home1',identity:'same-address',status:'Active',house:true,addressVisible:true,constructionUncertain:false,photoCount:12,photoFingerprint:'1234567890abcdef',price:1500000,beds:4,baths:3,sqft:3000,city:'Fairhope',address:'Test home, Fairhope',credit:'Test Brokerage',modified:'2026-12-19'};
+assert(eligible(r));for(const patch of [{status:'Pending'},{status:'Withdrawn'},{photoCount:3},{photoFingerprint:''},{baths:null},{house:false},{addressVisible:false},{constructionUncertain:true}])assert(!eligible({...r,...patch}));
 assert.equal(plan('2026-12-21',[],[r]).kind,'home');
 assert.notEqual(plan('2026-12-21',[{identity:r.identity,day:'2026-12-20'}],[r]).kind,'home');
 assert.equal(plan('2026-12-20',[],[r]).id,'north-hills-at-fairhope');
@@ -17,7 +17,7 @@ const c=install({app:{get:(p,f)=>routes['GET '+p]=f,post:(p,f)=>routes['POST '+p
  role='broker';res=response();await routes['GET /api/crm/spotlights'](req(),res);assert.equal(res.body.spotlight.id,a.queueId);assert(res.body.spotlight.description.includes('Accuracy disclaimer'));
  const video=Buffer.alloc(64);video.write('ftyp',4);const media=video.toString('base64'),v={spotlightId:a.queueId,generatedDay:day,rightsEvidence:'Test permission record',factsChecked:true,description:link(a,'youtube'),media};
  assert(await c.verify(v));assert(!await c.verify({...v,rightsEvidence:''}));assert(!await c.verify({...v,publishAt:'2027-01-01'}));assert(!await c.verify({...v,description:'https://evil.example/'}));
- current={...r,price:r.price+1};assert(!await c.verify(v));current={...r,status:'Pending'};assert(!await c.verify(v));current=r;
+ current={...r,price:r.price+1};assert(!await c.verify(v));current={...r,status:'Pending'};assert(!await c.verify(v));current={...r,photoFingerprint:'fedcba0987654321'};assert(!await c.verify(v));current=r;
  const post=routes['POST /api/crm/spotlights/preview'],get=routes['GET /api/crm/spotlights/preview'],payload={spotlightId:a.queueId,media,mime:'video/mp4'};
  res=response();await post(req(payload,'https://evil.example'),res);assert.equal(res.code,400);
  bucketPublic=true;res=response();await post(req(payload),res);assert.equal(res.code,503);assert.equal(files.size,0);

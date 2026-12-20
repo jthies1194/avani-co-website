@@ -21,9 +21,9 @@ const sources=[
 const hash=x=>crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const clean=x=>String(x||'').slice(0,250);
 function eligible(r){
- return !!(r&&r.key&&/^[a-zA-Z0-9_-]{1,64}$/.test(r.key)&&r.identity&&r.status==='Active'&&r.price>0&&r.beds>0&&r.baths>0&&r.sqft>0&&r.credit&&r.address&&r.photoCount>=8&&r.house===true&&r.addressVisible===true&&r.constructionUncertain!==true);
+ return !!(r&&r.key&&/^[a-zA-Z0-9_-]{1,64}$/.test(r.key)&&r.identity&&r.status==='Active'&&r.price>0&&r.beds>0&&r.baths>0&&r.sqft>0&&r.credit&&r.address&&r.photoCount>=8&&typeof r.photoFingerprint==='string'&&r.photoFingerprint.length>=16&&r.house===true&&r.addressVisible===true&&r.constructionUncertain!==true);
 }
-const fingerprint=r=>hash([r.key,r.identity,r.status,r.price,r.beds,r.baths,r.sqft,r.address,r.credit,r.photoCount,r.modified]);
+const fingerprint=r=>hash([r.key,r.identity,r.status,r.price,r.beds,r.baths,r.sqft,r.address,r.credit,r.photoCount,r.photoFingerprint,r.modified]);
 function plan(day,history,rows){
  const dow=new Date(day+'T12:00:00Z').getUTCDay();
  const kind=['community','home','builder','home','community','builder','home'][dow];
