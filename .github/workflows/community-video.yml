@@ -22,9 +22,9 @@ jobs:
         run: |
           git init source
           git -C source remote add origin https://github.com/jthies1194/avani-co-website.git
-          git -C source fetch --depth 1 origin 0ba748fe3f048cad4117689d13b02dc798e00e2c
+          git -C source fetch --depth 1 origin e06eb3bab592f26acc69f86657b5707406411a39
           git -C source checkout --detach FETCH_HEAD
-          test "$(git -C source rev-parse HEAD)" = 0ba748fe3f048cad4117689d13b02dc798e00e2c
+          test "$(git -C source rev-parse HEAD)" = e06eb3bab592f26acc69f86657b5707406411a39
           node source/community-worker-auth-test.cjs
           node source/property-video-test.cjs
           node source/social-property-test.cjs
