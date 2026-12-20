@@ -26,9 +26,9 @@ jobs:
         run: |
           git init source
           git -C source remote add origin https://github.com/jthies1194/avani-co-website.git
-          git -C source fetch --depth 1 origin b8db2ccc3a46aa80626aa508e40a20fd3766ef6f
+          git -C source fetch --depth 1 origin e8cc4469c882d73523577c908af7ffb1ba1c63bd
           git -C source checkout --detach FETCH_HEAD
-          test "$(git -C source rev-parse HEAD)" = b8db2ccc3a46aa80626aa508e40a20fd3766ef6f
+          test "$(git -C source rev-parse HEAD)" = e8cc4469c882d73523577c908af7ffb1ba1c63bd
           node source/community-worker-auth-test.cjs
           node source/community-video-test.cjs
       - name: Restore public voice model
