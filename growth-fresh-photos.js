@@ -37,9 +37,9 @@ function topicQueries(topic,city){
  const area=place+' Alabama';
  const local={query:'"'+place+'" Alabama '+(/gulf shores|orange beach/i.test(place)?'beach':/fairhope|daphne/i.test(place)?'pier':'park'),required:[place],subject:/\b(beach|pier|park|bay|lagoon|waterfront|downtown|street|harbor|marina|sunset|shore|trail|boardwalk|river|nature|landscape)\b/i};
  const coast={query:'"Gulf Shores" Alabama beach',required:['gulf shores'],subject:/\b(beach|pier|park|bay|lagoon|waterfront|harbor|marina|sunset|shore|trail|boardwalk|river|nature|landscape)\b/i};
- const home={query:'modern house exterior',required:[],subject:/\b(house|home|residence|residential)\b/i};
- const kitchen={query:'modern kitchen interior',required:[],subject:/\b(kitchen|interior)\b/i};
- const luxury={query:'waterfront house',required:[],subject:/\b(waterfront|beachfront|seafront|coastal|oceanfront|lakefront)\b/i};
+ const home={query:'modern house exterior',required:[],subject:/\b(house|home|residence|residential)\b/i,residential:true};
+ const kitchen={query:'modern kitchen interior',required:[],subject:/\b(kitchen)\b/i};
+ const luxury={query:'waterfront house',required:[],subject:/\b(waterfront|beachfront|seafront|coastal|oceanfront|lakefront)\b/i,residential:true};
  const land={query:'"Baldwin County" Alabama landscape',required:['baldwin county'],subject:/\b(landscape|pasture|field|farm|forest|meadow|river|wetland|nature)\b/i};
  if(topic==='local')return [local];
  if(['buyer','relocation','education'].includes(topic))return [local,coast];
@@ -59,7 +59,11 @@ function candidate(page,q){
  // Require the verified license identifier and canonical license URL to agree.
  if(!licenseMatches(m.LicenseUrl?.value,licenseUrl))return null;
  const info=title+' '+item('ImageDescription')+' '+item('Categories');
- if(q.required.some(v=>!info.toLowerCase().includes(v.toLowerCase()))||!q.subject.test(info))return null;
+ // Search categories can mention unrelated terms. The actual file title
+ // must identify the subject; residential images must explicitly depict a home.
+ if(q.required.some(v=>!info.toLowerCase().includes(v.toLowerCase()))||!q.subject.test(title))return null;
+ if(q.residential&&!/\b(house|home|residence|residential|villa|cottage|bungalow)\b/i.test(title))return null;
+ if(/\b(museum|gallery|tate modern|office|factory|warehouse|hotel|church|school|shopping center|commercial|apartment building|government building|castle|palace)\b/i.test(title))return null;
  if(/\b(map|diagram|drawing|illustration|logo|flag|poster|signage|screenshot|rendering|concept|demolition|under construction|construction site|portrait|selfie|group photo|crowd|festival|parade|protest|accident|disaster|oil spill|emergency response|hurricane damage|flood damage|historical photograph|black and white)\b/i.test(title+' '+item('ImageDescription')))return null;
  const width=Number(i.thumbwidth),height=Number(i.thumbheight);
  if(!Number.isInteger(width)||!Number.isInteger(height)||width<900||height<480||width>1800||height>1600||width/height<1.18||width/height>2.6)return null;
@@ -116,7 +120,7 @@ async function discover({topic,city,history=[],seen,fetcher=fetch,offset=0,diagn
  for(const q of qs){
   const u=new URL(API);u.search=new URLSearchParams({action:'query',format:'json',formatversion:'2',generator:'search',gsrsearch:q.query,gsrnamespace:'6',gsrlimit:'10',gsroffset:String(Math.max(0,Math.min(250,offset))),prop:'imageinfo',iiprop:'url|size|mime|thumbmime|extmetadata',iiurlwidth:'1200',iiextmetadatafilter:'Artist|Attribution|LicenseShortName|LicenseUrl|Restrictions|Permission|ImageDescription|Categories'});
   let result;try{result=JSON.parse((await bounded(u.href,{fetcher,type:'application/json'})).toString('utf8'));if(diagnostics)diagnostics.responses=(diagnostics.responses||0)+1;}catch(e){if(diagnostics)diagnostics.error=String(e.message).slice(0,100);return null;}
-  if(result.error)return null;
+  if(result.error){if(diagnostics)diagnostics.sourceError=String(result.error.code||'unknown').slice(0,60);return null;}
   const pages=(result.query?.pages||[]).sort((a,b)=>(a.index||0)-(b.index||0));
   if(diagnostics)diagnostics.pages=(diagnostics.pages||0)+pages.length;
   let tried=0;
