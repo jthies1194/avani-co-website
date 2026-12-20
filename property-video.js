@@ -77,6 +77,9 @@ function install(d){
  function metadata(j){const r=j.listing;return {title:p.title(r,j.day).slice(0,100),description:'Explore this current '+r.city+' property and its full photo gallery: '+j.url+'\n'+r.address+' · $'+r.price.toLocaleString('en-US')+' · '+r.beds+' beds · '+r.baths+' baths · '+r.sqft.toLocaleString('en-US')+' sq ft.\nJimmy Thies | Avani & Co Real Estate Southern Sands | 251-229-3216\nListing courtesy: '+[r.agent,r.office].filter(Boolean).join(' · ')+' | Baldwin REALTORS® MLS. Listing photos credited to their brokerage/MLS; rights remain with their owners.\nMusic: '+j.music.title+' — '+j.music.artist+' (Mixkit Stock Music Free License). '+j.music.license+'\n'+accuracy+'\n\n'+(j.tags||reach.tags(r,'youtube',j.day,null)).join(' '),privacy:'public',madeForKids:false,synthetic:true,approved:true,mime:'video/mp4',spotlightId:j.id,generatedDay:j.day,rightsEvidence:'Broker-authorized public listing media for BamaCoast social marketing with listing brokerage and MLS attribution. Exact public photos checked, no private content.',factsChecked:true}}
  async function autoCandidate(){const j=await getSetting(key(growthDay())),b=await media(j);return b?{...metadata(j),media:b.toString('base64')}:null}
  async function verify(v){const j=await getSetting(key(growthDay())),b=await media(j);if(!b||v.spotlightId!==j.id||p.hash(Buffer.from(v.media,'base64'))!==j.sha)return false;const expected=metadata(j);return Object.keys(expected).every(k=>expected[k]===v[k])}
+ const distribution=require('./growth-distribution').install(d);
+ const distributionTimer=setInterval(()=>distribution.sweep().catch(()=>{}),30*60000);distributionTimer.unref();
+ const distributionStart=setTimeout(()=>distribution.sweep().catch(()=>{}),90000);distributionStart.unref();
  return {autoCandidate,verify};
 }
 module.exports={install,FORMAT,PHOTO_COUNT,trackFor};
