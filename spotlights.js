@@ -97,6 +97,7 @@ function install(d){
    if(!/^[a-f0-9]{64}$/i.test(secret)||!/^Bearer [a-f0-9]{64}$/i.test(actual))return false;
    return crypto.timingSafeEqual(Buffer.from(actual.slice(7)),Buffer.from(secret));
   };
+  const autoEnabled=()=> /^[a-f0-9]{64}$/i.test(d.workerToken||process.env.BC_SPOTLIGHT_WORKER_TOKEN||'')&& (d.autoYouTube??process.env.BC_SPOTLIGHT_AUTO_YOUTUBE)==='enabled'&& (d.autoPolicy??process.env.BC_SPOTLIGHT_AUTO_YOUTUBE_POLICY)==='rights-cleared-v1';
   const workerGrant=(p)=>{
    // One-time explicit rights grants. No IDX permission is inferred. Exact photo URLs,
    // a documented permission record and validity date are required for the worker.
@@ -108,7 +109,7 @@ function install(d){
    if(p.listing&&(!Array.isArray(p.listing.photoDigests)||g.photos.some(u=>!p.listing.photoDigests.includes(hash(u)))))return null;
    const source=p.listing?link(p,'youtube'):p.source;
    if(!source)return null;
-   return {photos:g.photos,evidence:g.evidence,source,credit:p.listing?.credit||clean(g.credit),expires:g.expires};
+   return {photos:g.photos,evidence:g.evidence,source,credit:p.listing?.credit||clean(g.credit),expires:g.expires,autoPublic:g.autoPublic===true};
   };
   const originOK=req=>req.headers.origin===ORIGIN&&String(req.headers['content-type']||'').startsWith('application/json');
  const broker=async(req,res)=>{res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});const sess=await requireSession(req,res);if(!sess)return null;if(sess.role!=='broker'){res.sendStatus(403);return null;}return sess;};
@@ -148,7 +149,7 @@ function install(d){
    if(await getSetting(mediaKey(p.queueId)))return res.json({state:'already-staged'});
    const g=workerGrant(p);if(!g||!g.credit)return res.json({state:'hold-media-rights'});
    if(p.listing){const current=await fetchExact(p.listing.key);if(!eligible(current)||fingerprint(current)!==p.fingerprint)return res.json({state:'hold-stale-listing'});}
-   return res.json({state:'ready-private',spotlight:describe(p,accuracy,credit),media:g});
+   return res.json({state:'ready-private',spotlight:describe(p,accuracy,credit),media:g,renderMode:autoEnabled()&&p.listing&&g.autoPublic?'publication-candidate':'private-review'});
   }catch{return res.status(503).json({state:'hold-data-error'});}
  });
  app.post('/api/internal/spotlight-worker',async(req,res)=>{
@@ -158,14 +159,16 @@ function install(d){
   try{const p=(await read()).current;const g=p&&workerGrant(p);
   if(!p||!g||!g.credit||p.day!==growthDay()||req.body?.spotlightId!==p.queueId)return res.status(409).json({state:'hold-rights-or-stale'});
   if(p.listing){const current=await fetchExact(p.listing.key);if(!eligible(current)||fingerprint(current)!==p.fingerprint)return res.status(409).json({state:'hold-stale-listing'});}
-  return await stage(req,res);
+  const publicCandidate=autoEnabled()&&!!p.listing&&g.autoPublic&&req.body?.renderMode==='publication-candidate';
+  if(req.body?.renderMode==='publication-candidate'&&!publicCandidate)return res.status(409).json({state:'hold-public-policy'});
+  return await stage(req,res,publicCandidate?hash(g):null);
   }catch{return res.status(503).json({state:'hold-data-error'});}
  });
  app.post('/api/crm/spotlights/preview',async(req,res)=>{
   if(!await broker(req,res))return;if(!originOK(req))return res.sendStatus(400);
   return stage(req,res);
  });
- async function stage(req,res){
+ async function stage(req,res,grantHash=null){
   if(await siteIsPrivate())return res.status(409).json({error:'Website is private.'});
   try{const p=(await read()).current,v=req.body||{};
    if(!p||p.day!==growthDay()||v.spotlightId!==p.queueId||!mimeOK(v.mime)||typeof v.media!=='string'||v.media.length>11*1024*1024||! /^[a-zA-Z0-9+/]+={0,2}$/.test(v.media))return res.status(400).json({error:'Invalid or stale preview.'});
@@ -185,7 +188,7 @@ function install(d){
     if(listing.data.length-expired.length>=25)return res.status(409).json({error:'Private preview storage limit reached.'});
    }
    const {error}=await store.upload(path,b,{contentType:v.mime,upsert:false,cacheControl:'0'});if(error)throw Error();
-   if(!await setSetting(mediaKey(p.queueId),{path,hash:digest,mime:v.mime,at:new Date().toISOString()}))throw Error();
+   if(!await setSetting(mediaKey(p.queueId),{path,hash:digest,mime:v.mime,at:new Date().toISOString(),...(grantHash?{autoGrantHash:grantHash}:{} )}))throw Error();
    res.json({ok:true});
   }catch{return res.status(503).json({error:'Private preview could not be stored; no upload to YouTube was attempted.'});}
  }
@@ -199,7 +202,25 @@ function install(d){
    res.type(m.mime).send(b);
   }catch{res.sendStatus(503);}
  });
+ // Only an authorized scheduled worker's candidate may be published automatically.
+ // All manual and legacy private previews remain private; no public route exists.
+ async function autoCandidate(){
+   if(!autoEnabled()||await siteIsPrivate())return null;
+   const p=(await read()).current;
+   if(!p||p.day!==growthDay()||!p.listing)return null;
+   const g=workerGrant(p),m=await getSetting(mediaKey(p.queueId));
+   if(!g?.autoPublic||!g.credit||!m||m.autoGrantHash!==hash(g)||!mimeOK(m.mime)||!m.path.startsWith('spotlights/'+p.queueId+'-'))return null;
+   const current=await fetchExact(p.listing.key);
+   if(!eligible(current)||fingerprint(current)!==p.fingerprint)return null;
+   const store=await privateBucket();if(!store)return null;
+   const {data,error}=await store.download(m.path);if(error||!data)return null;
+   const bytes=Buffer.from(await data.arrayBuffer());if(bytes.length>8*1024*1024||byteHash(bytes)!==m.hash)return null;
+   const metadata=describe(p,accuracy,credit);
+   const v={title:metadata.title,description:metadata.description,spotlightId:p.queueId,generatedDay:p.day,rightsEvidence:g.evidence,factsChecked:true,privacy:'public',madeForKids:false,synthetic:false,approved:true,mime:m.mime,media:bytes.toString('base64')};
+   return await verify(v)?v:null;
+ }
  const timer=setInterval(()=>sweep().catch(()=>{}),30*60000);timer.unref();const start=setTimeout(()=>sweep().catch(()=>{}),120000);start.unref();
- return {sweep,verify};
+ verify.autoCandidate=autoCandidate; // Internal server function, not an external route.
+ return {sweep,verify,autoCandidate};
 }
 module.exports={install,plan,eligible,fingerprint,link,describe,sources,normalizeBaldwin};
