@@ -1,6 +1,6 @@
 'use strict';
 const p=require('./social-property');
-const reach=require('./growth-intelligence');
+const reach=require('./growth-intelligence'), relocation=require('./growth-relocation');
 const ROUTE='/api/internal/community-video',FORMAT='cinematic-property-v2',PHOTO_COUNT=10,MUSIC=require('./property-music.json');
 function trackFor(day,history){const recent=history.filter(x=>x.musicId).slice(-MUSIC.length+1).map(x=>x.musicId);const offset=Math.floor(Date.parse(day+'T00:00:00Z')/86400000)%MUSIC.length;return Array.from({length:MUSIC.length},(_,i)=>MUSIC[(offset+i)%MUSIC.length]).find(t=>!recent.includes(t.id));}
 function install(d){
@@ -13,10 +13,11 @@ function install(d){
  const noStore=res=>res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
  let building;
  async function privateBucket(){if(!storage)return false;const r=await storage.getBucket(bucket);return !r.error&&r.data?.public===false}
- function valid(j){return j?.format===FORMAT&&j.day===growthDay()&&j.url===p.link(j.listing,'youtube',j.day)&&Array.isArray(j.photos)&&j.photos.length===PHOTO_COUNT&&j.photos.every(x=>p.photoURL(x.url)&&/^[a-f0-9]{64}$/.test(x.sha)&&j.listing.urls.includes(x.url))&&new Set(j.photos.map(x=>x.sha)).size===PHOTO_COUNT&&MUSIC.some(t=>JSON.stringify(t)===JSON.stringify(j.music))&&j.id===id(j.day,j.listing,j.photos)}
+ function valid(j){return j?.format===FORMAT&&j.day===growthDay()&&j.url===p.link(j.listing,'youtube',j.day,'jimmythies',j.market||null)&&Array.isArray(j.photos)&&j.photos.length===PHOTO_COUNT&&j.photos.every(x=>p.photoURL(x.url)&&/^[a-f0-9]{64}$/.test(x.sha)&&j.listing.urls.includes(x.url))&&new Set(j.photos.map(x=>x.sha)).size===PHOTO_COUNT&&MUSIC.some(t=>JSON.stringify(t)===JSON.stringify(j.music))&&j.id===id(j.day,j.listing,j.photos)}
  async function unchanged(j){const r=await fetchExact(j.listing.key);return !!r&&p.fingerprint(r)===p.fingerprint(j.listing)}
  async function prepare(day){
   if(!await privateBucket())return null;
+  const market=await relocation.plan(day,'youtube',getSetting,setSetting);
   const scheduled=reach.preferredTopic(day,['luxury','family','construction','waterfront','buyer','incentives','land'][new Date(day+'T12:00:00Z').getUTCDay()]);
   const history=await getSetting(historyKey)||[],pool=await fetchCandidates(scheduled);
   const recent=Array.isArray(history)?history:[],seen=recent.map(x=>x.key),usedHashes=new Set(recent.flatMap(x=>x.photoHashes||[])),music=trackFor(day,recent);if(!music)return null;
@@ -25,7 +26,7 @@ function install(d){
    const listing=p.choose(pool,day,scheduled,seen);if(!listing)break;seen.push(listing.key);
    let photos;try{photos=(await p.selectVideoPhotos(listing,PHOTO_COUNT,day,usedHashes,d.fetchPhotoNet||fetch)).map(({url,sha})=>({url,sha}));}catch{continue}
    if(!await unchanged({listing}))continue;
-   const job={format:FORMAT,id:id(day,listing,photos),day,listing,photos,music,url:p.link(listing,'youtube',day),tags:reach.tags(listing,'youtube',day),state:'ready'};
+   const job={format:FORMAT,id:id(day,listing,photos),day,listing,photos,music,market,url:p.link(listing,'youtube',day,'jimmythies',market),tags:[...new Set([...reach.tags(listing,'youtube',day),...relocation.tags(market)])],state:'ready'};
    if(!await setSetting(key(day),job))throw Error('Job storage unavailable');return job;
   }
   await setSetting('growthControl:propertyVideoHealth',{day,state:'hold-no-verified-property'});return null;
@@ -74,7 +75,7 @@ function install(d){
   const r=await storage.from(bucket).download(j.path);if(r.error||!r.data)return null;
   const b=Buffer.from(await r.data.arrayBuffer());return allowed(b)&&p.hash(b)===j.sha?b:null;
  }
- function metadata(j){const r=j.listing;return {title:p.title(r,j.day).slice(0,100),description:'Explore this current '+r.city+' property and its full photo gallery: '+j.url+'\n'+r.address+' · $'+r.price.toLocaleString('en-US')+' · '+r.beds+' beds · '+r.baths+' baths · '+r.sqft.toLocaleString('en-US')+' sq ft.\nJimmy Thies | Avani & Co Real Estate Southern Sands | 251-229-3216\nListing courtesy: '+[r.agent,r.office].filter(Boolean).join(' · ')+' | Baldwin REALTORS® MLS. Listing photos credited to their brokerage/MLS; rights remain with their owners.\nMusic: '+j.music.title+' — '+j.music.artist+' (Mixkit Stock Music Free License). '+j.music.license+'\n'+accuracy+'\n\n'+(j.tags||reach.tags(r,'youtube',j.day,null)).join(' '),privacy:'public',madeForKids:false,synthetic:true,approved:true,mime:'video/mp4',spotlightId:j.id,generatedDay:j.day,rightsEvidence:'Broker-authorized public listing media for BamaCoast social marketing with listing brokerage and MLS attribution. Exact public photos checked, no private content.',factsChecked:true}}
+ function metadata(j){const r=j.listing;return {title:(relocation.title(j.market,r)||p.title(r,j.day)).slice(0,100),description:(j.market?relocation.hook(j.market)+'\n':'')+'Explore this current '+r.city+' property and its full photo gallery: '+j.url+'\n'+r.address+' · $'+r.price.toLocaleString('en-US')+' · '+r.beds+' beds · '+r.baths+' baths · '+r.sqft.toLocaleString('en-US')+' sq ft.\nJimmy Thies | Avani & Co Real Estate Southern Sands | 251-229-3216\nListing courtesy: '+[r.agent,r.office].filter(Boolean).join(' · ')+' | Baldwin REALTORS® MLS. Listing photos credited to their brokerage/MLS; rights remain with their owners.\nMusic: '+j.music.title+' — '+j.music.artist+' (Mixkit Stock Music Free License). '+j.music.license+'\n'+accuracy+'\n\n'+(j.tags||reach.tags(r,'youtube',j.day,null)).join(' '),privacy:'public',madeForKids:false,synthetic:true,approved:true,mime:'video/mp4',spotlightId:j.id,generatedDay:j.day,rightsEvidence:'Broker-authorized public listing media for BamaCoast social marketing with listing brokerage and MLS attribution. Exact public photos checked, no private content.',factsChecked:true}}
  async function autoCandidate(){const j=await getSetting(key(growthDay())),b=await media(j);return b?{...metadata(j),media:b.toString('base64')}:null}
  async function verify(v){const j=await getSetting(key(growthDay())),b=await media(j);if(!b||v.spotlightId!==j.id||p.hash(Buffer.from(v.media,'base64'))!==j.sha)return false;const expected=metadata(j);return Object.keys(expected).every(k=>expected[k]===v[k])}
  const distribution=require('./growth-distribution').install(d);
