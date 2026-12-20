@@ -49,6 +49,10 @@ def main():
             photos.append({'file':f'photo{i}.jpg','actualProperty':True,'constructionScene':False})
         # Neutral generic narration. Current numerical details appear visually only.
         script='Imagine starting your home search with the features that matter most to you. Think about the kitchen, outdoor space, floor plan, and the places you visit every day. Take a little time to picture how a home might fit your everyday routine. When you are ready, explore your options with a local real estate broker who can help you compare homes and ask the right questions. Scan the code or use the website link on our channel profile for more information.'
+        if s['kind']=='community':
+            script='Thinking about making a move to coastal Alabama? Explore the community featured here and see the kinds of places you could call home. Compare the location, available properties, and the details that matter to your plans. A local real estate broker can help you understand the differences and answer questions about current availability. Scan the code or use the website link on our channel profile to start exploring.'
+        elif s['kind']=='builder':
+            script='Thinking about building a home on the Alabama coast? Start with the floor plans, location, finishes, and lot options that fit your priorities. Ask about what is included, the construction timeline, and any current incentives in writing. A local real estate broker can help you compare the options before deciding. Scan the code or use the website link on our channel profile to explore your next steps.'
         (p/'script.txt').write_text(script)
         subprocess.run([sys.executable,str(ROOT/'narrate_spotlight.py'),str(p/'script.txt'),str(p/'voice.wav')],check=True)
         listing=s.get('listing')
@@ -68,3 +72,4 @@ def main():
 if __name__=='__main__':
     try:main()
     except Exception as e:raise SystemExit('HOLD: private render or upload failed ('+type(e).__name__+'). No publication attempted.') from None
+
