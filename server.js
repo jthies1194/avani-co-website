@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v262';
+const SERVER_VERSION = 'v263';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -2284,7 +2284,10 @@ app.post('/api/crm/interested-seller',async(req,res)=>{
   if(b.confirmed!==true||!name||!address||!['Expired','Canceled'].includes(status)||(!email&&!phone)|| (email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))return res.status(400).json({error:'Confirm status and follow-up permission, provide name, property and valid contact information.'});
   const listingKey=val(b.listingKey,100);
   if(!listingKey)return res.status(400).json({error:'Choose a screened listing first.'});
-  if(listingKey){
+  const manual=b.verificationMode==='manual-perchwell';
+  if(manual && (b.manualStatusConfirmed!==true||!/^[-a-zA-Z0-9_.]{1,100}$/.test(listingKey)))return res.status(400).json({error:'Require MLS ID and fresh manual Perchwell status/history confirmation.'});
+  if(!manual&&b.verificationMode)return res.status(400).json({error:'Unknown verification mode.'});
+  if(!manual){
     try{
       const src=await bboFetch({$filter:'ListingKey eq '+bboQuote(listingKey),$top:2,$count:'true',$select:BBO_FIELDS});
       if(src.count!==1||src.rows.length!==1) return res.status(409).json({error:'Listing is no longer verifiable.'});
@@ -2293,7 +2296,7 @@ app.post('/api/crm/interested-seller',async(req,res)=>{
     }catch(e){return res.status(409).json({error:'Could not reverify the broker listing. No lead was saved.'});}
   }
   const now=new Date().toISOString(),id='lead_'+Date.now()+'_'+require('crypto').randomBytes(8).toString('hex');
-  const lead={id,name,email,phone,type:'seller',source:'seller-contact',listingLabel:address,stage:'Contacted',message:val(b.notes,600),notes:'Owner provided contact information; current broker listing was screened at save and agent confirmed follow-up permission.',assignedAgentId:sess.agentId,createdAt:now,firstTouchAt:now,sellerContact:{status,verificationSource:'Baldwin BBO live recheck',verifiedAt:now,verifiedBy:sess.agentId,ownerFollowupConfirmed:true}};
+  const lead={id,name,email,phone,type:'seller',source:'seller-contact',listingLabel:address,stage:'Contacted',message:val(b.notes,600),notes:manual?'Agent manually reviewed Perchwell listing status and related property history and confirmed owner follow-up permission. No live API verification.':'Owner provided contact information; current broker listing was screened at save and agent confirmed follow-up permission.',assignedAgentId:sess.agentId,createdAt:now,firstTouchAt:now,sellerContact:{status,verificationSource:manual?'Agent-attested Perchwell history review':'Baldwin BBO live recheck',verificationMode:manual?'manual':'api',listingReference:manual?listingKey:undefined,verifiedAt:now,verifiedBy:sess.agentId,ownerFollowupConfirmed:true}};
   // The contact record is user-supplied, not a copy of IDX or other MLS data. No notification, auto-enrolment or outbound send.
   try{
     const {error}=await supabase.from(KV_TABLE).insert({key:'lead:'+id,value:lead,updated_at:now});

@@ -5370,7 +5370,7 @@ return json.keys || [];
 }
 
 function switchView(v){
-try{if(v!=='crm'&&typeof prRprReset==='function')prRprReset();}catch(e){}
+try{if(v!=='crm'&&typeof prRprReset==='function'){prRprReset();if(typeof pmClear==='function')pmClear();}}catch(e){}
 document.getElementById('view-site').classList.toggle('active', v==='site');
 document.getElementById('view-crm').classList.toggle('active', v==='crm');
 /* The marketing header belongs to the public site. Inside the CRM it only ate
@@ -6774,7 +6774,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v462';
+window.BUILD = 'index-v463';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -6807,7 +6807,7 @@ function saveAgentSession(a){
   }catch(e){}
 }
 function clearAgentSession(){
-  try{if(typeof prRprReset==='function')prRprReset();}catch(e){}
+  try{if(typeof prRprReset==='function')prRprReset();if(typeof pmClear==='function')pmClear();}catch(e){}
   try{
     sessionStorage.removeItem(AGENT_SESSION_KEY);
     localStorage.removeItem(AGENT_SESSION_KEY);
@@ -12180,7 +12180,7 @@ function renderCrmNav(){
 }
 
 function showCrmSection(id){
-  try{if(id!=='sec-prospect'&&typeof prRprReset==='function')prRprReset();}catch(e){}
+  try{if(id!=='sec-prospect'&&typeof prRprReset==='function'){prRprReset();if(typeof pmClear==='function')pmClear();}}catch(e){}
   /* ⚠ Leaving Leads with the phone sheet open used to freeze the whole app. The sheet
      lives inside #sec-leads, so hiding the section hid it — but hiding is not closing,
      and the body scroll lock it had taken stayed on with no visible control left to
@@ -34187,6 +34187,21 @@ let PR_LAST = null;
 function renderProspectSection(){
  const el=document.getElementById('sec-prospect');if(!el)return;
  el.innerHTML=`<div id="pr-wrap"><h2 style="margin:0 0 6px;font-size:21px">Prospecting</h2>
+ <div class="bc-panel"><h3>Manual Perchwell prospecting</h3><p>Use your Baldwin MLS sign-on to find expired or canceled listings. Import a permitted listing CSV or enter one listing; filter and review here. Imported status is not proof that the property is still off market.</p>
+ <div class="bc-actions"><a class="btn-sm primary" href="https://baldwinrealtors.com/members-login" target="_blank" rel="noopener noreferrer">Baldwin member login (Perchwell &amp; RPR)</a><a class="btn-sm" href="https://www.perchwell.com/results" target="_blank" rel="noopener noreferrer">Open Perchwell search</a><a class="btn-sm" href="https://support.perchwell.com/baldwin/en/articles/11776740-export-listings-in-perchwell" target="_blank" rel="noopener noreferrer">Export instructions</a></div>
+ <details style="margin:12px 0"><summary>Import listing CSV (optional)</summary><p>Export MLS ID, full address including unit, City, ZIP, Status and optionally Off Market Date and List Price. File stays in this tab; bookmarks below last only for this session.</p><label><input id="pm-permitted" type="checkbox" onchange="if(!this.checked)pmClear()"> I confirm this export is permitted for internal brokerage use.</label><div class="bc-actions"><input id="pm-file" type="file" accept=".csv,text/csv" onchange="pmLoad(this)"><button class="btn-sm" onclick="pmClear()">Clear import</button></div><div id="pm-msg" role="status">No Perchwell export loaded.</div></details>
+ <div class="pr-row"><div class="pr-f wide"><label for="pm-search">Search imported city, ZIP, address or MLS ID</label><input id="pm-search" autocomplete="off" oninput="pmRender()" placeholder="City, ZIP, address or MLS ID"></div><div class="pr-f"><label for="pm-view">Show</label><select id="pm-view" onchange="pmRender()"><option value="current">Expired / canceled</option><option value="saved">Saved this session</option><option value="dismissed">Dismissed this session</option><option value="excluded">Other statuses</option></select></div></div><div id="pm-results"></div>
+ <h4>Record a manually reviewed listing</h4><p>In Perchwell search the full property address or parcel and inspect all current and related listings. Confirm no relisting, pending, withdrawn, sold or exclusive representation. Only save after the owner expresses interest and agrees to follow-up.</p>
+ <form id="pm-form" autocomplete="off" onsubmit="pmSave(event)">
+ <div class="pr-row"><div class="pr-f"><label for="pm-key">MLS ID</label><input id="pm-key" required maxlength="100" oninput="pmInvalidate()"></div><div class="pr-f wide"><label for="pm-address">Property address (include unit)</label><input id="pm-address" required maxlength="250" oninput="pmInvalidate()"></div><div class="pr-f"><label for="pm-city">City</label><input id="pm-city" required maxlength="80" oninput="pmInvalidate()"></div><div class="pr-f"><label for="pm-zip">ZIP</label><input id="pm-zip" required pattern="[0-9]{5}" maxlength="5" oninput="pmInvalidate()"></div></div>
+ <div class="pr-row"><div class="pr-f"><label for="pm-status">Current status after checking Perchwell</label><select id="pm-status" required onchange="document.getElementById('pm-checked').checked=false;document.getElementById('pm-confirmed').checked=false"><option value="">Choose after review</option><option>Expired</option><option>Canceled</option><option>Active / relisted</option><option>Pending / under contract</option><option>Withdrawn / temporarily off market</option><option>Sold / closed</option><option>Unverified</option></select></div><div class="pr-f wide"><label for="pm-name">Confirmed owner name</label><input id="pm-name" required maxlength="120" oninput="document.getElementById('pm-confirmed').checked=false"></div><button type="button" class="btn-sm" onclick="pmMatch()">Match loaded RPR owner export</button><button type="button" class="btn-sm" onclick="const x=document.getElementById('pr-rpr-panel');x.open=true;x.scrollIntoView({behavior:'smooth'})">Load RPR owner export</button></div><div id="pm-owner-hint" role="status"></div>
+ <div class="pr-row"><div class="pr-f wide"><label for="pm-phone">Owner-provided phone</label><input id="pm-phone" type="tel" maxlength="40"></div><div class="pr-f wide"><label for="pm-email">Owner-provided email</label><input id="pm-email" type="email" maxlength="254"></div><div class="pr-f wide"><label for="pm-notes">Conversation / follow-up notes</label><input id="pm-notes" maxlength="600"></div></div>
+ <label style="display:block;margin:10px 0"><input id="pm-checked" required type="checkbox"> I just reviewed the current and related listing history in Perchwell and confirmed the property remains expired or canceled, not relisted, withdrawn, under contract or sold.</label>
+ <label style="display:block;margin:10px 0"><input id="pm-confirmed" required type="checkbox"> I confirmed ownership and no active exclusive representation. The owner expressed interest and agreed to follow-up using the details provided.</label>
+ <button id="pm-save" class="btn-sm primary" type="submit">Add interested seller to Leads</button><div id="pm-save-msg" role="status"></div><small>Manual agent attestation is recorded, not an automatic MLS recheck. No campaign or message starts automatically.</small></form></div>
+ <details id="pr-rpr-panel" style="margin:10px 0;border:1px solid #dce1e9;border-radius:8px;padding:10px"><summary>Match RPR owner records</summary><p>In RPR use Mailing Labels → CSV → <strong>Property address</strong> and Owner Name. Tax Billing exports cannot safely match the listed property. The file remains in this browser tab; only exact street, city and ZIP matches are shown. No phone or email is inferred.</p><label style="display:flex;gap:8px;align-items:flex-start"><input id="pr-rpr-property" type="checkbox" onchange="if(!this.checked)prRprReset()"> I confirm this is a permitted RPR Property-address export.</label><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0"><label for="pr-rpr-file">RPR CSV</label><input id="pr-rpr-file" type="file" accept=".csv,text/csv" onchange="prRprLoad(this)"><button type="button" class="btn-sm" onclick="prRprReset()">Clear imported records</button><a href="https://blog.narrpr.com/support/how-do-i-create-mailing-labels-or-csv-export/" target="_blank" rel="noopener noreferrer">RPR export instructions</a></div><div id="pr-rpr-msg" role="status">No owner export loaded.</div></details>
+ <div class="bc-panel" id="pr-safety-panel"><details><summary><strong>Agent safety</strong></summary><p>Verify identity using permitted sources. Before meeting an unfamiliar prospect, review safety precautions and follow office procedures. FOREWARN is available for permitted safety and fraud checks on eligible prospects; do not use it to obtain leads or screen cold-call lists without written authorization. No report or criminal-history information is stored here.</p><div style="display:grid;gap:8px"><label><input type="checkbox"> Confirm the person's identity and contact details.</label><label><input type="checkbox"> Review applicable contact preferences and Do Not Call requirements before outreach.</label><label><input type="checkbox"> Arrange a safe meeting plan and notify a colleague when applicable.</label></div><small style="display:block;margin:8px 0">These reminders are temporary and do not certify safety or decide eligibility for any real estate service.</small><a class="btn-sm" href="https://www.forewarn.com/" target="_blank" rel="noopener noreferrer">Open FOREWARN (eligible safety checks only)</a> <a href="https://www.forewarn.com/faqs/" target="_blank" rel="noopener noreferrer">Permitted-use guidance</a></details></div>
+ <details id="pr-live-tools" class="bc-panel"><summary><strong>Live MLS scan and daily scheduling (optional)</strong></summary>
  <div class="bc-panel"><h3>Daily city searches</h3>
  <p id="pr-daily-status" role="status">Loading your daily prospecting preferences…</p>
  <div id="pr-city-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin:12px 0"></div>
@@ -34202,10 +34217,10 @@ function renderProspectSection(){
  <div class="pr-f"><label for="pr-max">to</label><input id="pr-max" type="number" min="0"></div>
  <button type="submit" class="btn-sm primary" id="pr-bbo-go">Search &amp; screen</button></div></form>
  <div class="bc-actions" style="margin:12px 0"><button class="btn-sm" data-pr-view="current" onclick="prOpenProspectView('current')">Opportunities</button><button class="btn-sm" data-pr-view="saved" onclick="prOpenProspectView('saved')">Saved</button><button class="btn-sm" data-pr-view="dismissed" onclick="prOpenProspectView('dismissed')">Dismissed</button><button class="btn-sm" data-pr-view="excluded" onclick="prOpenProspectView('excluded')">Excluded / unverified</button></div>
- <details style="margin:10px 0;border:1px solid #dce1e9;border-radius:8px;padding:10px"><summary>Match RPR owner records</summary><p>In RPR use Mailing Labels → CSV → <strong>Property address</strong> and Owner Name. Tax Billing exports cannot safely match the listed property. The file remains in this browser tab; only exact street, city and ZIP matches are shown. No phone or email is inferred.</p><label style="display:flex;gap:8px;align-items:flex-start"><input id="pr-rpr-property" type="checkbox" onchange="if(!this.checked)prRprReset()"> I confirm this is a permitted RPR Property-address export.</label><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0"><label for="pr-rpr-file">RPR CSV</label><input id="pr-rpr-file" type="file" accept=".csv,text/csv" onchange="prRprLoad(this)"><button type="button" class="btn-sm" onclick="prRprReset()">Clear imported records</button><a href="https://blog.narrpr.com/support/how-do-i-create-mailing-labels-or-csv-export/" target="_blank" rel="noopener noreferrer">RPR export instructions</a></div><div id="pr-rpr-msg" role="status">No owner export loaded.</div></details>
- <div id="pr-bbo-note" role="status" style="margin:12px 0;color:#5a6378">Searching in the background…</div><div id="pr-bbo-results"></div><div id="pr-bbo-page" class="bc-actions"></div>
+
+ <div id="pr-bbo-note" role="status" style="margin:12px 0;color:#5a6378">Run a live search when broker data access is authorized.</div><div id="pr-bbo-results"></div><div id="pr-bbo-page" class="bc-actions"></div>
  </div>
- <div class="bc-panel" id="pr-safety-panel"><details><summary><strong>Agent safety</strong></summary><p>Verify identity using permitted sources. Before meeting an unfamiliar prospect, review safety precautions and follow office procedures. FOREWARN is available for permitted safety and fraud checks on eligible prospects; do not use it to obtain leads or screen cold-call lists without written authorization. No report or criminal-history information is stored here.</p><div style="display:grid;gap:8px"><label><input type="checkbox"> Confirm the person's identity and contact details.</label><label><input type="checkbox"> Review applicable contact preferences and Do Not Call requirements before outreach.</label><label><input type="checkbox"> Arrange a safe meeting plan and notify a colleague when applicable.</label></div><small style="display:block;margin:8px 0">These reminders are temporary and do not certify safety or decide eligibility for any real estate service.</small><a class="btn-sm" href="https://www.forewarn.com/" target="_blank" rel="noopener noreferrer">Open FOREWARN (eligible safety checks only)</a> <a href="https://www.forewarn.com/faqs/" target="_blank" rel="noopener noreferrer">Permitted-use guidance</a></details></div>
+
  <div class="bc-panel"><h3>Add an interested seller</h3><p>Choose a screened prospect above after the owner expresses interest. The server will recheck the current listing before saving. Confirm the owner has no exclusive representation and agrees to follow-up.</p>
  <form id="pr-seller-form" onsubmit="prSaveSeller(event)" autocomplete="off"><input type="hidden" id="pr-listing-key">
  <div class="pr-row"><div class="pr-f wide"><label for="pr-owner">Owner name</label><input id="pr-owner" required maxlength="120" placeholder="Confirm owner-provided name"></div><div class="pr-f wide"><label for="pr-property">Screened property address</label><input id="pr-property" required maxlength="300" readonly></div></div>
@@ -34213,10 +34228,10 @@ function renderProspectSection(){
  <div class="pr-row"><div class="pr-f wide"><label for="pr-status">Current verified status</label><select id="pr-status" required disabled><option value="">Not yet verified</option><option value="Expired">Expired</option><option value="Canceled">Canceled / terminated</option><option value="Unlisted">Not currently listed</option><option value="Active">Relisted / active / coming soon</option><option value="Pending">Pending / under contract</option><option value="Withdrawn">Withdrawn / temporarily off market</option><option value="Closed">Sold / closed</option><option value="Unknown">Unable to verify</option></select></div><div class="pr-f wide"><label for="pr-notes">Conversation / follow-up notes</label><input id="pr-notes" maxlength="600" placeholder="What the owner requested"></div></div>
  <div id="pr-screen-result" role="status">Hold — current status not verified.</div><label style="display:flex;gap:8px;align-items:flex-start;margin:12px 0"><input id="pr-verify" type="checkbox" required onchange="prScreenStatus()" style="width:auto;margin-top:3px"> I confirmed the owner’s identity and property address, no active exclusive representation, and the owner expressed interest and agreed to follow-up via the information provided.</label>
  <button type="submit" id="pr-save" class="btn-sm primary" disabled>Add to Leads</button><small style="display:block;margin-top:8px">Saves a contacted seller. No campaign starts or message is sent automatically.</small><div id="pr-say"></div>
- </form></div>
+ </form></div></details>
  <details class="bc-panel"><summary>Property history (IDX display only)</summary>${typeof phBoxHtml === 'function' ? phBoxHtml() : ''}</details><div class="bc-panel"><h3>Share tracked lead-generation links</h3><div class="bc-actions">${[['seller','Home value'],['buyer','Listing alerts'],['condos','Condos'],['waterfront','Waterfront'],['luxury','Luxury'],['affordable','Under $400k'],['new','New construction'],['land','Land']].map(([k,v])=>`<button class="btn-sm" onclick="bcCopyMarketingLink('${k}')">Copy ${v} link</button>`).join('')}</div></div>
  </div>`;
- prLastJob=null;prCityData=null;prRprReset();prLoadCityPrefs();prScreenStatus();prOpenProspectView("current");
+ prLastJob=null;prCityData=null;prRprReset();pmClear();prLoadCityPrefs();prScreenStatus();prSetView("current");
 }
 function prScreenStatus(){
  const sel=document.getElementById('pr-status'), verified=document.getElementById('pr-verify'), result=document.getElementById('pr-screen-result'), submit=document.getElementById('pr-save');
@@ -34314,6 +34329,7 @@ function prBrokerChoose(i){
    Only explicitly property-address exports may be matched. */
 let prRprRows=new Map(),prRprAgent='',prRprFileEpoch=0;
 function prRprReset(){
+ const mh=document.getElementById('pm-owner-hint');if(mh?.textContent){document.getElementById('pm-name').value='';mh.textContent='';document.getElementById('pm-confirmed').checked=false;}
  ++prRprFileEpoch;prRprRows=new Map();prRprAgent='';
  const hint=document.getElementById('pr-owner-source');if(hint?.textContent){document.getElementById('pr-seller-form')?.reset();hint.textContent='';prScreenStatus();}
  document.querySelectorAll('#pr-safety-panel input[type=checkbox]').forEach(x=>x.checked=false);
@@ -34362,6 +34378,7 @@ function prRprMatch(x){if(!currentAgent?.id||prRprAgent!==String(currentAgent.id
 async function prRprLoad(input){
  const status=document.getElementById('pr-rpr-msg'),flag=document.getElementById('pr-rpr-property'),file=input.files?.[0],agent=String(currentAgent?.id||''),epoch=++prRprFileEpoch;
  prRprRows=new Map();prRprAgent='';
+ const mh=document.getElementById('pm-owner-hint');if(mh?.textContent){document.getElementById('pm-name').value='';mh.textContent='';document.getElementById('pm-confirmed').checked=false;}
  const prior=document.getElementById('pr-owner-source');if(prior?.textContent){document.getElementById('pr-seller-form')?.reset();prior.textContent='';prScreenStatus();}
  if(!status)return;
  try{
@@ -34376,6 +34393,72 @@ async function prRprLoad(input){
 function prRprOwnerHint(x){
  const m=prRprMatch(x);if(!m)return '';
  return '<div style="margin-top:5px"><strong>RPR recorded owner:</strong> '+escapeHtml(m.name)+' <small>· '+escapeHtml(m.mail)+' · Verify current ownership before contact.</small></div>';
+}
+
+/* Manual prospecting: user-provided, permitted Perchwell CSVs stay in memory.
+   No MLS session cookies or credentials are sent to BamaCoast. */
+let pmRows=[],pmAgent='',pmEpoch=0,pmMarks=new Map();
+function pmClear(){
+ ++pmEpoch;pmRows=[];pmAgent='';pmMarks.clear();
+ const file=document.getElementById('pm-file'),msg=document.getElementById('pm-msg'),f=document.getElementById('pm-form');
+ if(file)file.value='';if(msg)msg.textContent='No Perchwell export loaded.';if(f)f.reset();const hint=document.getElementById('pm-owner-hint');if(hint)hint.textContent='';const flag=document.getElementById('pm-permitted');if(flag)flag.checked=false;
+ pmRender();
+}
+function pmParse(csv){
+ const rows=prRprParse(csv);if(rows.length<2||rows.length>2001)throw Error('Choose a CSV with 1–2,000 listing records.');
+ const h=rows[0].map(v=>v.trim().toLowerCase().replace(/[^a-z0-9]/g,'')),col=(...v)=>v.map(x=>h.indexOf(x)).find(x=>x>=0)??-1;
+ const k=col('mlsid','mlsnumber','mls','listingid','listingkey','mlsnum','mlsno'),a=col('address','fulladdress','propertyaddress','unparsedaddress','streetaddress','fullstreetaddress'),c=col('city'),z=col('zip','zipcode','postalcode'),st=col('status','standardstatus','mlsstatus','listingstatus'),d=col('offmarketdate','expirationdate','expiredate'),p=col('listprice','price');
+ if([k,a,c,z,st].some(i=>i<0))throw Error('Include MLS ID, full property address (including unit), City, ZIP and Status in the Perchwell export.');
+ const out=new Map();let skipped=0;
+ for(const r of rows.slice(1)){
+  const key=String(r[k]||'').trim(),address=String(r[a]||'').trim(),city=String(r[c]||'').trim(),zip=String(r[z]||'').trim().slice(0,5),status=String(r[st]||'').trim().toLowerCase().replace('cancelled','canceled');
+  if(r.length!==h.length||!/^[-a-zA-Z0-9_.]{1,100}$/.test(key)||!address||!city||!/^\d{5}$/.test(zip)||!status){skipped++;continue;}
+  const record={key,address:address.slice(0,300),city:city.slice(0,100),zip,status,off:d>=0?String(r[d]||'').slice(0,30):'',price:p>=0?Number(String(r[p]||'').replace(/[$,]/g,'')):null};
+  if(out.has(key)){const prev=out.get(key);if(!prev||JSON.stringify(prev)!==JSON.stringify(record))out.set(key,null);}else out.set(key,record);
+ }
+ return {rows:[...out.values()].filter(Boolean),skipped:skipped+[...out.values()].filter(x=>!x).length};
+}
+async function pmLoad(input){
+ const file=input.files?.[0],flag=document.getElementById('pm-permitted'),msg=document.getElementById('pm-msg'),agent=String(currentAgent?.id||''),epoch=++pmEpoch;
+ pmRows=[];pmAgent='';pmMarks.clear();document.getElementById('pm-form')?.reset();
+ try{if(!agent||!flag?.checked)throw Error('Confirm the export is permitted for internal brokerage use.');if(!file||file.size>2*1024*1024||!file.name.toLowerCase().endsWith('.csv'))throw Error('Select a CSV under 2 MB.');
+  const parsed=pmParse(await file.text());if(epoch!==pmEpoch||!msg.isConnected||String(currentAgent?.id||'')!==agent||!flag.checked)return;
+  pmRows=parsed.rows;pmAgent=agent;msg.textContent=pmRows.length+' listing records loaded locally. '+parsed.skipped+' invalid or conflicting records skipped. Every listing requires a fresh MLS history check.';
+ }catch(e){if(epoch!==pmEpoch)return;msg.textContent=e.message;input.value='';}
+ pmRender();
+}
+function pmRender(){
+ const list=document.getElementById('pm-results');if(!list)return;
+ const q=(document.getElementById('pm-search')?.value||'').toLowerCase().trim(),view=document.getElementById('pm-view')?.value||'current';
+ const rows=pmAgent===String(currentAgent?.id||'')?pmRows:[];
+ const visible=rows.map((x,i)=>({x,i})).filter(({x})=>(!q||[x.city,x.zip,x.address,x.key].some(v=>v.toLowerCase().includes(q)))&&(view==='saved'?pmMarks.get(x.key)==='saved':view==='dismissed'?pmMarks.get(x.key)==='dismissed':view==='excluded'?!['expired','canceled'].includes(x.status)&&pmMarks.get(x.key)!=='dismissed':['expired','canceled'].includes(x.status)&&pmMarks.get(x.key)!=='dismissed'));
+ const e=escapeHtml;
+ list.innerHTML=visible.length?'<p>'+visible.length+' matching imported records'+(visible.length>100?' (first 100; narrow the search)':'')+'</p>'+visible.slice(0,100).map(({x,i})=>'<div class="pr-card unk"><div class="pr-main"><div class="pr-addr">'+e(x.address)+'</div><div>'+e(x.city)+' '+e(x.zip)+' · MLS '+e(x.key)+'</div><div>'+e(x.status)+' '+e(x.off)+(x.price>0?' · $'+x.price.toLocaleString():'')+'</div><span class="pr-flag unk">Imported only — not verified</span></div><div class="bc-actions">'+(['expired','canceled'].includes(x.status)&&pmMarks.get(x.key)!=='dismissed'?'<button class="btn-sm" onclick="pmChoose('+i+')">Review after MLS check</button>':'')+(pmMarks.has(x.key)?'<button class="btn-sm" onclick="pmMark('+i+',0)">Restore</button>':'<button class="btn-sm" onclick="pmMark('+i+',1)">Save</button><button class="btn-sm" onclick="pmMark('+i+',2)">Dismiss</button>')+'</div></div>').join(''):'<p>No matching imported records. You can also enter a single MLS listing below.</p>';
+}
+function pmMark(i,m){if(pmAgent!==String(currentAgent?.id||'')||!pmRows[i])return;const k=pmRows[i].key;if(m)pmMarks.set(k,m===1?'saved':'dismissed');else pmMarks.delete(k);pmRender();}
+function pmChoose(i){
+ if(pmAgent!==String(currentAgent?.id||'')||!pmRows[i])return;const x=pmRows[i],f=document.getElementById('pm-form');f.reset();
+ if(!['expired','canceled'].includes(x.status))return;
+ for(const [k,v] of Object.entries({key:x.key,address:x.address,city:x.city,zip:x.zip}))document.getElementById('pm-'+k).value=v;
+ pmMatch();f.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function pmInvalidate(){document.getElementById('pm-status').value='';document.getElementById('pm-checked').checked=false;document.getElementById('pm-confirmed').checked=false;const el=document.getElementById('pm-owner-hint');if(el?.textContent){document.getElementById('pm-name').value='';el.textContent='';}}
+function pmMatch(){
+ const v=id=>document.getElementById('pm-'+id).value.trim(),m=prRprMatch({address:v('address'),city:v('city'),zip:v('zip')});
+ const hint=document.getElementById('pm-owner-hint');hint.textContent=m?'RPR recorded owner: '+m.name+' · '+m.mail+' — independently confirm ownership.':'No matching RPR record loaded.';
+ if(m)document.getElementById('pm-name').value=m.name;
+ document.getElementById('pm-confirmed').checked=false;
+}
+async function pmSave(ev){
+ ev.preventDefault();const f=ev.currentTarget;if(!f.reportValidity())return;
+ const v=id=>document.getElementById('pm-'+id).value.trim(),status=v('status'),out=document.getElementById('pm-save-msg'),btn=document.getElementById('pm-save');
+ if(!['Expired','Canceled'].includes(status)){out.textContent='Do not contact or add a currently listed, withdrawn, sold or unverified property.';return;}
+ if(!/^\d{5}$/.test(v('zip'))||!v('city')){out.textContent='Enter the verified property city and ZIP.';return;}
+ btn.disabled=true;
+ try{
+  const r=await fetch('/api/crm/interested-seller',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({verificationMode:'manual-perchwell',manualStatusConfirmed:document.getElementById('pm-checked').checked,confirmed:document.getElementById('pm-confirmed').checked,listingKey:v('key'),status,address:v('address')+', '+v('city')+' AL '+v('zip'),name:v('name'),phone:v('phone'),email:v('email'),notes:v('notes')})});
+  const d=await r.json();if(!r.ok)throw Error(d.error||'Could not save seller.');f.reset();document.getElementById('pm-owner-hint').textContent='';out.textContent='Seller saved to Leads (agent-attested MLS review).';showToast('Interested seller saved. No message sent.');await bfOpenLead(d.id);
+ }catch(e){out.textContent=e.message;}finally{btn.disabled=false;}
 }
 
 function prRprClearHint(){const el=document.getElementById('pr-owner-source');if(el)el.textContent='';}
