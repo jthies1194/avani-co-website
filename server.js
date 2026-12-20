@@ -16260,6 +16260,48 @@ async function spotlightCandidates(key){
 const spotlight=require('./spotlights').install({app,siteIsPrivate,requireSession,getSetting,setSetting,growthDay,accuracy:GROWTH_ACCURACY,credit:GROWTH_IDX_CREDIT,storage:supabase?.storage||null,bucket:process.env.BC_SPOTLIGHT_BUCKET||'bamacoast-spotlight-previews',autoProvision:true,fetchCandidates:()=>spotlightCandidates(),fetchExact:async key=>(await spotlightCandidates(key)).find(r=>r.key===key)});
 require('./google-growth').install({app,siteIsPrivate,requireSession,getSetting,setSetting,growthReserve,growthDay,accuracy:GROWTH_ACCURACY,checkTemplate:growthCheckTemplate,verifySpotlight:spotlight.verify});
 
+// Broker-only one-time commissioning check. Uses only existing production
+// credentials, a dedicated private bucket and a locally generated black MP4.
+// Does not create a lead, change the current spotlight, send or publish anything.
+let lastSpotlightConnectionTest=0;
+app.post('/api/crm/spotlights/connection-check',async(req,res)=>{
+ res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
+ const sess=await requireSession(req,res);if(!sess)return;
+ if(sess.role!=='broker'||req.headers.origin!==PUBLIC_ORIGIN||!String(req.headers['content-type']||'').startsWith('application/json'))return res.sendStatus(403);
+ if(Date.now()-lastSpotlightConnectionTest<60000)return res.status(429).json({error:'Wait one minute before repeating the connection test.'});
+ lastSpotlightConnectionTest=Date.now();
+ const result={mls:'hold',storage:'hold',cleanup:'not-needed'};
+ try{
+  const records=await spotlightCandidates(),eligible=records.filter(require('./spotlights').eligible);
+  result.mls=eligible.length?'pass':'hold-no-eligible-listings';result.candidates=records.length;result.eligible=eligible.length;
+ }catch{result.mls='hold-feed-error';}
+ try{
+  const storage=supabase?.storage,bucket='bamacoast-spotlight-previews';
+  if(!storage)throw Error();
+  let b=await storage.getBucket(bucket);
+  if(b.error){
+   const all=await storage.listBuckets();if(all.error||!Array.isArray(all.data)||all.data.some(v=>v.id===bucket))throw Error();
+   const created=await storage.createBucket(bucket,{public:false,fileSizeLimit:8*1024*1024,allowedMimeTypes:['video/mp4','video/webm']});if(created.error)throw Error();
+   b=await storage.getBucket(bucket);
+  }
+  if(b.error||b.data?.public!==false)throw Error();
+  const store=storage.from(bucket),path='commissioning/'+crypto.randomUUID()+'.mp4',buf=Buffer.from('AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAN0bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAAfQAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAp90cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAAfQAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAACAAAAAgAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAH0AAAIAAABAAAAAAIXbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAoAAAAFABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABwm1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAYJzdGJsAAAAvnN0c2QAAAAAAAAAAQAAAK5hdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAACAAIABIAAAASAAAAAAAAAABFUxhdmM2MS4xOS4xMDEgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAANGF2Y0MBZAAK/+EAF2dkAAqs2UlsBEAAAAMAQAAABQPEiWWAAQAGaOvjyyLA/fj4AAAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAAC+gAAAAAAAAABhzdHRzAAAAAAAAAAEAAAAFAAAEAAAAABRzdHNzAAAAAAAAAAEAAAABAAAAOGN0dHMAAAAAAAAABQAAAAEAAAgAAAAAAQAAFAAAAAABAAAIAAAAAAEAAAAAAAAAAQAABAAAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAUAAAABAAAAKHN0c3oAAAAAAAAAAAAAAAUAAALKAAAADAAAAAwAAAAMAAAADAAAABRzdGNvAAAAAAAAAAEAAAOkAAAAYXVkdGEAAABZbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAsaWxzdAAAACSpdG9vAAAAHGRhdGEAAAABAAAAAExhdmY2MS43LjEwMwAAAAhmcmVlAAADAm1kYXQAAAKuBgX//6rcRem95tlIt5Ys2CDZI+7veDI2NCAtIGNvcmUgMTY0IHIzMTA4IDMxZTE5ZjkgLSBILjI2NC9NUEVHLTQgQVZDIGNvZGVjIC0gQ29weWxlZnQgMjAwMy0yMDIzIC0gaHR0cDovL3d3dy52aWRlb2xhbi5vcmcveDI2NC5odG1sIC0gb3B0aW9uczogY2FiYWM9MSByZWY9MyBkZWJsb2NrPTE6MDowIGFuYWx5c2U9MHgzOjB4MTEzIG1lPWhleCBzdWJtZT03IHBzeT0xIHBzeV9yZD0xLjAwOjAuMDAgbWl4ZWRfcmVmPTEgbWVfcmFuZ2U9MTYgY2hyb21hX21lPTEgdHJlbGxpcz0xIDh4OGRjdD0xIGNxbT0wIGRlYWR6b25lPTIxLDExIGZhc3RfcHNraXA9MSBjaHJvbWFfcXBfb2Zmc2V0PS0yIHRocmVhZHM9MSBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0PTAgY29uc3RyYWluZWRfaW50cmE9MCBiZnJhbWVzPTMgYl9weXJhbWlkPTIgYl9hZGFwdD0xIGJfYmlhcz0wIGRpcmVjdD0xIHdlaWdodGI9MSBvcGVuX2dvcD0wIHdlaWdodHA9MiBrZXlpbnQ9MjUwIGtleWludF9taW49MTAgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD00MCByYz1jcmYgbWJ0cmVlPTEgY3JmPTIzLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAAUZYiEABD//veBvzLLZD+qyWn2EN8AAAAIQZokbEN//qsAAAAIQZ5CeId/RsEAAAAIAZ5hdEN/TEAAAAAIAZ5jakN/TEE=','base64');
+  const up=await store.upload(path,buf,{contentType:'video/mp4',upsert:false});if(up.error)throw Error();
+  try{
+   const got=await store.download(path);if(got.error||!got.data||!Buffer.from(await got.data.arrayBuffer()).equals(buf))throw Error();
+   const publicUrl=store.getPublicUrl(path).data.publicUrl;
+   const anonymous=await fetch(publicUrl,{redirect:'error',signal:AbortSignal.timeout(10000)});
+   if(![400,401,403,404].includes(anonymous.status))throw Error();
+   result.storage='pass';
+  }finally{
+   const removed=await store.remove([path]);result.cleanup=removed.error?'hold-cleanup':'pass';
+  }
+ }catch{result.storage='hold-storage-error';}
+ result.ok=result.mls==='pass'&&result.storage==='pass'&&result.cleanup==='pass';
+ res.json(result);
+});
+
+
 app.get('/homes/:slug', async (req, res, next) => {
   const a = AREAS.find(x => x.slug === String(req.params.slug || '').toLowerCase());
   if (!a) return next();
