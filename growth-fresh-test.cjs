@@ -15,6 +15,12 @@ assert(f.candidate(withInfo({thumburl:'https://thumb.wikimedia.org/wikipedia/com
 assert.equal(f.candidate(withInfo({thumburl:'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Example.jpg/1280px-Example.jpg?evil=1'}),q),null);
 assert(f.candidate(withInfo({extmetadata:{...attrs,LicenseShortName:{value:'CC0'},LicenseUrl:{value:'http://creativecommons.org/publicdomain/zero/1.0/deed.en'}}}),q));
 assert.equal(f.candidate(page,f.topicQueries('local','fairhope')[0]),null);
+const unrelated={...page,title:'File:Exterior of Tate Modern (January 2024) 02.jpg',imageinfo:[{...page.imageinfo[0],extmetadata:{...attrs,ImageDescription:{value:'Exterior of Tate Modern'},Categories:{value:'Modern architecture|Kitchen interiors|Residential homes'}}}]};
+for(const spec of f.topicQueries('incentive-education','gulf-shores'))assert.equal(f.candidate(unrelated,spec),null);
+const kitchen={...page,title:'File:Modern residential kitchen interior.jpg'};
+assert(f.candidate(kitchen,f.topicQueries('incentive-education','gulf-shores')[0]));
+const house={...page,title:'File:Modern house exterior.jpg'};
+assert(f.candidate(house,f.topicQueries('incentive-education','gulf-shores')[1]));
 const fingerprint=f.fingerprint(original);assert.equal(fingerprint.width,1200);assert.equal(fingerprint.height,630);assert(f.similar(fingerprint.fingerprint,fingerprint.fingerprint));
 assert(!f.similar('0000000000000000','ffffffffffffffff'));assert.throws(()=>f.fingerprint(Buffer.alloc(11000)));
 const fixtureFetch=async (url,opts)=>{assert.equal(opts.redirect,'error');assert(opts.headers['User-Agent'].includes('BamaCoast'));if(url.startsWith('https://commons.wikimedia.org/w/api.php'))return new Response(JSON.stringify({query:{pages:[page]}}),{headers:{'Content-Type':'application/json'}});if(url===page.imageinfo[0].thumburl)return new Response(original,{headers:{'Content-Type':'image/jpeg'}});throw Error('unexpected request');};
