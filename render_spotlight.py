@@ -40,7 +40,7 @@ def qr(d,url,x,y,sz):
 
 def verify_qr(path,duration,expected):
     """Decode the actual encoded video, checking several last-slide frames."""
-    import cv2
+    import cv2, zxingcpp
     cap=cv2.VideoCapture(str(path))
     try:
         for seconds in (3,2,1):
@@ -50,13 +50,15 @@ def verify_qr(path,duration,expected):
             crop=frame[245:812,75:650]
             gray=cv2.cvtColor(crop,cv2.COLOR_BGR2GRAY)
             for candidate in (gray,cv2.resize(gray,None,fx=2,fy=2,interpolation=cv2.INTER_NEAREST)):
+                if any(b.text==expected for b in zxingcpp.read_barcodes(np.ascontiguousarray(candidate))):return True
                 value,_,_=cv2.QRCodeDetector().detectAndDecode(candidate)
                 if value==expected:return True
         return False
     finally:cap.release()
 
 def validate(m,root):
-    if m.get('factsChecked') is not True or m.get('privatePreview') is not True:raise ValueError('Only checked private previews supported')
+    if m.get('factsChecked') is not True:raise ValueError('Checked facts required')
+    if m.get('privatePreview') is not True and not (m.get('privatePreview') is False and m.get('publicationCandidate') is True and m.get('rightsVerified') is True):raise ValueError('Explicit publication candidate and rights required')
     if m.get('voiceModel')!='kokoro:am_fenrir':raise ValueError('Approved natural narrator required')
     u=urlparse(m['url']);q=parse_qs(u.query)
     if u.scheme!='https' or u.netloc!='bamacoast.com' or not u.path.startswith(('/listing/','/homes/','/discover')) or q.get('utm_source')!=['youtube'] or not q.get('utm_campaign'):raise ValueError('Invalid tracked destination')
@@ -90,7 +92,7 @@ def frame(photo,m,index,n,out):
         txt(d,24,868,'251-229-3216',34,True)
         txt(d,24,930,'Avani & Co Real Estate',26);txt(d,24,969,'Southern Sands',26)
     txt(d,16,1123,m['credit'],19,True)
-    txt(d,16,1158,'Photo rights require confirmation. PRIVATE REVIEW ONLY.',17,color=MUTED)
+    txt(d,16,1158,'Photos used with permission; rights remain with their owners.' if m.get('publicationCandidate') is True and m.get('rightsVerified') is True and m.get('privatePreview') is False else 'Photo rights require confirmation. PRIVATE REVIEW ONLY.',17,color=MUTED)
     txt(d,16,1190,'Information deemed reliable, not guaranteed. Verify independently.',16,color=MUTED)
     txt(d,16,1220,'Equal Housing Opportunity  |  Details checked '+m['day'],17,color=MUTED)
     im.save(out)
@@ -130,6 +132,7 @@ def main():
         if (v['width'],v['height'],v['codec_name'],au['codec_name'])!=(720,1280,'h264','aac') or not 25<=float(p['format']['duration'])<=45 or candidate.stat().st_size>8*1024*1024:raise ValueError('Preview output failed quality gates')
         run('ffmpeg','-v','error','-i',str(candidate),'-f','null','-')
         out.parent.mkdir(parents=True,exist_ok=True);os.replace(candidate,out)
-    result={'state':'private-review-only','sha256':sha(out),'duration':float(p['format']['duration']),'bytes':out.stat().st_size,'photos':len(photos),'source':m['source'],'day':m['day'],'url':m['url'],'voiceModel':m['voiceModel'],'rightsVerified':False}
+    result={'state':'publication-candidate' if m.get('privatePreview') is False else 'private-review-only','sha256':sha(out),'duration':float(p['format']['duration']),'bytes':out.stat().st_size,'photos':len(photos),'source':m['source'],'day':m['day'],'url':m['url'],'voiceModel':m['voiceModel'],'rightsVerified':m.get('privatePreview') is False and m.get('rightsVerified') is True}
     out.with_suffix('.json').write_text(json.dumps(result,indent=2));print(json.dumps(result))
 if __name__=='__main__':main()
+
