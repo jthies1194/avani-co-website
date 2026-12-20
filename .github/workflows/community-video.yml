@@ -1,11 +1,8 @@
-name: BamaCoast daily community video
+name: BamaCoast daily property video
 on:
   schedule:
     - cron: '0 13 * * *'
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/community-video.yml']
 permissions:
   contents: read
   id-token: write
@@ -26,11 +23,12 @@ jobs:
         run: |
           git init source
           git -C source remote add origin https://github.com/jthies1194/avani-co-website.git
-          git -C source fetch --depth 1 origin 6eb58f23a650861597431d46d0b532061307b848
+          git -C source fetch --depth 1 origin 4c871c3809d903b195117ccc1ed4e1fc1a57525c
           git -C source checkout --detach FETCH_HEAD
-          test "$(git -C source rev-parse HEAD)" = 6eb58f23a650861597431d46d0b532061307b848
+          test "$(git -C source rev-parse HEAD)" = 4c871c3809d903b195117ccc1ed4e1fc1a57525c
           node source/community-worker-auth-test.cjs
-          node source/community-video-test.cjs
+          node source/property-video-test.cjs
+          node source/social-property-test.cjs
       - name: Verify real production connection before installing renderer
         shell: bash
         run: |
@@ -57,7 +55,7 @@ jobs:
         id: model-cache
         with:
           path: ${{ runner.temp }}/spotlight-model/hub
-          key: kokoro-82m-public-model-f3ff357-v1
+          key: kokoro-82m-property-model-af-heart-v1
       - name: Provision pinned CPU media pipeline
         shell: bash
         run: |
@@ -73,7 +71,7 @@ jobs:
           python -m pip check
           python - <<'PY'
           from huggingface_hub import hf_hub_download
-          for filename in ('config.json','kokoro-v1_0.pth','voices/am_fenrir.pt'):
+          for filename in ('config.json','kokoro-v1_0.pth','voices/af_heart.pt'):
               try:
                   hf_hub_download(repo_id='hexgrad/Kokoro-82M',filename=filename,local_files_only=True)
               except Exception:
@@ -84,16 +82,10 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/spotlight-model/hub
-          key: kokoro-82m-public-model-f3ff357-v1
-      - name: Reject duplicated photo layers before publication
-        shell: bash
-        working-directory: source/scripts/community-video
-        run: |
-          source "$RUNNER_TEMP/spotlight-venv/bin/activate"
-          python layout_regression.py
+          key: kokoro-82m-property-model-af-heart-v1
       - name: Render current licensed photographs, verify quality and publish
         shell: bash
         working-directory: source/scripts/community-video
         run: |
           source "$RUNNER_TEMP/spotlight-venv/bin/activate"
-          python run_community_video.py
+          python run_property_video.py
