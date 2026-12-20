@@ -58,8 +58,8 @@ def main():
         out=p/'preview.mp4'
         subprocess.run([sys.executable,str(ROOT/'render_spotlight.py'),str(p/'manifest.json'),str(out)],check=True,stdout=subprocess.DEVNULL)
         result=json.loads(out.with_suffix('.json').read_text())
-        cap=cv2.VideoCapture(str(out));cap.set(cv2.CAP_PROP_POS_MSEC,(result['duration']-2)*1000);ok,frame=cap.read();cap.release()
-        if not ok or cv2.QRCodeDetector().detectAndDecode(frame[270:665,10:415])[0]!=s['link']:raise ValueError('QR validation failed')
+        from render_spotlight import verify_qr
+        if not verify_qr(out,result['duration'],s['link']):raise ValueError('QR validation failed')
         data=out.read_bytes()
         if hashlib.sha256(data).hexdigest()!=result['sha256']:raise ValueError('Media hash mismatch')
         answer=json.loads(request(ENDPOINT,token,{'spotlightId':s['id'],'mime':'video/mp4','media':base64.b64encode(data).decode()}))
