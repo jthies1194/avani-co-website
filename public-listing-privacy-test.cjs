@@ -2,7 +2,7 @@
 const fs=require('fs'),assert=require('node:assert/strict'),vm=require('node:vm');
 const s=fs.readFileSync(require('path').join(__dirname,'server.js'),'utf8');
 const fn=s.match(/function publicListingDTO\(r\)\{[\s\S]*?\n\}/)[0];
-const dto=vm.runInNewContext(fn+';publicListingDTO');
+const dto=vm.runInNewContext(fn+';publicListingDTO',{URL});
 const row={ListingKey:'fixture',ListPrice:849000,BathroomsFull:3,BathroomsHalf:1,PropertySubType:'Residential Detached',UnparsedAddress:'Fixture',Latitude:30,Longitude:-87,PublicRemarks:'Public remarks',PrivateRemarks:'private fixture',ShowingInstructions:'private fixture',LockBoxSerialNumber:'private fixture',OwnerPhone:'private fixture',FutureBrokerOnlyField:'private fixture',Media:[{MediaURL:'https://example.com/a.jpg',MediaCategory:'Photo',MimeType:'image/jpeg'},{MediaURL:'https://example.com/file.pdf',MediaCategory:'Document',MimeType:'application/pdf'}]};
 const out=dto(row);assert.equal(out.Media.length,1);assert.equal(out.BathroomsHalf,1);assert.equal(out.UnparsedAddress,'Fixture');
 for(const k of ['PrivateRemarks','ShowingInstructions','LockBoxSerialNumber','OwnerPhone','FutureBrokerOnlyField'])assert(!(k in out));
@@ -10,3 +10,13 @@ const hidden=dto({...row,InternetAddressDisplayYN:false});assert(hidden._address
 for(const k of ['UnparsedAddress','Latitude','Longitude','PublicRemarks','Media'])assert(!(k in hidden));
 assert(s.includes('value: ordered.map(publicListingDTO)'));assert(s.includes('value: listingsCache.data.map(publicListingDTO)'));assert(s.includes('const row=staff?one:publicListingDTO(one)'));
 console.log('PASS: public data allowlist excludes private and unknown fields, excludes nonphotos, preserves correct facts and respects address withholding.');
+
+const photos=Array.from({length:87},(_,i)=>({MediaURL:'https://media.perchwell.com/property_images/pictures/110/856/'+(956+i)+'/watermark/open-uri20260703-1-p'+i,MediaCategory:'Photo',MimeType:'image/jpeg',Order:i+1}));
+const fixture={...row,Media:[...photos,{MediaURL:'https://media.perchwell.com/property_images/pictures/117/271/watermark/PI-88f60jvsj8.jpg',Order:88},{MediaURL:'https://media.perchwell.com/property_images/pictures/117/272/watermark/PI-88f60jvbk3.jpg',Order:89},photos[0],{MediaURL:photos[0].MediaURL.replace('p0','doc'),MediaCategory:'Document'},{MediaURL:photos[0].MediaURL.replace('p0','wrong'),MimeType:'application/pdf'},{MediaURL:'https://evil.test/property_images/pictures/1/watermark/open-uri20260703-1-x'},{MediaURL:'https://media.perchwell.com/private/documents/a'},{MediaURL:'https://someone:secret@media.perchwell.com/property_images/pictures/1/watermark/open-uri20260703-1-x'}]};
+const gallery=dto(fixture);assert.equal(gallery.Media.length,89);assert.equal(gallery.Media[0].MediaURL,photos[0].MediaURL);
+assert(!('Media' in dto({...fixture,InternetAddressDisplayYN:false})));
+const listFn=s.match(/function listingPhotos\(r, max, fallback\) \{[\s\S]*?\n\}/)[0];
+const list=vm.runInNewContext(fn+';'+listFn+';listingPhotos',{URL});
+assert.equal(list(fixture,Infinity).length,89);assert.equal(list(fixture,12).length,12);assert.equal(list({...fixture,InternetAddressDisplayYN:false},Infinity,'https://example.test/fallback.jpg').length,0);
+assert(s.includes('listingPhotos(r, Infinity, img)'));assert(s.includes('listingPhotos(r, Infinity, listingPhotoUrl(r, origin))'));
+console.log('PASS: all 89 authorized photos, duplicates and nonphoto/private assets rejected, shared and direct galleries uncapped.');

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v473">
+<meta name="build" content="index-v474">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -324,6 +324,19 @@ html,body{margin:0;padding:0;max-width:100%;overflow-x:hidden}body{background:va
 #photo-lightbox .lb-count{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);
   color:#fff;background:rgba(0,0,0,.6);border-radius:999px;padding:7px 15px;
   font-family:'Public Sans',sans-serif;font-size:13px;letter-spacing:.04em}
+
+.detail-photo-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:-10px 0 18px}
+.detail-photo-strip[hidden]{display:none}
+.detail-photo-strip button{position:relative;border:0;padding:0;min-width:0;overflow:hidden;border-radius:5px;background:#e7e6e0;cursor:zoom-in;aspect-ratio:4/3}
+.detail-photo-strip img{display:block;width:100%;height:100%;object-fit:cover}
+.detail-photo-strip .all-label{position:absolute;inset:0;background:rgba(8,25,45,.64);color:white;display:grid;place-items:center;text-align:center;font-weight:700;font-size:12px;padding:3px}
+#photo-lightbox .lb-all{position:absolute;top:12px;left:12px;z-index:3;border:1px solid #fff6;background:#18253b;color:#fff;border-radius:5px;padding:11px 15px;font:600 14px inherit;cursor:pointer}
+#photo-lightbox .lb-grid{display:none;position:absolute;inset:68px 0 0;overflow:auto;overscroll-behavior:contain;grid-template-columns:repeat(auto-fit,minmax(min(240px,45%),1fr));gap:10px;padding:0 14px 22px;align-content:start}
+#photo-lightbox.grid-mode .lb-grid{display:grid}
+#photo-lightbox.grid-mode #lb-img,#photo-lightbox.grid-mode .lb-nav,#photo-lightbox.grid-mode #lb-count{display:none!important}
+#photo-lightbox .lb-grid button{border:0;background:#1c2331;border-radius:5px;overflow:hidden;padding:0;cursor:zoom-in;aspect-ratio:4/3}
+#photo-lightbox .lb-grid img{width:100%;height:100%;object-fit:contain;display:block}
+
 .auth-tabs{display:flex;gap:4px;margin-bottom:16px;background:var(--sand);border-radius:999px;padding:4px;}
 .auth-tabs button{flex:1;border:none;background:transparent;padding:8px;border-radius:999px;font-size:12.5px;font-weight:600;color:var(--driftwood);}
 .auth-tabs button.active{background:var(--marsh);color:var(--sand-light);}
@@ -4849,6 +4862,7 @@ body:not(.is-staff) #sec-setup .broker-only{display:none}
 <span id="detail-back-txt">Back to the homes you were sent</span>
 </a>
 <div class="detail-photo" id="detail-photo"></div>
+<div id="detail-photo-strip" class="detail-photo-strip" hidden></div>
 <div class="detail-price" id="detail-price"></div>
 <div class="detail-address" id="detail-address"></div>
 <div class="detail-loc" id="detail-loc"></div>
@@ -5936,14 +5950,14 @@ if(!key) return;
    opposite of why the link was sent. */
 if(direct){ try{ localStorage.setItem('accountUnlocked','true'); }catch(e){} }
 let match = listings.find(l => l.ListingKey === key);
-if(!match){
-// Not in the cached batch — pull this one listing directly (printed QR codes).
+if(!match || direct){
+// A shared or printed link must open the complete current record.
 try{
-const res = await fetch('/api/listing/' + encodeURIComponent(key));
+const res = await fetch('/api/listing/' + encodeURIComponent(key),{cache:'no-store'});
 if(res.ok){
 const d = await res.json();
 const row = (d.value || [])[0];
-if(row){ match = normalizeListing(row); ALL_LISTINGS.push(match); }
+if(row){ match = normalizeListing(row); const at=ALL_LISTINGS.findIndex(l=>l.ListingKey===key); if(at>=0)ALL_LISTINGS[at]=match;else ALL_LISTINGS.push(match); }
 }
 }catch(e){}
 }
@@ -6810,7 +6824,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v473';
+window.BUILD = 'index-v474';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -10156,6 +10170,8 @@ function renderDetailGallery(listing, key){
   const box = document.getElementById('detail-photo');
   galleryPhotos = (listing.photos && listing.photos.length) ? listing.photos : [];
   galleryIndex = 0;
+  const strip=document.getElementById("detail-photo-strip");
+  strip.replaceChildren();strip.hidden=galleryPhotos.length<2;
   if(!galleryPhotos.length){
     box.style.background = PHOTO_TONES[Math.abs(key.length)%PHOTO_TONES.length];
     box.innerHTML = HOUSE_ICON;
@@ -10163,19 +10179,26 @@ function renderDetailGallery(listing, key){
   }
   box.style.background = '#0F1633';
   box.innerHTML = `
-    <img id="gallery-img" src="${galleryPhotos[0]}" alt="${escapeHtml(listing.UnparsedAddress||'')}"
+    <img id="gallery-img" src="${escapeHtml(galleryPhotos[0])}" alt="${escapeHtml(listing.UnparsedAddress||'')}"
          style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;">
     ${galleryPhotos.length > 1 ? `
       <button class="gal-nav prev" onclick="event.stopPropagation();galleryStep(-1)" aria-label="Previous photo">&#8249;</button>
       <button class="gal-nav next" onclick="event.stopPropagation();galleryStep(1)" aria-label="Next photo">&#8250;</button>
       <div class="gal-count" id="gallery-count">1 / ${galleryPhotos.length}</div>` : ''}
     <button class="gal-expand" id="gal-expand" aria-label="See the photos full screen"
-            onclick="event.stopPropagation();openLightbox(galleryIndex)">
+            onclick="event.stopPropagation();openPhotoGrid()">
       <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
-      ${galleryPhotos.length > 1 ? galleryPhotos.length + ' photos' : 'View photo'}
+      ${galleryPhotos.length > 1 ? 'See all ' + galleryPhotos.length + ' photos' : 'View photo'}
     </button>
   `;
   box.onclick = () => openLightbox(galleryIndex);
+  galleryPhotos.slice(1,5).forEach((url,j)=>{
+    const b=document.createElement('button'),im=document.createElement('img');
+    b.type='button';im.src=url;im.alt='Property photo '+(j+2);im.loading='lazy';b.appendChild(im);
+    if(j===3&&galleryPhotos.length>5){const label=document.createElement('span');label.className='all-label';label.textContent='See all '+galleryPhotos.length+' photos';b.appendChild(label);b.setAttribute('aria-label',label.textContent);b.onclick=openPhotoGrid;}
+    else {b.setAttribute('aria-label','View photo '+(j+2));b.onclick=()=>openLightbox(j+1);}
+    strip.appendChild(b);
+  });
 }
 
 /* ---------- the full-screen photo viewer ----------
@@ -10193,7 +10216,9 @@ function lightboxEl(){
     '<button class="lb-btn lb-nav prev" aria-label="Previous photo">&#8249;</button>' +
     '<img id="lb-img" alt="">' +
     '<button class="lb-btn lb-nav next" aria-label="Next photo">&#8250;</button>' +
-    '<div class="lb-count" id="lb-count"></div>';
+    '<div class="lb-count" id="lb-count"></div>' +
+    '<button class="lb-all" type="button">All photos</button><div class="lb-grid" aria-label="All listing photos"></div>';
+  d.querySelector('.lb-all').onclick=()=>d.classList.contains('grid-mode')?openLightbox(lbIndex):openPhotoGrid();
   d.querySelector('.lb-close').onclick = closeLightbox;
   d.querySelector('.prev').onclick = e => { e.stopPropagation(); lightboxStep(-1); };
   d.querySelector('.next').onclick = e => { e.stopPropagation(); lightboxStep(1); };
@@ -10205,7 +10230,7 @@ function lightboxEl(){
   d.addEventListener('touchend', e => {
     if(x0 === null) return;
     const dx = e.changedTouches[0].clientX - x0; x0 = null;
-    if(Math.abs(dx) > 45) lightboxStep(dx < 0 ? 1 : -1);
+    if(!d.classList.contains('grid-mode')&&Math.abs(dx) > 45) lightboxStep(dx < 0 ? 1 : -1);
   }, {passive:true});
   document.body.appendChild(d);
   _lbEl = d;
@@ -10214,11 +10239,25 @@ function lightboxEl(){
 function openLightbox(i){
   if(!galleryPhotos.length) return;
   const d = lightboxEl();
+  d.classList.remove("grid-mode");d.querySelector(".lb-all").textContent="All "+galleryPhotos.length+" photos";
   lbIndex = Math.min(Math.max(i|0, 0), galleryPhotos.length - 1);
   paintLightbox();
   d.classList.add('on');
   /* Stop the listing underneath from scrolling while a photo is open. */
   try{ document.body.style.overflow = 'hidden'; }catch(e){}
+}
+function openPhotoGrid(){
+  if(galleryPhotos.length<2){openLightbox(0);return;}
+  const d=lightboxEl(), grid=d.querySelector('.lb-grid');
+  grid.replaceChildren();
+  galleryPhotos.forEach((url,i)=>{
+    const button=document.createElement('button'),img=document.createElement('img');
+    button.type='button';button.setAttribute('aria-label','Open photo '+(i+1)+' of '+galleryPhotos.length);
+    img.src=url;img.alt='Listing photo '+(i+1);img.loading='lazy';img.decoding='async';
+    button.appendChild(img);button.onclick=()=>openLightbox(i);grid.appendChild(button);
+  });
+  d.classList.add('on','grid-mode');d.querySelector('.lb-all').textContent='Back to photo';
+  grid.scrollTop=0;document.body.style.overflow='hidden';
 }
 function paintLightbox(){
   const d = lightboxEl();
@@ -10230,7 +10269,7 @@ function paintLightbox(){
   d.querySelectorAll('.lb-nav').forEach(b => { b.style.display = many ? 'flex' : 'none'; });
 }
 function lightboxStep(n){
-  if(!galleryPhotos.length) return;
+  if(!galleryPhotos.length||lightboxEl().classList.contains("grid-mode")) return;
   lbIndex = (lbIndex + n + galleryPhotos.length) % galleryPhotos.length;
   paintLightbox();
   /* Keep the small gallery behind in step, so closing lands on the same photo. */
@@ -10241,7 +10280,7 @@ function lightboxStep(n){
   if(cnt) cnt.textContent = (galleryIndex+1) + ' / ' + galleryPhotos.length;
 }
 function closeLightbox(){
-  if(_lbEl) _lbEl.classList.remove('on');
+  if(_lbEl){_lbEl.classList.remove('on','grid-mode');_lbEl.querySelector('.lb-grid').replaceChildren();}
   try{ document.body.style.overflow = ''; }catch(e){}
 }
 function lightboxOpen(){ return !!(_lbEl && _lbEl.classList.contains('on')); }

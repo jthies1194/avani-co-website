@@ -225,7 +225,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v276';
+const SERVER_VERSION = 'v277';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -1295,9 +1295,24 @@ let listingsCache = { data: null, at: 0 };
 function publicListingDTO(r){
  const fields=('ListingKey ListingId StandardStatus MlsStatus ListPrice OriginalListPrice ClosePrice CloseDate City StateOrProvince PostalCode CountyOrParish UnparsedAddress StreetNumber StreetName StreetSuffix StreetDirPrefix StreetDirSuffix UnitNumber BedroomsTotal BathroomsTotalInteger BathroomsTotalDecimal BathroomsFull BathroomsHalf LivingArea BuildingAreaTotal LivingAreaUnits PropertyType PropertySubType PublicRemarks PublicRemarksExtended YearBuilt LotSizeAcres LotSizeSquareFeet SubdivisionName OnMarketDate OnMarketTimestamp ModificationTimestamp ListOfficeName ListAgentFullName ListAgentFirstName ListAgentLastName ListAgentPreferredPhone ListAgentDirectPhone ListAgentMobilePhone ListAgentOfficePhone ListOfficePhone ListAgentEmail ListOfficeEmail Latitude Longitude Coordinates InternetAddressDisplayYN InternetEntireListingDisplayYN IDXParticipationYN PhotosCount NewConstructionYN PropertyCondition BALDWIN_ConstructionStatus WaterfrontYN WaterfrontFeatures View ViewYN PoolFeatures AssociationYN AssociationFee AssociationFeeFrequency ParkingFeatures GarageSpaces GarageYN ArchitecturalStyle Levels Stories InteriorFeatures ExteriorFeatures Appliances Heating Cooling Flooring Roof LotFeatures CommunityFeatures ElementarySchool MiddleOrJuniorSchool HighSchool TaxAnnualAmount _src _srcLabel _addressWithheld').split(' ');
  const x={};for(const k of fields)if(Object.hasOwn(r,k))x[k]=r[k];
- const photoURL=u=>typeof u==='string'&&/^https:\/\/[^/]+\/[^?#]+\.(?:jpe?g|png|webp)(?:[?#]|$)/i.test(u);
- if(Array.isArray(r.Media))x.Media=r.Media.map(m=>typeof m==='string'?{MediaURL:m}:m).filter(m=>m&&(!m.MediaCategory||/^photo$/i.test(m.MediaCategory))&&(!m.MimeType||/^image\/(?:jpeg|jpg|png|webp)$/i.test(m.MimeType))&&photoURL(m.MediaURL||m.MediaUrl||m.Url||m.url)).map(m=>({MediaURL:m.MediaURL||m.MediaUrl||m.Url||m.url,MediaCategory:'Photo',Order:Number(m.Order)||0}));
- if(Array.isArray(r.Photos))x.Photos=r.Photos.map(m=>typeof m==='string'?m:m?.Uri1600||m?.Uri800||m?.MediaURL).filter(photoURL);
+ // Perchwell serves real watermarked MLS photos without filename extensions.
+ // Keep strict HTTPS, image category/MIME checks and a narrow path exception
+ // for its known image resource; never allow arbitrary extensionless URLs.
+ const photoURL=u=>{
+  if(typeof u!=='string')return false;
+  try{
+   const v=new URL(u);
+   if(v.protocol!=='https:'||v.username||v.password||v.port)return false;
+   if(/\.(?:jpe?g|png|webp)$/i.test(v.pathname))return true;
+   return v.hostname==='media.perchwell.com'&&/^\/property_images\/pictures\/(?:\d+\/)+watermark\/open-uri\d{8}-[a-z0-9-]+$/i.test(v.pathname);
+  }catch{return false;}
+ };
+ const mediaURL=m=>[m.MediaURL,m.MediaUrl,m.Uri1600,m.Uri1024,m.Uri800,m.Uri640,m.Url,m.url].find(photoURL);
+ if(Array.isArray(r.Media)){
+  const seen=new Set();
+  x.Media=r.Media.map(m=>typeof m==='string'?{MediaURL:m}:m).filter(m=>m&&(!m.MediaCategory||/^photo$/i.test(m.MediaCategory))&&(!m.MimeType||/^image\/(?:jpeg|jpg|png|webp)$/i.test(m.MimeType))).map(m=>({MediaURL:mediaURL(m),MediaCategory:'Photo',Order:Number(m.Order)||0})).filter(m=>{if(!m.MediaURL||seen.has(m.MediaURL))return false;seen.add(m.MediaURL);return true;});
+ }
+ if(Array.isArray(r.Photos))x.Photos=r.Photos.map(m=>typeof m==='string'?m:m&&mediaURL(m)).filter(photoURL);
  for(const k of ['PhotoURL','ThumbnailURL'])if(photoURL(r[k]))x[k]=r[k];
  if(r.InternetAddressDisplayYN===false||r._addressWithheld){
   x._addressWithheld=true;for(const k of ['UnparsedAddress','StreetNumber','StreetName','StreetSuffix','StreetDirPrefix','StreetDirSuffix','UnitNumber','Latitude','Longitude','Coordinates','PublicRemarks','PublicRemarksExtended','Media','Photos','PhotoURL','ThumbnailURL'])delete x[k];
@@ -5694,18 +5709,11 @@ app.post('/api/lead/:id/event', async (req, res) => {
    Shared so the shared-list page and the single-listing page cannot drift apart
    over which pictures a home has. */
 function listingPhotos(r, max, fallback) {
-  const out = [];
-  const m = Array.isArray(r && r.Media) ? r.Media : [];
-  for (const item of m) {
-    if (!item) continue;
-    const u = typeof item === 'string' ? item
-      : (item.MediaURL || item.MediaUrl || item.Uri1600 || item.Uri1024
-         || item.Uri800 || item.Uri640 || item.url || '');
-    if (u && /^https?:/i.test(u) && !out.includes(u)) out.push(u);
-    if (out.length >= (max || 9)) break;
-  }
+  if(!r || r._addressWithheld || r.InternetAddressDisplayYN === false) return [];
+  const safe=publicListingDTO(r);
+  const out=[...new Set([...(safe.Media||[]).map(m=>m.MediaURL),...(safe.Photos||[]),safe.PhotoURL,safe.ThumbnailURL].filter(Boolean))];
   if (!out.length && fallback) out.push(fallback);
-  return out;
+  return Number.isFinite(max) ? out.slice(0,max) : out;
 }
 
 /* ⚠ A RENTAL IS NOT FOR SALE. The feed carries Residential Lease and Commercial
@@ -6974,7 +6982,7 @@ app.get('/api/broadcasts', async (req, res) => {
    Photos go through /api/listing-photo so the URL is stable, host-allowlisted
    and on our own domain — MLS media URLs expire and get blocked. */
 function listingPhotoUrl(r, origin) {
-  const first = listingPhotos(r, 20, pickPhoto(r)).find(u=>typeof u==='string'&&/^https:/.test(u));
+  const first = listingPhotos(r, 20, null).find(u=>typeof u==='string'&&/^https:/.test(u));
   return first ? `${origin}/api/listing-photo?u=${encodeURIComponent(first)}` : '';
 }
 
@@ -14299,20 +14307,7 @@ app.get('/listing/:key', async (req, res, next) => {
 
   /* Every photo the feed gave us, not just the first. "See the photos" was a
      promise this page never kept. */
-  const photos = (() => {
-    const out = [];
-    const m = Array.isArray(r && r.Media) ? r.Media : [];
-    for (const item of m) {
-      if (!item) continue;
-      const u = typeof item === 'string' ? item
-        : (item.MediaURL || item.MediaUrl || item.Uri1600 || item.Uri1024
-           || item.Uri800 || item.Uri640 || item.url || '');
-      if (u && /^https?:/i.test(u) && !out.includes(u)) out.push(u);
-      if (out.length >= 9) break;
-    }
-    if (!out.length && img) out.push(img);
-    return out;
-  })();
+  const photos = listingPhotos(r, Infinity, img);
 
   /* Whose link was this? The share carries ?agent=<slug>, and the person who
      sent it is the person the recipient should be able to reach. */
@@ -14457,7 +14452,7 @@ ${/* ⚠ The only action here used to be "See the photos and more like it",
      getting back to it meant loading the whole app and hunting for it again —
      slow, on a link someone was sent. The page now shows the photos itself and
      offers the thing a recipient actually wants, which is to reach a person. */''}
-${photos.length > 1 ? `<div class="gal">${photos.slice(1, 9).map(u =>
+${photos.length > 1 ? `<div class="gal">${photos.slice(1).map(u =>
   `<img src="${e(u)}" alt="${e(addr)}" loading="lazy">`).join('')}</div>` : ''}
 
 <div class="ask" id="ask">
@@ -15674,7 +15669,7 @@ ${/* ⚠ ONE PANEL PER HOME, ALREADY ON THE PAGE. The facts and the description 
      photographs downloaded up front would make this page unusable on a phone,
      which is the thing the whole redesign was about. */''}
 ${rows.map((r, i) => {
-  const ph = listingPhotos(r, 12, listingPhotoUrl(r, origin));
+  const ph = listingPhotos(r, Infinity, listingPhotoUrl(r, origin));
   const cr = listingCredit(r);
   const crFull = listingCreditFull(r);
   const pend = /pending|contract/i.test(String(r.StandardStatus || ''));
