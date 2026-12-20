@@ -39,6 +39,6 @@ const fetcher=async(url,opts)=>{requests.push(url);assert.equal(opts.redirect,'e
  const s=fs.readFileSync(__dirname+'/server.js','utf8');
  const start=s.indexOf('async function growthFacebook('),end=s.indexOf('let growthConfirmCount',start);
  const sender=s.slice(start,end);assert(sender.indexOf('await growthVisuals.preflight')<sender.indexOf("await growthDelivery(dispatch"));
- assert(sender.includes('{imageId:visual.id,topic:actual}'));assert(sender.includes("growthDispatch:facebook:%"));
+ assert(sender.includes('{imageId:visual.id,topic:actual,collection:link'));assert(sender.includes("growthDispatch:facebook:%"));
  console.log('PASS: seven unique image assets, topic matching, durable history rotation, stale price/status, missing/broken images, missing disclosure and wrong destination hold publishing.');
 })().catch(e=>{console.error(e);process.exitCode=1});
