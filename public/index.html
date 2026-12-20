@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v472">
+<meta name="build" content="index-v473">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -624,7 +624,7 @@ header.stuck nav .tel{color:var(--gold)}
 .rail > *:last-child{margin-right:var(--rail-gutter)}
 .rail::-webkit-scrollbar{display:none}
 .listing{flex:0 0 clamp(300px,31vw,430px);scroll-snap-align:start;cursor:pointer}
-.listing-photo{position:relative;aspect-ratio:4/5;overflow:hidden;background:linear-gradient(155deg,#C6CCEC,#EAE6DC)}
+.photo-unavailable{display:flex;align-items:center;justify-content:center;height:100%;padding:20px;text-align:center;color:#23385d;font-size:13px;font-weight:600}.listing-photo{position:relative;aspect-ratio:4/5;overflow:hidden;background:linear-gradient(155deg,#C6CCEC,#EAE6DC)}
 .listing-photo .inner{position:absolute;inset:0;display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:12px;color:rgba(23,31,99,.28);
   transition:transform 1.2s cubic-bezier(.2,.7,.2,1)}
@@ -5307,7 +5307,7 @@ function extractPhotos(r){
   if(Array.isArray(r.Media)){
     r.Media.forEach(m => {
       if(typeof m === 'string') push(m);
-      else if(m) push(m.MediaURL || m.MediaUrl || m.Url || m.url);
+      else if(m) [m.MediaURL,m.MediaUrl,m.Uri1600,m.Uri1024,m.Uri800,m.Uri640,m.Url,m.url].forEach(push);
     });
   }
   if(Array.isArray(r.Photos)) r.Photos.forEach(p => push(typeof p === 'string' ? p : (p && (p.Uri1600 || p.Uri800 || p.MediaURL))));
@@ -5315,6 +5315,7 @@ function extractPhotos(r){
   return out;
 }
 
+function bcRetryCardPhoto(img){let urls=[];try{urls=JSON.parse(img.dataset.photos||'[]');}catch{}const next=Number(img.dataset.photoAt||0)+1;img.dataset.photoAt=String(next);if(next<Math.min(urls.length,8)){img.src=urls[next];return;}img.onerror=null;img.replaceWith(Object.assign(document.createElement('span'),{textContent:'Photo unavailable — open listing for details',className:'photo-unavailable'}));}
 /* ==================== SOLD AND OFF-MARKET CARDS (index 383) ====================
    The status menu offered For sale / Under contract / Pending and stopped there,
    because the old feed had no closed sales. This one has 153,558 of them, and
@@ -5844,7 +5845,7 @@ const qrImg = 'https://api.qrserver.com/v1/create-qr-code/?size=192x192&margin=0
 return `
 <div class="card">
 <div class="card-photo" style="background:${PHOTO_TONES[i%PHOTO_TONES.length]}; cursor:pointer;" onclick="openListingDetail('${l.ListingKey}')">
-${l.photo ? `<img class="card-img" src="${l.photo}" alt="${escapeHtml(l.UnparsedAddress||'Listing')}" loading="lazy" onerror="this.remove()">` : HOUSE_ICON}
+${l.photo ? `<img class="card-img" src="${escapeHtml(l.photo)}" data-photos="${escapeHtml(JSON.stringify(l.photos||[]))}" alt="${escapeHtml(l.UnparsedAddress||'Listing')}" loading="lazy" onerror="bcRetryCardPhoto(this)">` : HOUSE_ICON}
 <div class="status-badge ${l.StandardStatus==='Pending'?'pending':''}${lSold(l)?' sold':''}${lOff(l)?' off':''}">${lSold(l)?'Sold':escapeHtml(l.StandardStatus||'')}</div>
 <!-- Tick several of these and send them as one link. data-pick lets the boxes be
      repainted in place, instead of re-rendering the grid and scrolling the page
@@ -6809,7 +6810,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v472';
+window.BUILD = 'index-v473';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -24564,7 +24565,7 @@ async function bcLoadGoogle(){
   generate.onclick=()=>run(async()=>{generate.disabled=true;notice.textContent='Checking today’s active spotlight topic…';try{const rr=await fetch('/api/crm/spotlights');if(!rr.ok)throw Error('Could not load today’s spotlight.');const q=(await rr.json()).spotlight;if(!q)throw Error('No verified topic is ready.');if(!box.isConnected||owner!==currentAgent?.id)return;
    spotlightId=q.id;generatedDay=q.day;prepared=null;form.elements.file.value='';form.querySelector('[data-yt-preview]').style.display='none';form.elements.title.value=q.title;form.elements.description.value=q.description;form.elements.privacy.value='private';form.elements.kids.value='no';form.elements.synthetic.value='yes';form.elements.approved.checked=false;checked.checked=false;evidence.value='';
    notice.textContent='Topic ready: '+q.title+'. Attach the photo-led video from your daily spotlight review. Check facts and usage rights before publishing. No text-only fallback and no automatic upload.';
-   const saved=await fetch('/api/crm/spotlights/preview');if(saved.ok){const blob=await saved.blob();if(blob.size>0&&blob.size<=8*1024*1024&&owner===currentAgent?.id&&box.isConnected){prepared=new File([blob],'spotlight.'+(blob.type==='video/webm'?'webm':'mp4'),{type:blob.type});preview(prepared);notice.textContent='Private spotlight preview ready. Watch it and approve only after checking the facts and photo rights.';}}
+   const saved=await fetch('/api/crm/spotlights/preview');if(saved.ok){const blob=await saved.blob();if(blob.size>0&&blob.size<=8*1024*1024&&/^video\//.test(blob.type)&&owner===currentAgent?.id&&box.isConnected){prepared=new File([blob],'spotlight.'+(blob.type==='video/webm'?'webm':'mp4'),{type:blob.type});preview(prepared);notice.textContent='Private spotlight preview ready. Watch it and approve only after checking the facts and photo rights.';}else notice.textContent='No playable video is stored for today. Topic only; no new video has been uploaded.';}else notice.textContent='No playable video is stored for today. Topic only; no new video has been uploaded.';
   }finally{generate.disabled=false;}});
   form.elements.file.onchange=()=>{prepared=null;form.elements.approved.checked=false;checked.checked=false;preview(form.elements.file.files[0]);};
   savePreview.onclick=()=>run(async()=>{if(!spotlightId)throw Error('Load today’s spotlight first.');const file=prepared||form.elements.file.files[0];if(!file||file.size>8*1024*1024)throw Error('Choose a compatible video under 8 MB.');const media=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});const r=await fetch('/api/crm/spotlights/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({spotlightId,mime:file.type,media})});if(!r.ok){const d=await r.json().catch(()=>({}));throw Error(d.error||'Private preview storage unavailable.');}notice.textContent='Saved privately. No video was published.';});
