@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v265';
+const SERVER_VERSION = 'v266';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -1640,11 +1640,11 @@ const PTYPE_GROUP_LABELS = {
    • Any subtype the feed has that no entry covers is listed on its own afterwards
      rather than dropped, so a value the MLS adds next year still reaches the
      search. */
+const HOUSE_SUBTYPES = ['Residential Detached', 'Single Family Residence', 'Cabin', 'Manufactured Home', 'Mobile Home'];
+const ATTACHED_SUBTYPES = ['Residential Attached', 'Condominium', 'Townhouse', 'Apartment'];
 const PTYPE_MENU = [
-  { label: 'Houses',              values: ['Residential Detached', 'Single Family Residence',
-                                           'Cabin', 'Manufactured Home', 'Mobile Home'] },
-  { label: 'Condos & townhouses', values: ['Residential Attached', 'Condominium',
-                                           'Townhouse', 'Apartment'] },
+  { label: 'Houses',              values: HOUSE_SUBTYPES },
+  { label: 'Condos & townhouses', values: ATTACHED_SUBTYPES },
   { label: 'Multi-family',        values: ['Multi Family', 'Duplex', 'Triplex', 'Quadruplex'] },
   { label: 'Lots & land',         values: ['Land', 'Residential Lots', 'Vacant Land', 'Zoned',
                                            'Acreage', 'Unimproved Land', 'Farm', 'Ranch'] },
@@ -2509,8 +2509,10 @@ app.get('/api/search', async (req, res) => {
     parts.push(`(PropertyType eq 'Commercial Sale' or PropertyType eq 'Commercial Lease')`);
   } else if (ptype === 'land') {
     parts.push(`PropertyType eq 'Land'`);
-  } else if (ptype === 'residential') {
+  } else if (['residential','houses','attached'].includes(ptype)) {
     parts.push(`PropertyType eq 'Residential'`);
+    if (ptype === 'houses') parts.push(subTypeClause(HOUSE_SUBTYPES.join(','), esc));
+    if (ptype === 'attached') parts.push(subTypeClause(ATTACHED_SUBTYPES.join(','), esc));
   }
   /* "A detached house, not a condo" — the first thing most buyers want to say, and
      the one thing the public search could not express. */
@@ -10052,8 +10054,12 @@ async function growthPrepareLink(data,d,sess){
  if(agent)url.searchParams.set('agent',agent);
  url.searchParams.set('utm_source','facebook');url.searchParams.set('utm_medium','organic_social');url.searchParams.set('utm_campaign',campaign);
  const link=url.href;
- const copy=d.hook+'\n\nExplore details and current availability: '+link+'\n\n'+(sess.name||BROKERAGE_NAME)+' | '+BROKERAGE_NAME+' | '+BROKERAGE_PHONE+'\n'+(d.keys?GROWTH_IDX_CREDIT+'\n':'')+GROWTH_ACCURACY;
- return {link,copy,campaign};
+ const contact=(sess.name||BROKERAGE_NAME)+' | '+BROKERAGE_NAME+' | '+BROKERAGE_PHONE;
+ const cta=d.id==='seller'?'Want to know what your home could sell for? Let’s talk about your options.':d.id==='local'?'Thinking about making the Gulf Coast home? Let’s find the right area for you.':'Want help narrowing the search or arranging a showing? Let’s talk about your next move.';
+ const copy=d.hook+'\n\n'+cta+' Call or text '+BROKERAGE_PHONE+'. Or start here: '+link+'\n\n'+contact+'\n'+(d.keys?GROWTH_IDX_CREDIT+'\n':'')+GROWTH_ACCURACY;
+ const tik=new URL(link);tik.searchParams.set('utm_source','tiktok');
+ const tiktok={caption:d.hook+' '+cta+' Visit BamaCoast.com or call/text '+BROKERAGE_PHONE+'.\n'+contact+'\n'+(d.keys?GROWTH_IDX_CREDIT+'\n':'')+GROWTH_ACCURACY+'\n#BamaCoast #AlabamaRealEstate #GulfCoastRealEstate',script:'0–5s: '+d.hook+'\n5–20s: Explain one helpful point on camera; use your own coastal footage or listing media you have permission to use. Do not quote unverified prices or availability.\n20–30s: '+cta+' Visit BamaCoast.com or call/text '+BROKERAGE_PHONE+'.\nEnd card and caption: '+contact+' | '+GROWTH_ACCURACY,link:tik.href};
+ return {link,copy,campaign,tiktok};
 }
 app.post('/api/crm/growth-link',async(req,res)=>{
  res.set('Cache-Control','no-store');const sess=await requireSession(req,res);if(!sess)return;
@@ -10073,7 +10079,7 @@ const growthHour=()=>Number(new Intl.DateTimeFormat('en-US',{timeZone:'America/C
 const growthMetaReady=()=>/^\d+$/.test(process.env.META_PAGE_ID||'')&&!!process.env.META_PAGE_ACCESS_TOKEN;
 async function growthControl(){
  const c=await readCampaignSetting(GROWTH_AUTOMATION_KEY,{});
- return {digest:c.digest!==false,newsletter:c.newsletter!==false,guides:c.guides!==false,facebook:c.facebook!==false};
+ return {digest:c.digest!==false,newsletter:c.newsletter!==false,guides:c.guides!==false,facebook:c.facebook!==false,engagement:c.engagement!==false};
 }
 async function growthReserve(key){
  const {error}=await supabase.from(KV_TABLE).insert({key,value:{state:'claimed',at:new Date().toISOString()}});
@@ -10213,11 +10219,52 @@ async function growthNewsletter(day,broker){
   await growthDelivery(key,()=>mailer.sendMail({marketing:true,to:sub.email,subject:'Your weekly BamaCoast update',text:body}));
  }
 }
+/* Broker-only engagement summaries, separate from publishing. Poll only a bounded
+   recent sample; missing permission is reported, never treated as zero activity. */
+async function growthEngagement(broker){
+ if(!growthMetaReady()||!mailer||!broker.email)return;
+ const id=process.env.META_PAGE_ID,key='growthControl:engagement:'+id;
+ const prior=await readCampaignSetting(key,null),status={checkedAt:new Date().toISOString(),comments:'unavailable',messages:'unavailable'};
+ const api='https://graph.facebook.com/v24.0',headers={Authorization:'Bearer '+process.env.META_PAGE_ACCESS_TOKEN};
+ const get=async(path,params)=>{
+  const u=new URL(api+'/'+path);for(const [k,v] of Object.entries(params||{}))u.searchParams.set(k,v);
+  const r=await fetch(u,{headers,redirect:'error',signal:AbortSignal.timeout(15000)});
+  const d=await r.json();if(!r.ok||d.error)throw Error([10,190,200,230].includes(Number(d.error?.code))?'permission':'unavailable');return d;
+ };
+ const next={comments:prior?.comments||null,messages:prior?.messages||null};
+ let newComments=0,newMessages=0;
+ try{
+  if(String((await get('me',{fields:'id'})).id)!==id)throw Error('permission');
+  try{
+   const posts=await get(id+'/published_posts',{fields:'id,comments.limit(0).summary(true)',limit:'20'});
+   if(!Array.isArray(posts.data)||posts.data.some(p=>!Number.isInteger(p.comments?.summary?.total_count)))throw Error('unavailable');
+   const counts=Object.fromEntries(posts.data.map(p=>[growthHash(p.id),p.comments.summary.total_count]));
+   if(prior?.comments)for(const [k,n] of Object.entries(counts))newComments+=Math.max(0,n-(prior.comments[k]||0));
+   next.comments=counts;status.comments='ready';
+  }catch(e){status.comments=e.message==='permission'?'needs permission':'unavailable';}
+  try{
+   const threads=await get(id+'/conversations',{fields:'id,updated_time,unread_count',limit:'50',platform:'messenger'});
+   if(!Array.isArray(threads.data)||threads.data.some(t=>!Number.isInteger(t.unread_count)))throw Error('unavailable');
+   const seen=Object.fromEntries(threads.data.filter(t=>t.unread_count>0).map(t=>[growthHash(t.id),growthHash(t.updated_time+':'+t.unread_count)]));
+   if(prior?.messages)for(const [k,v] of Object.entries(seen))if(prior.messages[k]!==v)newMessages++;
+   next.messages=seen;status.messages='ready';
+  }catch(e){status.messages=e.message==='permission'?'needs permission':'unavailable';}
+ }catch(e){status.comments=status.messages=e.message==='permission'?'needs permission':'unavailable';}
+ if(newComments||newMessages){
+  const epoch=Math.floor(Date.now()/1800000),claim='growthDispatch:engagement:'+id+':'+epoch+':'+growthHash(JSON.stringify(next)).slice(0,20);
+  const sent=await growthDelivery(claim,()=>mailer.sendMail({to:broker.email,subject:'BamaCoast Facebook: new engagement',text:'Recent Page activity detected: '+newComments+' additional comments and '+newMessages+' changed unread Messenger conversations. Review and respond personally in Meta Business Suite: https://business.facebook.com/latest/inbox'}));
+  status.alert=sent?'sent':'needs review';
+ }
+ await setSetting(key,{...next,status});
+}
+
 let growthAutoRunning=false;
 async function growthAutoSweep(){
- if(growthAutoRunning||!supabase||growthHour()<8)return;growthAutoRunning=true;
+ if(growthAutoRunning||!supabase)return;growthAutoRunning=true;
  try{
   const day=growthDay(),cfg=await growthControl(),broker=await growthBroker();if(!broker)return;
+  if(cfg.engagement&&!await siteIsPrivate())await growthEngagement(broker).catch(()=>{});
+  if(growthHour()<8)return;
   if(cfg.guides&&!await siteIsPrivate())await growthPublishGuide(day);
   if(cfg.facebook&&!await siteIsPrivate())await growthFacebook(day,broker).catch(()=>{});
   if(cfg.newsletter&&!await siteIsPrivate())await growthNewsletter(day,broker);
@@ -10233,7 +10280,7 @@ const growthAutoStart=setTimeout(()=>{growthAutoSweep().catch(()=>{});},90000);g
 app.get('/api/crm/growth-automation',async(req,res)=>{
  res.set('Cache-Control','no-store');const sess=await requireSession(req,res);if(!sess)return;if(sess.role!=='broker')return res.status(403).json({error:'Broker only.'});
  try{const day=growthDay(),cfg=await growthControl(),week=growthWeek(day),subs=await growthSubscriptions(),guides=await readCampaignSetting('growthGuide:catalog',[]);
- res.json({cfg,day,facebookConfigured:growthMetaReady(),mailer:!!mailer,marketingReady:MARKETING_READY,siteLive:!await siteIsPrivate(),subscribers:subs.filter(x=>x.value?.state==='confirmed').length,guidesPublished:guides.length,guidesTotal:GROWTH_GUIDES.length,digestState:(await getSetting('growthDispatch:digest:'+day))?.state||'waiting',facebookState:(await getSetting('growthDispatch:facebook:'+day))?.state||'waiting',guideState:(await getSetting('growthDispatch:guide:'+week))?.state||'waiting'});}catch(e){res.status(503).json({error:'Automation status unavailable.'});}
+ res.json({cfg,day,facebookConfigured:growthMetaReady(),engagement:(await getSetting('growthControl:engagement:'+(process.env.META_PAGE_ID||'')))?.status||null,mailer:!!mailer,marketingReady:MARKETING_READY,siteLive:!await siteIsPrivate(),subscribers:subs.filter(x=>x.value?.state==='confirmed').length,guidesPublished:guides.length,guidesTotal:GROWTH_GUIDES.length,digestState:(await getSetting('growthDispatch:digest:'+day))?.state||'waiting',facebookState:(await getSetting('growthDispatch:facebook:'+day))?.state||'waiting',guideState:(await getSetting('growthDispatch:guide:'+week))?.state||'waiting'});}catch(e){res.status(503).json({error:'Automation status unavailable.'});}
 });
 app.post('/api/crm/growth-automation',async(req,res)=>{
  const sess=await requireSession(req,res);if(!sess)return;if(sess.role!=='broker')return res.status(403).json({error:'Broker only.'});
