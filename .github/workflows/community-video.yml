@@ -31,6 +31,27 @@ jobs:
           test "$(git -C source rev-parse HEAD)" = e8cc4469c882d73523577c908af7ffb1ba1c63bd
           node source/community-worker-auth-test.cjs
           node source/community-video-test.cjs
+      - name: Verify real production connection before installing renderer
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import urllib.request, urllib.parse, urllib.error, os, json, sys
+          api='https://bamacoast.com/api/internal/community-video'
+          u=os.environ['ACTIONS_ID_TOKEN_REQUEST_URL']
+          if urllib.parse.urlparse(u).scheme!='https' or not urllib.parse.urlparse(u).hostname.endswith('.actions.githubusercontent.com'):
+              sys.exit('::error::Unexpected GitHub identity issuer')
+          try:
+              req=urllib.request.Request(u+('&' if '?' in u else '?')+urllib.parse.urlencode({'audience':api}),headers={'Authorization':'Bearer '+os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']})
+              with urllib.request.urlopen(req,timeout=20) as r: token=json.load(r)['value']
+          except Exception as e: sys.exit('::error::GitHub identity failed: '+type(e).__name__)
+          try:
+              request=urllib.request.Request(api,headers={'Authorization':'Bearer '+token,'Accept':'application/json','User-Agent':'BamaCoastMarketing/1.0'})
+              with urllib.request.urlopen(request,timeout=30) as r: state=json.load(r).get('state','unknown')
+          except urllib.error.HTTPError as e: sys.exit('::error::Production connection HTTP '+str(e.code))
+          except Exception as e: sys.exit('::error::Production connection failed: '+type(e).__name__)
+          if state not in ('ready','preparing','already-attempted','already-staged'): sys.exit('::error::Production source gate: '+str(state)[:100])
+          print('Production connection verified: '+state)
+          PY
       - name: Restore public voice model
         uses: actions/cache/restore@v4
         id: model-cache
