@@ -24,6 +24,7 @@ jobs:
     timeout-minutes: 20
     env:
       OMP_NUM_THREADS: '2'
+      HF_HUB_DISABLE_XET: '1'
     steps:
       - name: Checkout exact public review commit without credentials
         shell: bash
@@ -31,6 +32,11 @@ jobs:
           git clone --no-tags --single-branch --branch "$GITHUB_REF_NAME" https://github.com/jthies1194/avani-co-website.git source
           cd source
           git checkout --detach "$GITHUB_SHA"
+      - name: Restore public narration model cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/spotlight-model/hub
+          key: kokoro-82m-public-model-f3ff357-v1
       - name: Provision test-only CPU dependencies
         shell: bash
         run: |
@@ -47,7 +53,10 @@ jobs:
           python - <<'PY'
           from huggingface_hub import hf_hub_download
           for filename in ('config.json','kokoro-v1_0.pth','voices/am_fenrir.pt'):
-              hf_hub_download(repo_id='hexgrad/Kokoro-82M',filename=filename)
+              try:
+                  hf_hub_download(repo_id='hexgrad/Kokoro-82M',filename=filename,local_files_only=True)
+              except Exception:
+                  hf_hub_download(repo_id='hexgrad/Kokoro-82M',filename=filename)
           PY
       - name: Generate fresh natural narration and decode test video
         if: github.event_name == 'push'
