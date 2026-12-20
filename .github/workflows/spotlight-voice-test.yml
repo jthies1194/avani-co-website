@@ -33,7 +33,8 @@ jobs:
           cd source
           git checkout --detach "$GITHUB_SHA"
       - name: Restore public narration model cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
+        id: model-cache
         with:
           path: ${{ runner.temp }}/spotlight-model/hub
           key: kokoro-82m-public-model-f3ff357-v1
@@ -58,6 +59,12 @@ jobs:
               except Exception:
                   hf_hub_download(repo_id='hexgrad/Kokoro-82M',filename=filename)
           PY
+      - name: Save public narration model before rendering
+        if: steps.model-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/spotlight-model/hub
+          key: kokoro-82m-public-model-f3ff357-v1
       - name: Generate fresh natural narration and decode test video
         if: github.event_name == 'push'
         working-directory: source
