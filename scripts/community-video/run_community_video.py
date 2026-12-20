@@ -3,6 +3,7 @@
 import os,re,json,time,hashlib,base64,subprocess,sys,io
 from pathlib import Path
 from urllib.request import Request,build_opener,HTTPRedirectHandler
+from urllib.error import HTTPError
 from urllib.parse import urlparse, urlencode
 from tempfile import TemporaryDirectory
 from PIL import Image
@@ -34,7 +35,10 @@ def identity():
         value=json.loads(r.read(30000))['value']
     if not re.fullmatch(r'[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+',value):raise ValueError('Unexpected identity')
     return value
+STEP="startup"
 def main():
+    global STEP
+    STEP="retrieve checked job"
     for _ in range(30):
         job=json.loads(get(API,identity()))
         if job['state']!='preparing':break
@@ -45,6 +49,7 @@ def main():
     if not re.fullmatch('community-[a-f0-9]{24}',job['id']) or not 4<=len(job['photos'])<=8:raise ValueError('invalid job')
     with TemporaryDirectory() as tmp:
         p=Path(tmp);photos=[]
+        STEP="download verified public photographs"
         for i,photo in enumerate(job['photos']):
             raw=get(photo['downloadUrl'],limit=800000)
             if hashlib.sha256(raw).hexdigest()!=photo['sha']:raise ValueError('source bytes changed')
@@ -55,16 +60,19 @@ def main():
             photos.append({'file':name,'actualCommunity':True,'constructionScene':False,'city':photo['city'],'credit':photo['author'][:60]+' | '+photo['license']+(' | Archival' if photo.get('archiveId') else '')})
         script="What would it look like to make your next move on the Alabama Gulf Coast? From time by the water to exploring a different community, there is a lot to discover. Start with the places that fit the way you want to live, then compare the homes and neighborhoods available today. A local real estate broker can help you narrow down your choices. Scan the code or visit the website link on our channel profile to get started."
         if any(x.get('archiveId') for x in job['photos']):script='Take a glimpse into the coastal communities of Alabama. These historical photographs offer a look at places along the Gulf Coast. If you are thinking about moving here today, explore current homes, compare neighborhoods and ask a local real estate broker about the details that matter to you. For up to date properties and information, scan the code or visit the website link in our channel profile.'
+        STEP='generate narration'
         (p/'script.txt').write_text(script)
         subprocess.run([sys.executable,str(ROOT/'narrate_spotlight.py'),str(p/'script.txt'),str(p/'voice.wav')],check=True)
         m={'kind':'community','factsChecked':True,'privatePreview':False,'publicationCandidate':True,'rightsVerified':True,'voiceModel':'kokoro:am_fenrir','voiceFile':'voice.wav','photos':photos,'url':job['url'],'source':'Wikimedia Commons','credit':'Community photo credit in video description','day':job['day'],'headline':'Discover Alabama’s Gulf Coast','subheadline':'Explore coastal communities'}
         (p/'manifest.json').write_text(json.dumps(m))
+        STEP='render and decode video'
         out=p/'community.mp4'
         subprocess.run([sys.executable,str(ROOT/'render_spotlight.py'),str(p/'manifest.json'),str(out)],check=True)
         proof=json.loads(out.with_suffix('.json').read_text())
         proof['qrVerified']=verify_qr(out,proof['duration'],job['url'])
         data=out.read_bytes()
         if not proof['qrVerified'] or hashlib.sha256(data).hexdigest()!=proof['sha256']:raise ValueError('QR or render hash failed')
+        STEP='stage verified media and publish'
         result=json.loads(get(API,identity(),{'id':job['id'],'media':base64.b64encode(data).decode(),'proof':proof},timeout=240))
         if result.get('state')!='accepted' or result.get('privacy')!='public' or not re.fullmatch('[a-zA-Z0-9_-]{11}',result.get('id') or ''):raise ValueError('Public upload not confirmed: '+str(result.get('state')))
         print('PUBLIC https://www.youtube.com/shorts/'+result['id'])
@@ -72,4 +80,6 @@ if __name__=='__main__':
     try:main()
     except Exception as e:
         # Suppress sensitive request data and URLs; preserve explicit gate messages.
-        raise SystemExit('HOLD: '+(str(e) if isinstance(e,ValueError) else type(e).__name__)) from None
+        detail=('HTTP '+str(e.code)) if isinstance(e,HTTPError) else (str(e) if isinstance(e,ValueError) else type(e).__name__)
+        print('::error::'+STEP+' — '+detail[:160].replace('\n',' '),flush=True)
+        raise SystemExit(1) from None
