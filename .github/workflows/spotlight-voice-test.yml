@@ -1,0 +1,51 @@
+name: Spotlight isolated voice and render test
+on:
+  push:
+    branches: [spotlight-review-2026-12-20]
+    paths:
+      - '.github/workflows/spotlight-voice-test.yml'
+      - 'spotlight_worker_smoke.py'
+      - 'narrate_spotlight.py'
+      - 'render_spotlight.py'
+permissions:
+  contents: read
+concurrency:
+  group: spotlight-isolated-test
+  cancel-in-progress: true
+jobs:
+  private-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      HF_HOME: ${{ runner.temp }}/spotlight-model
+      OMP_NUM_THREADS: '2'
+    steps:
+      - name: Checkout exact public review commit without credentials
+        shell: bash
+        run: |
+          git clone --no-tags --single-branch --branch spotlight-review-2026-12-20 https://github.com/jthies1194/avani-co-website.git source
+          cd source
+          git checkout --detach "$GITHUB_SHA"
+      - name: Provision test-only CPU dependencies
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg espeak-ng fonts-dejavu-core
+          python3 -m venv "$RUNNER_TEMP/spotlight-venv"
+          source "$RUNNER_TEMP/spotlight-venv/bin/activate"
+          python -m pip install --disable-pip-version-check 'torch==2.6.0' --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --disable-pip-version-check 'kokoro==0.9.4' 'numpy==1.26.4' 'Pillow==11.3.0' 'reportlab==4.4.3' 'opencv-python-headless==4.11.0.86' 'huggingface-hub==0.34.4' 'transformers==4.55.4'
+          python -m pip check
+          python - <<'PY'
+          from huggingface_hub import hf_hub_download
+          for filename in ('config.json','kokoro-v1_0.pth','voices/am_fenrir.pt'):
+              hf_hub_download(repo_id='hexgrad/Kokoro-82M',filename=filename)
+          PY
+      - name: Generate fresh natural narration and decode test video
+        working-directory: source
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/spotlight-venv/bin/activate"
+          python spotlight_worker_smoke.py
+          node spotlights-test.cjs
+          node analytics-retry-test.cjs
