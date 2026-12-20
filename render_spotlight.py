@@ -40,7 +40,7 @@ def qr(d,url,x,y,sz):
 
 def verify_qr(path,duration,expected):
     """Decode the actual encoded video, checking several last-slide frames."""
-    import cv2
+    import cv2, zxingcpp
     cap=cv2.VideoCapture(str(path))
     try:
         for seconds in (3,2,1):
@@ -50,6 +50,7 @@ def verify_qr(path,duration,expected):
             crop=frame[245:812,75:650]
             gray=cv2.cvtColor(crop,cv2.COLOR_BGR2GRAY)
             for candidate in (gray,cv2.resize(gray,None,fx=2,fy=2,interpolation=cv2.INTER_NEAREST)):
+                if any(b.text==expected for b in zxingcpp.read_barcodes(np.ascontiguousarray(candidate))):return True
                 value,_,_=cv2.QRCodeDetector().detectAndDecode(candidate)
                 if value==expected:return True
         return False
