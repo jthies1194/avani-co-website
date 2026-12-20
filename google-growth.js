@@ -1,6 +1,7 @@
 'use strict';
 // First-party broker-only Google integration. Never expose provider tokens.
 const crypto=require('node:crypto');
+const reach=require('./growth-intelligence');
 const ORIGIN='https://bamacoast.com', CALLBACK=ORIGIN+'/api/social/google/callback';
 const CHANNEL='UCmZGxVZkAxRDT9AtcKGORxA', SITE='sc-domain:bamacoast.com';
 const scopes={search:['https://www.googleapis.com/auth/webmasters.readonly'],youtube:['https://www.googleapis.com/auth/youtube.readonly','https://www.googleapis.com/auth/youtube.upload']};
@@ -123,6 +124,10 @@ function install(d){
  const autoTimer=setInterval(()=>autoPublish().catch(()=>{}),30*60000);autoTimer.unref();
  const autoStart=setTimeout(()=>autoPublish().catch(()=>{}),300000);autoStart.unref();
  const timer=setInterval(()=>report().catch(()=>{}),30*60000);timer.unref();const start=setTimeout(()=>report().catch(()=>{}),240000);start.unref();
- return {report,autoPublish};
+ let reachRunning=false;
+ async function reachSweep(){if(reachRunning||await siteIsPrivate())return;reachRunning=true;try{await reach.collect({getSetting,setSetting,access,net,day:growthDay(),channel:CHANNEL});}finally{reachRunning=false;}}
+ const reachTimer=setInterval(()=>reachSweep().catch(()=>{}),30*60000);reachTimer.unref();
+ const reachStart=setTimeout(()=>reachSweep().catch(()=>{}),45000);reachStart.unref();
+ return {report,autoPublish,reachSweep};
 }
 module.exports={install,config,seal,unseal,authURL,dates,validVideo,CALLBACK,CHANNEL,SITE};
