@@ -16230,17 +16230,7 @@ discovery.install({app,siteIsPrivate,requireSession,getSetting,setSetting,articl
 // Spotlights use only the public Baldwin feed. No off-market or restricted data.
 function spotlightRow(r){
   if(!r||!mlsCovered(r)||!mlsDisplayable(r)||isLeaseType(r.PropertyType))return null;
-  const addressVisible=r.InternetAddressDisplayYN!==false;
-  if(!addressVisible)return null;
-  const subtype=String(r.PropertySubType||'');
-  const house=r.PropertyType==='Residential'&&/^(single family(?: residence)?|single family residential)$/i.test(subtype);
-  const uncertain=growthIsNewBuild(r)||/under construction|to be built|estimated completion|proposed construction|rendering/i.test(String(r.PublicRemarks||'')+' '+String(r.PropertyCondition||''));
-  const media=Array.isArray(r.Media)?r.Media:[];
-  const photoURLs=[...new Set(media.map(m=>typeof m==='string'?m:m?.MediaURL||m?.MediaUrl).filter(u=>typeof u==='string'&&u.startsWith('https:')))].sort();
-  const photoCount=photoURLs.length;
-  const baths=(r.BathroomsFull!=null&&r.BathroomsHalf!=null)?Number(r.BathroomsFull)+0.5*Number(r.BathroomsHalf):null;
-  const key=String(r.ListingKey||'');
-  return {key,identity:growthHash(String(mlsDedupeKey(r)||key)),status:r.StandardStatus,house,addressVisible,constructionUncertain:uncertain,price:Number(r.ListPrice),beds:Number(r.BedroomsTotal)||0,baths,sqft:Number(r.LivingArea)||0,address:String(r.UnparsedAddress||'')+', '+String(r.City||''),city:String(r.City||''),credit:listingCredit(r),photoCount,photoFingerprint:growthHash(JSON.stringify(photoURLs)),photoDigests:photoURLs.map(u=>growthHash(JSON.stringify(u))),modified:String(r.ModificationTimestamp||'')};
+  return require('./spotlights').normalizeBaldwin(r,growthHash(String(mlsDedupeKey(r)||r.ListingKey||'')));
 }
 async function spotlightCandidates(key){
  const src=mlsSourceById('baldwin');if(!src)throw Error('MLS unavailable');
