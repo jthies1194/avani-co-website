@@ -48,7 +48,7 @@ def main():
                 image.convert('RGB').save(p/f'photo{i}.jpg',quality=92)
             photos.append({'file':f'photo{i}.jpg','actualProperty':True,'constructionScene':False})
         # Neutral generic narration. Current numerical details appear visually only.
-        script='Imagine starting your home search with the features that matter most to you. Think about the kitchen, outdoor space, floor plan, and the places you visit every day. When you are ready, explore your options with a local real estate broker who can help you compare homes and ask the right questions. Scan the code or use the website link on our channel profile for more information.'
+        script='Imagine starting your home search with the features that matter most to you. Think about the kitchen, outdoor space, floor plan, and the places you visit every day. Take a little time to picture how a home might fit your everyday routine. When you are ready, explore your options with a local real estate broker who can help you compare homes and ask the right questions. Scan the code or use the website link on our channel profile for more information.'
         (p/'script.txt').write_text(script)
         subprocess.run([sys.executable,str(ROOT/'narrate_spotlight.py'),str(p/'script.txt'),str(p/'voice.wav')],check=True)
         listing=s.get('listing')

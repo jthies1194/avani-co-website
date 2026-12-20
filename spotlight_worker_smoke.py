@@ -11,7 +11,7 @@ def run(*args):
     subprocess.run([str(x) for x in args],check=True)
 with TemporaryDirectory(prefix='spotlight-smoke-') as d:
     p=Path(d)
-    narration='Imagine starting your home search with the features that matter most to you. Think about the kitchen, outdoor space, floor plan, and the places you visit every day. When you are ready, explore your options with a local real estate broker who can help you compare homes and ask the right questions. Scan the code or use the website link on our channel profile for more information.'
+    narration='Imagine starting your home search with the features that matter most to you. Think about the kitchen, outdoor space, floor plan, and the places you visit every day. Take a little time to picture how a home might fit your everyday routine. When you are ready, explore your options with a local real estate broker who can help you compare homes and ask the right questions. Scan the code or use the website link on our channel profile for more information.'
     (p/'script.txt').write_text(narration)
     run(sys.executable,ROOT/'narrate_spotlight.py',p/'script.txt',p/'voice.wav')
     photos=[]
