@@ -36,7 +36,7 @@ async function preflight({link,origin,visual,expectedSnapshot,expectedCount,fetc
  const resp=await fetcher(url.href,{redirect:'error',signal:AbortSignal.timeout(30000),headers:{'User-Agent':'BamaCoast-Marketing-Preflight/1.0'}});
  if(!resp.ok||!/^text\/html\b/i.test(resp.headers.get('content-type')||''))throw Error('Collection page unavailable.');
  const html=await resp.text(),expected=base.origin+visual.path;
- if(!html.includes('<meta property="og:image" content="'+expected+'">')||!html.includes('<meta name="growth-verified-snapshot" content="'+expectedSnapshot+'">')||!html.includes('<meta name="growth-verified-count" content="'+expectedCount+'">')||!html.includes(LABEL))throw Error('Collection preview, availability or price changed.');
+ if(!html.includes('<meta property="og:image" content="'+expected+'">')||!html.includes('<meta name="growth-verified-snapshot" content="'+expectedSnapshot+'">')||!html.includes('<meta name="growth-verified-count" content="'+expectedCount+'">')||!html.includes(visual.label||LABEL))throw Error('Collection preview, availability or price changed.');
  const photo=await fetcher(expected,{redirect:'error',signal:AbortSignal.timeout(15000)});
  if(!photo.ok||!/^image\/jpeg\b/i.test(photo.headers.get('content-type')||''))throw Error('Preview image unavailable.');
  const len=Number(photo.headers.get('content-length'));
