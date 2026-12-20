@@ -6051,6 +6051,7 @@ return;
 }
 
 markListingViewed(key);
+try{bcSignedInActivity('view',key);}catch(e){}
 currentDetailListing = listing;
 try{ paintCallButtons(); }catch(e){}
 renderDetailGallery(listing, key);
@@ -6457,6 +6458,11 @@ break;
 }
 }catch(e){}
 }
+// Signed-in account signals only; no new anonymous tracking or marketing opt-in.
+function bcSignedInActivity(kind,key){
+ if(!currentClient?.id||!window.CLIENT_TOKEN)return;
+ fetch('/api/client/'+encodeURIComponent(currentClient.id)+'/activity',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,key:key||''})}).catch(()=>{});
+}
 function isFavorited(key){
 return !!(currentClient && currentClient.favorites && currentClient.favorites.includes(key));
 }
@@ -6486,6 +6492,7 @@ const favs = currentClient.favorites || [];
 currentClient.favorites = favs.includes(key) ? favs.filter(k=>k!==key) : [...favs, key];
 await fetch(`/api/client/${currentClient.id}/favorites`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({favorites: currentClient.favorites})});
 renderListings();
+if(currentClient.favorites.includes(key))bcSignedInActivity('favorite');
 syncActivityToLead(`${currentClient.favorites.length} favorite(s) saved.`);
 }
 async function saveCurrentSearch(){
@@ -6499,7 +6506,7 @@ label: [document.getElementById('f-city').value.trim() || 'All cities', document
 savedAt: new Date().toISOString(),
 };
 currentClient.savedSearches = [...(currentClient.savedSearches||[]), search];
-await fetch(`/api/client/${currentClient.id}/saved-searches`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({savedSearches: currentClient.savedSearches})});
+if((await fetch(`/api/client/${currentClient.id}/saved-searches`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({savedSearches: currentClient.savedSearches})})).ok)bcSignedInActivity('search');
 showToast("Search saved — find it under My Account.");
 syncActivityToLead(`Latest saved search: ${search.label}`);
 }
@@ -6789,7 +6796,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v467';
+window.BUILD = 'index-v468';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -24470,6 +24477,34 @@ async function bcLoadTikTok(){
  }catch{if(box.isConnected)box.textContent='TikTok status unavailable.';}
 }
 
+let bcRadarFilter='all';
+function bcRadarHtml(d){
+ const r=d.radar;if(!r)return '';
+ const cards=[['buyer','Priority buyers',r.buyers],['seller','Seller opportunities',r.sellers],['reengage','Re-engagement review',r.reengage],['social','Social inquiries',r.social],['review','Other review',r.review]];
+ const selected=bcRadarFilter;
+ return '<div class="bc-panel" id="bc-radar"><h3>Lead Radar</h3><small>Recommendations from your actual CRM records, not predicted intent or purchased contacts.'+(r.registered30==null?'':' Website account registrations (30 days): '+Number(r.registered30)+'. Registration alone is not marketing consent.')+'</small><div class="bc-metrics" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr));margin-top:12px">'+cards.map(([k,t,n])=>'<button type="button" data-radar-filter="'+k+'" class="bc-metric" aria-pressed="'+(selected===k)+'" style="cursor:pointer;text-align:left;'+(selected===k?'outline:2px solid #b89243':'')+'"><b>'+Number(n||0)+'</b><span>'+bcSafe(t)+'</span></button>').join('')+'</div><div class="bc-actions"><button type="button" class="btn-sm" data-radar-filter="all" aria-pressed="'+(selected==='all')+'">All opportunities</button><a class="btn-sm" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT ↗</a></div><div id="bc-radar-items"></div></div>';
+}
+function bcBindRadar(d){
+ const host=document.getElementById('bc-radar');if(!host)return;
+ const items=d.radar?.items||[],out=host.querySelector('#bc-radar-items');
+ const show=()=>{const filtered=items.map((l,i)=>({l,i})).filter(({l})=>bcRadarFilter==='all'||(bcRadarFilter==='social'?l.social:l.category===bcRadarFilter));
+  out.innerHTML=(filtered.length?filtered.slice(0,10).map(({l,i})=>'<div class="bc-row" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><b>'+bcSafe(l.name)+'</b> <span class="bc-pill">'+bcSafe(l.category)+'</span><br><small>'+bcSafe(l.action)+(l.why?.length?' · '+bcSafe(l.why.join(', ')):'')+'</small></div><div class="bc-actions"><button type="button" class="btn-sm primary" data-radar-lead="'+i+'">Open lead</button><button type="button" class="btn-sm" data-radar-ai="'+i+'">AI draft prompt</button></div></div>').join(''):'<p>No matching opportunities in the current list.</p>')+(filtered.length>10?'<small>Showing first 10 of '+filtered.length+' loaded opportunities. Use Leads to search and review more.</small>':'');
+  out.querySelectorAll('[data-radar-lead]').forEach(b=>b.onclick=()=>{const l=items[Number(b.dataset.radarLead)];if(l)bfOpenLead(l.id);});
+  out.querySelectorAll('[data-radar-ai]').forEach(b=>b.onclick=()=>{const l=items[Number(b.dataset.radarAi)];if(!l)return;const prompt='Draft a warm, brief, no-pressure real estate follow-up for a '+(l.category==='seller'?'seller':l.category==='buyer'?'buyer':'contact')+' in Baldwin County, Alabama. Goal: '+l.action+'. Do not assume financing, eligibility, pricing, property status or personal information. Ask one useful question and invite a reply. Identify Jimmy Thies | Avani & Co. Real Estate | Southern Sands | 251-229-3216. Include an accuracy disclaimer when discussing real estate facts; do not promise incentives. Do not send the message. Use placeholders only for any personal details.';bcGrowthCopy(prompt);showToast('Privacy-safe drafting prompt copied. Open ChatGPT to use it.');});
+  host.querySelectorAll('[data-radar-filter]').forEach(b=>{const on=b.dataset.radarFilter===bcRadarFilter;b.setAttribute('aria-pressed',on);if(b.classList.contains('bc-metric'))b.style.outline=on?'2px solid #b89243':'';});
+ };
+ host.querySelectorAll('[data-radar-filter]').forEach(b=>b.onclick=()=>{bcRadarFilter=b.dataset.radarFilter;show();});show();
+}
+async function bcLoadSocialSummary(){
+ const box=document.getElementById('bc-social-summary'),owner=currentAgent?.id;if(!box||!owner||currentAgent.role!=='broker')return;
+ const status=box.querySelector('[data-social-status]'),test=box.querySelector('[data-social-test]'),note=box.querySelector('[data-social-note]');
+ test.onclick=async()=>{test.disabled=true;note.textContent='Sending test…';try{const r=await fetch('/api/crm/growth-engagement-test',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});const d=await r.json();note.textContent=d.message||d.error||'Test unavailable.';}catch{note.textContent='Test email unavailable.';}finally{test.disabled=false;}};
+ try{const r=await fetch('/api/crm/growth-social-summary');if(!r.ok)throw Error();const d=await r.json();if(!box.isConnected||owner!==currentAgent?.id)return;
+ status.textContent='Facebook: '+(d.facebook?'configured':'not configured')+' · Comments: '+(d.status?.comments||'not checked')+' · Messages: '+(d.status?.messages||'not checked')+' · TikTok: '+d.tiktok;
+ note.textContent='Notification email: '+(d.notificationEmail||'not configured')+(d.preflight?.at?' · Last content check: '+(d.preflight.state==='passed'?'Passed':'Held for review')+' '+bcDate(d.preflight.at):' · Next scheduled content check pending.');
+ }catch{if(box.isConnected){status.textContent='Could not read social connection status. The test button is still available.';}}
+}
+
 async function bcLoadAutomation(){
  const box=document.getElementById('bc-growth-automation'),owner=currentAgent?.id;if(!box||!owner||currentAgent.role!=='broker')return;
  box.innerHTML='<small>Checking automated distribution…</small>';
@@ -24479,12 +24514,12 @@ async function bcLoadAutomation(){
   const rows=[
    ['digest','Daily internal briefing',d.mailer?'Email configured · '+d.digestState:'Email unavailable'],
    ['newsletter','Weekly opt-in newsletter',d.marketingReady?d.subscribers+' confirmed subscribers · 20 per day max':'Marketing sender not configured'],
-   ['guides','Weekly local guides',d.siteLive?d.guidesPublished+' of '+d.guidesTotal+' scheduled guides published':'Site is private; publication paused'],
+   ['guides','Weekly local guides',d.siteLive?d.guidesPublished+' guides published · recurring weekly rotation':'Site is private; publication paused'],
    ['facebook','Daily Facebook Page posts',d.facebookConfigured?(d.siteLive?'Page credentials configured · '+d.facebookState:'Site is private; publishing paused'):'Awaiting Meta Page ID and access token'],
    ['engagement','Facebook comment & message email alerts',!d.mailer?'Email sender unavailable':d.engagement?'Comments: '+d.engagement.comments+' · Messages: '+d.engagement.messages+' · Last check: '+bcDate(d.engagement.checkedAt):'Awaiting first permission check']
   ];
-  box.innerHTML='<small>Publishing runs from 8 AM Central. Engagement checks run every 30 minutes, covering recent posts and unread conversations when authorized. The first successful check sets a baseline. All generated posts include an accuracy disclaimer.</small>'+rows.map(([id,label,note])=>'<div class="bc-row" style="display:flex;align-items:center;gap:12px;justify-content:space-between"><div><b>'+bcSafe(label)+'</b><br><small>'+bcSafe(note)+'</small></div><label style="display:flex;align-items:center;gap:6px;white-space:nowrap"><input type="checkbox" data-growth-auto="'+id+'" '+(d.cfg[id]?'checked':'')+'> Enabled</label></div>').join('')+'<small>Existing listing alerts and follow-up campaigns continue separately. No imported contacts are automatically enrolled in the newsletter.</small><p><a class="btn-sm" href="https://business.facebook.com/latest/inbox" target="_blank" rel="noopener noreferrer">Open Facebook comments &amp; messages</a></p><small>TikTok video scripts and captions are prepared in the daily drafts below; publishing is completed in TikTok Studio, not automatically.</small>';
-  if(d.mailer&&d.facebookConfigured){const test=document.createElement('button');test.type='button';test.className='btn-sm';test.textContent='Send Facebook alert test email';box.appendChild(test);test.onclick=async()=>{test.disabled=true;try{const r=await fetch('/api/crm/growth-engagement-test',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});const j=await r.json();showToast(j.message||j.error||'Test could not be confirmed.');}catch{showToast('Test email unavailable.');}finally{test.disabled=false;}};}
+  box.innerHTML='<small>Publishing runs daily from 8 AM Central; selected construction or incentive topics also run Sunday and Wednesday from 3 PM Central. Each automatic post is checked before dispatch. Engagement checks run every 30 minutes, covering recent posts and unread conversations when authorized. The first successful check sets a baseline. All generated posts include an accuracy disclaimer.</small>'+rows.map(([id,label,note])=>'<div class="bc-row" style="display:flex;align-items:center;gap:12px;justify-content:space-between"><div><b>'+bcSafe(label)+'</b><br><small>'+bcSafe(note)+'</small></div><label style="display:flex;align-items:center;gap:6px;white-space:nowrap"><input type="checkbox" data-growth-auto="'+id+'" '+(d.cfg[id]?'checked':'')+'> Enabled</label></div>').join('')+'<small>Existing listing alerts and follow-up campaigns continue separately. No imported contacts are automatically enrolled in the newsletter.</small><p><a class="btn-sm" href="https://business.facebook.com/latest/inbox" target="_blank" rel="noopener noreferrer">Open Facebook comments &amp; messages</a></p><small>TikTok video scripts and captions are prepared in the daily drafts below; publishing is completed in TikTok Studio, not automatically.</small>';
+
   box.querySelectorAll('[data-growth-auto]').forEach(input=>input.onchange=async()=>{input.disabled=true;try{const r=await fetch('/api/crm/growth-automation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({[input.dataset.growthAuto]:input.checked})});if(!r.ok)throw Error('Not saved');showToast('Automation preferences saved.');}catch(e){input.checked=!input.checked;showToast('Could not save.');}finally{input.disabled=false;}});
  }catch(e){if(box.isConnected)box.textContent='Cannot load automation status. Refresh to retry.';}
 }
@@ -24509,7 +24544,7 @@ async function bcLoadGrowth(d){
  try{
   const r=await fetch('/api/crm/growth-drafts');if(!r.ok)throw Error('Could not load drafts.');
   const data=await r.json();if(request!==bcGrowthRequest||currentAgent?.id!==owner||!host.isConnected)return;
-  host.innerHTML='<details open class="bc-panel"><summary><b>7-day content calendar</b></summary><small>Planned topics; MLS availability is rechecked before posting. Facebook publishes from 8 AM Central. TikTok is manual until connected.</small>'+((data.calendar||[]).map((slot,i)=>'<div class="bc-row"><b>'+bcSafe(slot.day)+' · '+bcSafe(slot.label)+'</b><small>'+bcSafe(slot.city.replace(/-/g,' '))+(i===0?' · Today':'')+'</small></div>').join(''))+'</details><small>Daily drafts · '+bcSafe(data.day)+' · '+(data.feed==='ready'?'Baldwin IDX selections checked':'Some listing searches unavailable; no results invented')+'. Review and share drafts here. Scheduled publishing is controlled in Automated distribution.</small><div class="bc-growth-grid">'+data.drafts.map((x,i)=>'<div class="bc-growth-card"><b>'+bcSafe(x.title)+(data.scheduledTopic===x.id?' · Scheduled topic':'')+'</b><small>'+ (x.state==='ready'?(x.count?x.count+' selected active listings':'Ready for review'):x.state==='empty'?'No verified matches in checked sample':'Feed check unavailable')+'</small>'+ (x.hook?'<p>'+bcSafe(x.hook)+'</p>':'')+'<button class="btn-sm primary" data-growth-draft="'+i+'" '+(x.state!=='ready'?'disabled':'')+'>Prepare link &amp; post</button><div data-growth-result="'+i+'"></div></div>').join('')+'</div>';
+  host.innerHTML='<details open class="bc-panel"><summary><b>7-day content calendar</b></summary><small>Planned topics; MLS availability is rechecked before posting. Facebook publishes from 8 AM Central. TikTok is manual until connected.</small>'+((data.calendar||[]).map((slot,i)=>'<div class="bc-row"><b>'+bcSafe(slot.day)+' · '+bcSafe(slot.label)+'</b><small>'+bcSafe(slot.extra||slot.city.replace(/-/g,' '))+(i===0?' · Today':'')+'</small></div>').join(''))+'</details><small>Daily drafts · '+bcSafe(data.day)+' · '+(data.feed==='ready'?'Baldwin IDX selections checked':'Some listing searches unavailable; no results invented')+'. Review and share drafts here. Scheduled publishing is controlled in Automated distribution.</small><div class="bc-growth-grid">'+data.drafts.map((x,i)=>'<div class="bc-growth-card"><b>'+bcSafe(x.title)+(data.scheduledTopic===x.id?' · Scheduled topic':'')+'</b><small>'+ (x.state==='ready'?(x.count?x.count+' selected active listings':'Ready for review'):x.state==='empty'?'No verified matches in checked sample':'Feed check unavailable')+'</small>'+ (x.hook?'<p>'+bcSafe(x.hook)+'</p>':'')+'<button class="btn-sm primary" data-growth-draft="'+i+'" '+(x.state!=='ready'?'disabled':'')+'>Prepare link &amp; post</button><div data-growth-result="'+i+'"></div></div>').join('')+'</div>';
   host.querySelectorAll('[data-growth-draft]').forEach(btn=>btn.onclick=async()=>{
    const i=Number(btn.dataset.growthDraft),item=data.drafts[i],out=host.querySelector('[data-growth-result="'+i+'"]');
    if(!item||!out)return;btn.disabled=true;out.textContent='Checking and preparing…';
@@ -24548,10 +24583,12 @@ async function renderCampaignCenter(){
   const links=`<button class="btn-sm" onclick="showCrmSection('sec-growth-campaigns')">Manage campaigns</button>`;
   if(overview){
    el.innerHTML=`<div class="bc-center"><div class="bc-head"><h2>Growth Center</h2><p>Find buyers and sellers, share daily campaigns and follow up with priority contacts.</p></div>
+   ${broker?'<div id="bc-social-summary" class="bc-panel" style="border:2px solid #b89243"><h3>Social Media &amp; Alerts</h3><p data-social-status>Checking connections…</p><div class="bc-actions"><button class="btn-sm primary" type="button" data-social-test style="padding:10px 14px;font-weight:700">Send Test Email</button><a class="btn-sm" href="https://business.facebook.com/latest/inbox" target="_blank" rel="noopener noreferrer">Open Facebook Inbox</a></div><small data-social-note role="status">Checking notification email…</small></div>':''}
+   ${bcRadarHtml(d)}
    <div class="bc-metrics">${metric(d.leadCount,'Total leads')}${metric(active,'Running sequences')}${metric(reminders,'Open reminders')}${metric(due,'Steps due')}</div>
    <div class="bc-columns bc-overview"><div class="bc-panel"><h3>Lead conversion funnel</h3><small>Site-wide page views (30 days): <b>${d.pageViews30==null?'Unavailable':Number(d.pageViews30).toLocaleString()}</b> · not unique visitors</small><div class="bc-funnel" style="margin-top:10px">${funnel}</div><small>Current leads at or beyond each stage, including imported contacts. This is a pipeline snapshot, not a historical conversion rate.</small></div>
    <div class="bc-panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>Campaigns</h3>${links}</div>${d.campaigns.slice(0,5).map(c=>`<div class="bc-row"><b>${bcSafe(c.name)}</b><small>${c.paused?'Paused':c.isDefault?'Built-in':c.trigger==='manual'?'Manual':'Enabled'} · ${c.stats.active} active</small></div>`).join('')||'<p>No campaigns yet.</p>'}</div></div>
-   ${bcPriorityHtml(d)}${broker?'<div class="bc-panel"><h3>Automated distribution</h3><div id="bc-growth-automation"></div><div id="bc-tiktok"></div></div>':''}<div class="bc-panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>Daily marketing drafts</h3><button class="btn-sm" onclick="bcLoadGrowth(bcCenterData)">Refresh drafts</button></div><div id="bc-growth-drafts"></div><div class="bc-actions"><button class="btn-sm" onclick="showCrmSection('sec-content')">Email, articles &amp; market letters</button><button class="btn-sm" onclick="showCrmSection('sec-growth-campaigns')">Follow-up campaigns</button></div></div>
+   ${broker?'<div class="bc-panel"><h3>Automated distribution</h3><div id="bc-growth-automation"></div><div id="bc-tiktok"></div></div>':''}<div class="bc-panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>Daily marketing drafts</h3><button class="btn-sm" onclick="bcLoadGrowth(bcCenterData)">Refresh drafts</button></div><div id="bc-growth-drafts"></div><div class="bc-actions"><button class="btn-sm" onclick="showCrmSection('sec-content')">Email, articles &amp; market letters</button><button class="btn-sm" onclick="showCrmSection('sec-growth-campaigns')">Follow-up campaigns</button></div></div>
    <div class="bc-columns"><div class="bc-panel"><h3>Lead sources</h3>${broker?bcGrowthPerformance(d):''}${Object.keys(d.growthAttribution||{}).length?'<details><summary>Growth campaign inquiries</summary>'+Object.entries(d.growthAttribution).map(([k,v])=>'<div class="bc-row">'+bcSafe(k.replace('bamacoast_growth_',''))+' <b>'+Number(v)+'</b></div>').join('')+'</details>':''}${Object.entries(d.sources).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([k,v])=>`<div class="bc-row">${bcSafe(k)} <b style="float:right">${v}</b></div>`).join('')||'No leads yet.'}<button class="btn-sm" onclick="showCrmSection('sec-prospect')">Find prospects & share links</button></div>
    <div class="bc-panel"><h3>Upcoming follow-ups</h3>${bcQueueRows(d,true)}<button class="btn-sm" onclick="showCrmSection('sec-growth-followups')">All follow-ups</button></div></div>
    <div class="bc-panel">${status} <button class="btn-sm" onclick="renderCampaignCenter()">Refresh</button></div></div>`;
@@ -24566,7 +24603,7 @@ async function renderCampaignCenter(){
    const q=el.querySelector('#bc-queue-search');q.value=bcQueueFilter;q.oninput=()=>{bcQueueFilter=q.value.toLowerCase().trim();bcQueuePage=0;bcPaintQueue();};bcPaintQueue();return;
   }
   bcBindActions(el,d);
-  if(overview){el.querySelectorAll("[data-growth-lead]").forEach(btn=>btn.onclick=()=>{const l=d.priority?.[Number(btn.dataset.growthLead)];if(l)bfOpenLead(l.id);});void bcLoadGrowth(d);void bcLoadAutomation();void bcLoadTikTok();}
+  if(overview){el.querySelectorAll("[data-growth-lead]").forEach(btn=>btn.onclick=()=>{const l=d.priority?.[Number(btn.dataset.growthLead)];if(l)bfOpenLead(l.id);});bcBindRadar(d);void bcLoadSocialSummary();void bcLoadGrowth(d);void bcLoadAutomation();void bcLoadTikTok();}
  }catch(e){el.innerHTML='<p>Lead generation could not be loaded.</p><button class="btn-sm" onclick="renderCampaignCenter()">Retry</button>';}
 }
 async function bcCreateDraft(kind){
