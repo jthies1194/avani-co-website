@@ -26,9 +26,9 @@ jobs:
         run: |
           git init source
           git -C source remote add origin https://github.com/jthies1194/avani-co-website.git
-          git -C source fetch --depth 1 origin a41bb5b5f509e3d3ad7b6b9fd69e07a6172f2db5
+          git -C source fetch --depth 1 origin 6eb58f23a650861597431d46d0b532061307b848
           git -C source checkout --detach FETCH_HEAD
-          test "$(git -C source rev-parse HEAD)" = a41bb5b5f509e3d3ad7b6b9fd69e07a6172f2db5
+          test "$(git -C source rev-parse HEAD)" = 6eb58f23a650861597431d46d0b532061307b848
           node source/community-worker-auth-test.cjs
           node source/community-video-test.cjs
       - name: Verify real production connection before installing renderer
@@ -85,6 +85,12 @@ jobs:
         with:
           path: ${{ runner.temp }}/spotlight-model/hub
           key: kokoro-82m-public-model-f3ff357-v1
+      - name: Reject duplicated photo layers before publication
+        shell: bash
+        working-directory: source/scripts/community-video
+        run: |
+          source "$RUNNER_TEMP/spotlight-venv/bin/activate"
+          python layout_regression.py
       - name: Render current licensed photographs, verify quality and publish
         shell: bash
         working-directory: source/scripts/community-video
