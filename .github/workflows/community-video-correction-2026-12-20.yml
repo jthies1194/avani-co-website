@@ -1,0 +1,106 @@
+name: One-time corrected BamaCoast community render
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/community-video-correction-2026-12-20.yml']
+permissions:
+  contents: read
+jobs:
+  corrected-preview:
+    if: github.repository_id == '1335283679' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      OMP_NUM_THREADS: '2'
+      HF_HUB_DISABLE_XET: '1'
+    steps:
+      - name: Checkout reviewed worker revision
+        shell: bash
+        run: |
+          git init source
+          git -C source remote add origin https://github.com/jthies1194/avani-co-website.git
+          git -C source fetch --depth 1 origin 6eb58f23a650861597431d46d0b532061307b848
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = 6eb58f23a650861597431d46d0b532061307b848
+          node source/community-worker-auth-test.cjs
+          node source/community-video-test.cjs
+      - name: Restore public voice model
+        uses: actions/cache/restore@v4
+        id: model-cache
+        with:
+          path: ${{ runner.temp }}/spotlight-model/hub
+          key: kokoro-82m-public-model-f3ff357-v1
+      - name: Provision pinned CPU media pipeline
+        shell: bash
+        run: |
+          export HF_HOME="$RUNNER_TEMP/spotlight-model"
+          echo "HF_HOME=$HF_HOME" >> "$GITHUB_ENV"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg espeak-ng fonts-dejavu-core
+          python3 -m venv "$RUNNER_TEMP/spotlight-venv"
+          source "$RUNNER_TEMP/spotlight-venv/bin/activate"
+          python -m pip install --disable-pip-version-check 'torch==2.6.0' --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --disable-pip-version-check 'kokoro==0.9.4' 'numpy==1.26.4' 'Pillow==11.3.0' 'reportlab==4.4.3' 'opencv-python-headless==4.11.0.86' 'zxing-cpp==2.2.0' 'huggingface-hub==0.34.4' 'transformers==4.55.4'
+          python -m pip install --disable-pip-version-check https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+          python -m pip check
+          python - <<'PY'
+          from huggingface_hub import hf_hub_download
+          for filename in ('config.json','kokoro-v1_0.pth','voices/am_fenrir.pt'):
+              try:
+                  hf_hub_download(repo_id='hexgrad/Kokoro-82M',filename=filename,local_files_only=True)
+              except Exception:
+                  hf_hub_download(repo_id='hexgrad/Kokoro-82M',filename=filename)
+          PY
+      - name: Save public model
+        if: steps.model-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/spotlight-model/hub
+          key: kokoro-82m-public-model-f3ff357-v1
+      - name: Reject duplicated photo layers before publication
+        shell: bash
+        working-directory: source/scripts/community-video
+        run: |
+          source "$RUNNER_TEMP/spotlight-venv/bin/activate"
+          python layout_regression.py
+      - name: Render the exact five verified source photos
+        shell: bash
+        working-directory: source/scripts/community-video
+        run: |
+          source "$RUNNER_TEMP/spotlight-venv/bin/activate"
+          python - <<'PY'
+          import json, hashlib, subprocess, sys, io
+          from pathlib import Path
+          from PIL import Image
+          from run_community_video import get
+          from render_spotlight import verify_qr, probe
+          job=json.loads("{\"day\":\"2026-12-20\",\"url\":\"https://bamacoast.com/discover?utm_source=youtube&utm_medium=organic_social&utm_campaign=community_2026-12-20\",\"photos\":[{\"city\":\"orange beach\",\"sha\":\"c1c6de911119b0d2b1c16c6db15de9f57f7af7f1f105b9559eff864aea4f0ef0\",\"downloadUrl\":\"https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1e/Alabama%27s_Coastal_Connection_-_Heron_Wading_in_Orange_Beach_-_NARA_-_7716829.jpg/1280px-Alabama%27s_Coastal_Connection_-_Heron_Wading_in_Orange_Beach_-_NARA_-_7716829.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail\",\"author\":\"A. E. Crane, U.S. Department of Transportation\",\"license\":\"Public domain\",\"archiveId\":\"7716829\"},{\"city\":\"orange beach\",\"sha\":\"25cfb0c2e394636a43497f26f6b448994b1a21f154d601a1fcc87254184adc25\",\"downloadUrl\":\"https://thumb.wikimedia.org/wikipedia/commons/thumb/0/07/Alabama%27s_Coastal_Connection_-_Hiker_on_Gulf_Oak_Ridge_Trail_-_NARA_-_7716823.jpg/1280px-Alabama%27s_Coastal_Connection_-_Hiker_on_Gulf_Oak_Ridge_Trail_-_NARA_-_7716823.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail\",\"author\":\"A. E. Crane, U.S. Department of Transportation\",\"license\":\"Public domain\",\"archiveId\":\"7716823\"},{\"city\":\"gulf shores\",\"sha\":\"1c9400c14af08669d9ab52a229cb7b02b3d141fe129e9695dd5b9d6e6cff83ef\",\"downloadUrl\":\"https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a6/Alabama%27s_Coastal_Connection_-_Lining_Up_a_Shot_at_Gulf_State_Park_-_NARA_-_7716822.jpg/1280px-Alabama%27s_Coastal_Connection_-_Lining_Up_a_Shot_at_Gulf_State_Park_-_NARA_-_7716822.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail\",\"author\":\"A. E. Crane, U.S. Department of Transportation\",\"license\":\"Public domain\",\"archiveId\":\"7716822\"},{\"city\":\"orange beach\",\"sha\":\"364f2e0076b14ab260b327abf6612d18f5a81aba10001112184417106e31fbd4\",\"downloadUrl\":\"https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5b/Alabama%27s_Coastal_Connection_-_Setting_Out_from_Orange_Beach_-_NARA_-_7716828.jpg/1280px-Alabama%27s_Coastal_Connection_-_Setting_Out_from_Orange_Beach_-_NARA_-_7716828.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail\",\"author\":\"A. E. Crane, U.S. Department of Transportation\",\"license\":\"Public domain\",\"archiveId\":\"7716828\"},{\"city\":\"orange beach\",\"sha\":\"4f755e08d7171550bf69fb3120d9908f11aa0e350e067aeb9aa95334e0ae24ec\",\"downloadUrl\":\"https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f5/Alabama%27s_Coastal_Connection_-_Turtle_Laying_Eggs_Beside_the_Gulf_Oak_Ridge_Trail_-_NARA_-_7716827.jpg/1280px-Alabama%27s_Coastal_Connection_-_Turtle_Laying_Eggs_Beside_the_Gulf_Oak_Ridge_Trail_-_NARA_-_7716827.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail\",\"author\":\"A. E. Crane, U.S. Department of Transportation\",\"license\":\"Public domain\",\"archiveId\":\"7716827\"}]}")
+          root=Path('replacement'); root.mkdir(exist_ok=True)
+          photos=[]
+          for i,p in enumerate(job['photos']):
+              raw=get(p['downloadUrl'],limit=800000)
+              assert hashlib.sha256(raw).hexdigest()==p['sha'], 'Photo source hash changed'
+              with Image.open(io.BytesIO(raw)) as img: img.verify()
+              name=f'photo{i}.jpg'; (root/name).write_bytes(raw)
+              photos.append(dict(file=name,actualCommunity=True,constructionScene=False,city=p['city'],credit=p['author']+' | Public domain | Archival'))
+          script='Take a glimpse into the coastal communities of Alabama. These historical photographs offer a look at places along the Gulf Coast. If you are thinking about moving here today, explore current homes, compare neighborhoods and ask a local real estate broker about the details that matter to you. For up to date properties and information, scan the code or visit the website link in our channel profile.'
+          (root/'script.txt').write_text(script)
+          subprocess.run([sys.executable,'narrate_spotlight.py',str(root/'script.txt'),str(root/'voice.wav')],check=True)
+          m=dict(kind='community',factsChecked=True,privatePreview=False,publicationCandidate=True,rightsVerified=True,voiceModel='kokoro:am_fenrir',voiceFile='voice.wav',photos=photos,url=job['url'],source='Verified National Archives archival photos via Wikimedia Commons',credit='Community photo credit in video description',day=job['day'],headline='Discover Alabama’s Gulf Coast',subheadline='Explore coastal communities')
+          (root/'manifest.json').write_text(json.dumps(m))
+          out=root/'BamaCoast_Corrected_Community_Short.mp4'
+          subprocess.run([sys.executable,'render_spotlight.py',str(root/'manifest.json'),str(out)],check=True)
+          proof=json.loads(out.with_suffix('.json').read_text())
+          assert verify_qr(out,proof['duration'],job['url']), 'QR failed'
+          assert hashlib.sha256(out.read_bytes()).hexdigest()==proof['sha256']
+          print('Verified corrected video with five unique photos, sound and QR')
+          PY
+      - name: Save checked replacement
+        uses: actions/upload-artifact@v4
+        with:
+          name: corrected-community-short
+          path: |
+            source/scripts/community-video/replacement/BamaCoast_Corrected_Community_Short.mp4
+            source/scripts/community-video/replacement/BamaCoast_Corrected_Community_Short.json
+          retention-days: 1
+          if-no-files-found: error
