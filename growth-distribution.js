@@ -1,0 +1,79 @@
+'use strict';
+// Official provider APIs only. No credentials in logs or responses, no public queue
+// until the owner has configured exact account IDs and enabled the provider.
+const p=require('./social-property'), reach=require('./growth-intelligence');
+const CONTROL='growthControl:distribution', ORIGIN='https://bamacoast.com';
+const SERVICES={tiktok:'tiktok',pinterest:'pinterest','google-business':'googlebusiness'};
+const validId=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(x);
+const config=(e=process.env)=>({buffer:e.BC_BUFFER_API_KEY||'',org:e.BC_BUFFER_ORG_ID||'',channels:{tiktok:e.BC_BUFFER_TIKTOK_ID||'',pinterest:e.BC_BUFFER_PINTEREST_ID||'','google-business':e.BC_BUFFER_GOOGLE_ID||''},board:e.BC_BUFFER_PINTEREST_BOARD_ID||'',ig:e.BC_INSTAGRAM_ACCOUNT_ID||'',igUsername:'make.alabama.home',page:e.META_PAGE_ID||'',meta:e.META_PAGE_ACCESS_TOKEN||'',enabled:e.BC_DISTRIBUTION_ENABLED==='1'});
+function makeClient(c,net=fetch){
+ const read=async(url,opt={})=>{const r=await net(url,{redirect:'error',signal:AbortSignal.timeout(25000),...opt});if(!r.ok)throw Error('provider request failed');const j=await r.json();if(j.errors||j.error)throw Error('provider returned error');return j};
+ async function graphql(query,variables={}){const j=await read('https://api.buffer.com',{method:'POST',headers:{Authorization:'Bearer '+c.buffer,'Content-Type':'application/json'},body:JSON.stringify({query,variables})});if(!j.data)throw Error('No data');return j.data}
+ async function channels(){if(!c.buffer||!validId(c.org))return [];const orgs=await graphql('query { account { organizations { id } } }');if(!orgs.account?.organizations?.some(x=>x.id===c.org))throw Error('Wrong organization');const a=await graphql('query($org: OrganizationId!) { channels(input:{organizationId:$org}) { id name service isDisconnected isLocked isQueuePaused } }',{org:c.org});return a.channels||[]}
+ async function boardOK(){if(!validId(c.board)||!validId(c.channels.pinterest))return false;const r=await graphql('query($id:ChannelId!){channel(input:{id:$id}){metadata{... on PinterestMetadata{boards{serviceId}}}}}',{id:c.channels.pinterest});return !!r.channel?.metadata?.boards?.some(x=>x.serviceId===c.board)}
+ async function asset(photo){const type=photo.type==='image/jpeg'?'jpg':photo.type==='image/png'?'png':photo.type==='image/webp'?'webp':null;if(!type||!Buffer.isBuffer(photo.bytes)||photo.bytes.length<8000||photo.bytes.length>8*1024*1024)throw Error('Invalid asset');const r=await read('https://uploads.buffer.com/uploads',{method:'POST',headers:{Authorization:'Bearer '+c.buffer,'Tus-Resumable':'1.0.0','Content-Type':'application/offset+octet-stream','Upload-Length':String(photo.bytes.length),'Upload-Metadata':'filename '+Buffer.from('listing.'+type).toString('base64')+',organizationId '+Buffer.from(c.org).toString('base64')},body:photo.bytes});if(!validId(r.id)||r.status!=='ready'||r.type!=='image')throw Error('Asset not ready');return r.id}
+ async function post(input){const r=await graphql('mutation($input:CreatePostInput!){createPost(input:$input){... on PostActionSuccess{post{id status}}... on MutationError{message}}}',{input});const value=r.createPost?.post;if(!validId(value?.id)||!['buffer','sent','scheduled'].includes(value.status))throw Error('Post not accepted');return {id:value.id,status:value.status}}
+ async function status(id){const r=await graphql('query($id: PostId!){post(input:{id:$id}){id status externalLink channelId}}',{id});return r.post}
+ const meta=async(path,params={},method='GET')=>{const u=new URL('https://graph.facebook.com/v24.0/'+path);const headers={Authorization:'Bearer '+c.meta};if(method==='GET'){u.search=new URLSearchParams(params);return read(u.href,{headers})}return read(u.href,{method,headers:{...headers,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(params)})};
+ let igId=null;
+ async function igOK(){igId=null;if(!c.meta||!/^\d+$/.test(c.page))return false;const page=await meta(c.page,{fields:'id,instagram_business_account{id,username}'}),account=page.instagram_business_account;if(page.id!==c.page||!/^\d+$/.test(account?.id||'')||account.username?.toLowerCase()!==c.igUsername||(c.ig&&account.id!==c.ig))return false;const v=await meta(account.id,{fields:'id,username'});if(v.id!==account.id||v.username?.toLowerCase()!==c.igUsername)return false;const quota=await meta(account.id+'/content_publishing_limit',{fields:'config,quota_usage'});if(!Array.isArray(quota.data)||!quota.data.length)return false;igId=account.id;return igId;}
+ async function instagram(urls,caption){if(!igId||!await igOK())throw Error('Instagram not verified');const children=[];for(const u of urls){if(!p.photoURL(u))throw Error('Invalid image');const r=await meta(igId+'/media',{image_url:u,is_carousel_item:'true'},'POST');if(!/^\d+$/.test(r.id||''))throw Error('Invalid container');children.push(r.id)}
+ const parent=await meta(igId+'/media',{media_type:'CAROUSEL',children:children.join(','),caption},'POST');if(!/^\d+$/.test(parent.id||''))throw Error('Invalid parent');
+ // The platform may still be processing. Do not publish until it reports FINISHED.
+ for(let i=0;i<5;i++){const state=await meta(parent.id,{fields:'status_code'});if(state.status_code==='FINISHED'){const r=await meta(igId+'/media_publish',{creation_id:parent.id},'POST');if(!/^\d+$/.test(r.id||''))throw Error('No Instagram post ID');return {id:r.id,status:'sent'}}if(!['IN_PROGRESS','FINISHED'].includes(state.status_code))throw Error('Container not ready');await new Promise(resolve=>setTimeout(resolve,2000))}throw Error('Container processing timeout')}
+ return {channels,boardOK,asset,post,status,igOK,instagram}
+}
+function content(r,channel,day,accuracy,board){
+ const link=p.link(r,channel,day),price='$'+r.price.toLocaleString('en-US'),facts=r.city+', AL • '+price+' • '+r.beds+' beds • '+r.baths+' baths • '+r.sqft.toLocaleString('en-US')+' sq ft';
+ const credit='Listing courtesy: '+[r.agent,r.office].filter(Boolean).join(' · ')+' | Baldwin REALTORS® MLS.';
+ const broker='Jimmy Thies | Avani & Co Real Estate | Southern Sands';
+ const title=r.waterfront?'Waterfront living in '+r.city:r.newBuild?'Explore new construction in '+r.city:r.price>=1000000?'Luxury home in '+r.city:'Take a look inside this '+r.city+' home';
+ const disclaimer='Information deemed reliable, not guaranteed. Verify independently. Price and availability subject to change. Equal Housing Opportunity.';
+ const copy=channel==='google-business'?title+'\n'+facts+'\nSee the photos and request a private tour via Learn more.\n'+broker+'\n'+credit+'\n'+disclaimer:channel==='pinterest'?title+' • '+facts+'. Explore the full gallery and request a tour. '+credit+' '+broker+'. '+disclaimer:('🏡 '+title+'\n'+facts+'\nWhich feature would you want in your next home? Explore BamaCoast.com for the complete gallery and request a showing.\n'+broker+' | 251-229-3216\n'+link+'\n'+credit+'\n'+disclaimer+'\n'+reach.tags(r,channel,day).join(' '));
+ return {link,title:title.slice(0,100),copy,metadata:channel==='pinterest'?{pinterest:{boardServiceId:board,title:title.slice(0,100),url:link}}:channel==='google-business'?{google:{type:'whats_new',detailsWhatsNew:{button:'learn_more',link}}}:channel==='tiktok'?{tiktok:{title:title.slice(0,90),isBrandOrganic:true,isAiGenerated:false}}:null};
+}
+function install(d){
+ const {getSetting,setSetting,growthReserve,growthDay,siteIsPrivate,fetchExact}=d, c=d.config||config(), net=d.net||fetch, client=d.client||makeClient(c,net);
+ let running=false;
+ async function sweep(){
+  if(running||await siteIsPrivate())return;running=true;
+  try{
+   const controls=await getSetting('growthControl:distributionEnabled')||{};
+   const day=growthDay(), job=await getSetting('growthControl:propertyVideo:'+day), previous=await getSetting(CONTROL)||{}, health={checkedAt:new Date().toISOString(),day,channels:{}};
+   if(previous.day===day&&Date.now()-Date.parse(previous.checkedAt)<20*60000)return;
+   const channels=await client.channels().catch(()=>[]);
+   for(const channel of [...Object.keys(SERVICES),'instagram']){
+    const id=channel==='instagram'?await client.igOK().catch(()=>false):c.channels[channel],key='growthDispatch:distribution:'+channel+':'+day;
+    if(!validId(id)){health.channels[channel]={state:channel==='instagram'?'connection-not-verified':'not-configured'};continue}
+    const ok=channel==='instagram'?true:channels.some(x=>x.id===id&&x.service===SERVICES[channel]&&!x.isDisconnected&&!x.isLocked&&!x.isQueuePaused);
+    if(!ok){health.channels[channel]={state:'connection-not-verified'};continue}
+    if(!c.enabled&&controls[channel]!==true){health.channels[channel]={state:'verified-read-only'};continue}
+    const old=await getSetting(key);
+    if(old){if(old.id&&channel!=='instagram'&&old.state==='accepted'){try{const result=await client.status(old.id);if(result?.id===old.id&&result.channelId===id&&['sent','error'].includes(result.status)){old.state=result.status==='sent'?'published':'provider-error';await setSetting(key,old)}}catch{}}
+     health.channels[channel]={state:old.state,at:old.at};continue}
+    if(!job||job.day!==day||job.state!=='staged'||!job.listing||!Array.isArray(job.photos)||job.photos.length!==10){health.channels[channel]={state:'waiting-current-verified-property'};continue}
+    const listing=await fetchExact(job.listing.key);if(!listing||p.fingerprint(listing)!==p.fingerprint(job.listing)){health.channels[channel]={state:'listing-changed'};continue}
+    if(channel==='pinterest'&&!await client.boardOK().catch(()=>false)){health.channels[channel]={state:'board-not-verified'};continue}
+    const v=content(listing,channel,day,d.accuracy,c.board);
+    if(v.copy.length>(channel==='pinterest'?500:channel==='google-business'?1500:2200)){health.channels[channel]={state:'caption-too-long'};continue}
+    try{
+     const page=await net(v.link,{redirect:'error',signal:AbortSignal.timeout(15000)});if(!page.ok||!(await page.text()).includes('See all '))throw Error('Destination unavailable');
+     const count=channel==='tiktok'||channel==='instagram'?3:1,photos=[];
+     for(const source of job.photos.slice(0,count)){const photo=await p.fetchPhoto(source.url,d.fetchPhotoNet||net);if(photo.sha!==source.sha||photos.some(x=>x.sha===photo.sha))throw Error('Photo changed');photos.push(photo)}
+     // Confirm current facts immediately before claim and external write.
+     const check=await fetchExact(listing.key);if(!check||p.fingerprint(check)!==p.fingerprint(listing)||await siteIsPrivate()||growthDay()!==day)throw Error('Listing changed');
+     if(!c.enabled&&(await getSetting('growthControl:distributionEnabled'))?.[channel]!==true)continue;
+     if(!await growthReserve(key,{listingKey:listing.key,collection:v.link,channel}))continue;
+     let result;
+     if(channel==='instagram')result=await client.instagram(photos.map(x=>x.url),v.copy);
+     else{const ids=[];for(const photo of photos)ids.push(await client.asset(photo));result=await client.post({channelId:id,text:v.copy,schedulingType:'automatic',mode:'shareNow',needsApproval:false,saveToDraft:false,aiAssisted:true,assets:ids.map(asset=>({image:{id:asset}})),metadata:v.metadata})}
+     const val={state:result.status==='sent'?'published':'accepted',id:result.id,channel,listingKey:listing.key,collection:v.link,at:new Date().toISOString()};
+     await setSetting(key,val);health.channels[channel]={state:val.state,at:val.at};
+    }catch{const reservation=await getSetting(key);if(reservation?.state==='claimed')await setSetting(key,{...reservation,state:'needsReview'});health.channels[channel]={state:'held-or-unconfirmed'};}
+   }
+   await setSetting(CONTROL,health);
+  }finally{running=false}
+ }
+ return {sweep};
+}
+module.exports={config,makeClient,content,install,CONTROL};

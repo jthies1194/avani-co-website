@@ -76,7 +76,7 @@ function install(d){
  });
  app.get('/api/crm/growth-intelligence',async(req,res)=>{
   res.set({'Cache-Control':'no-store','X-Robots-Tag':'noindex,nofollow','X-Content-Type-Options':'nosniff'});const sess=await requireSession(req,res);if(!sess)return;if(sess.role!=='broker')return res.sendStatus(403);
-  try{const reach=require('./growth-intelligence');const report=await getSetting(reach.KEY);let data=null;try{data=await analytics()}catch{}res.type('html').send(reach.dashboard(report,data));}catch{res.sendStatus(503);}
+  try{const reach=require('./growth-intelligence');const report=await getSetting(reach.KEY);let data=null;try{data=await analytics()}catch{}res.type('html').send(reach.dashboard(report,data,await getSetting('growthControl:distribution')));}catch{res.sendStatus(503);}
  });
  app.get('/api/crm/discovery',async(req,res)=>{
   res.set('Cache-Control','no-store');const sess=await requireSession(req,res);if(!sess)return;if(sess.role!=='broker')return res.sendStatus(403);

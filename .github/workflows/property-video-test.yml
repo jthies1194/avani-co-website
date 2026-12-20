@@ -2,7 +2,7 @@ name: Mobile property automation regression
 on:
   push:
     branches: [fresh-growth-2026-12-20]
-    paths: ['server.js','property-music.json','property-video.js','property-video-test.cjs','social-property.js','growth-intelligence.js','growth-intelligence-test.cjs','google-growth.js','discovery.js','scripts/community-video/property_render.py','scripts/community-video/property_regression.py','scripts/community-video/run_property_video.py','.github/workflows/property-video-test.yml']
+    paths: ['server.js','property-music.json','property-video.js','property-video-test.cjs','social-property.js','growth-distribution.js','growth-distribution-test.cjs','growth-intelligence.js','growth-intelligence-test.cjs','google-growth.js','discovery.js','scripts/community-video/property_render.py','scripts/community-video/property_regression.py','scripts/community-video/run_property_video.py','.github/workflows/property-video-test.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +20,7 @@ jobs:
         run: |
           node --check server.js
           node public-listing-privacy-test.cjs
+          node growth-distribution-test.cjs
           node growth-intelligence-test.cjs
           node social-property-test.cjs
           node property-video-test.cjs
