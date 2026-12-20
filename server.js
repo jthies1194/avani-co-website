@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v270';
+const SERVER_VERSION = 'v271';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -4736,6 +4736,7 @@ app.post('/api/client/signup', async (req, res) => {
     const { error } = await supabase.from('clients').insert({ id, name, email: normalizedEmail, password_hash, favorites: [], saved_searches: [] });
     if (error) return res.status(500).json({ error: error.message });
     const token = await createClientSession(id);
+    try{const c=cleanCampaign(req.body?.campaign),tag=[c?.first,c?.last].find(x=>growthTag(x?.utm_campaign));if(tag){const day=pvToday(),bucket=PV_BUFFER[day]||(PV_BUFFER[day]={paths:{},refs:{},agents:{},total:0});bucket.registrations=bucket.registrations||Object.create(null);const src=growthChannel(tag.utm_source);bucket.registrations[src]=(bucket.registrations[src]||0)+1;}}catch{}
     res.json({ ok: true, token, client: { id, name, email: normalizedEmail, favorites: [], savedSearches: [] } });
 
     // Welcome email — sent after responding so a mail hiccup can never block signup.
@@ -9180,7 +9181,7 @@ function triggerForSource(src) {
 }
 
 async function pickSequenceFor(lead) {
-  if (!lead || lead.unsubscribed || lead.doNotContact || lead.newsletterOnly) return null;
+  if (!lead || lead.unsubscribed || lead.doNotContact || lead.newsletterOnly || lead.source==='account-signup') return null;
   if (lead.drip && lead.drip.campaignId && !lead.drip.stopped) return null;
   let list = [];
   try { list = (await getSetting('settings:dripCampaigns')) || []; } catch (e) { list = []; }
@@ -9563,7 +9564,7 @@ const PV_ALL = 'analytics:alltime';   // { total, since, paths, refs, agents, la
 const PV_ALL_KEEP = 300, PV_ALL_PRUNE_AT = 420;
 
 function growthTag(v){
- const k=String(v||'');return /^bamacoast_growth_(?:new|reductions|family|luxury|land|seller|buyer|local|education|relocation|construction|incentives|build-education|incentive-education|weekly-local|weekly-buyer|weekly-seller|weekly-build)_[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(k)?k:'';
+ const k=String(v||'');return /^bamacoast_growth_(?:new|reductions|family|luxury|land|seller|buyer|local|education|relocation|construction|incentives|build-education|incentive-education|weekly-local|weekly-buyer|weekly-seller|weekly-build|spotlight)_[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(k)?k:'';
 }
 function growthChannel(v){const k=String(v||'');return ['facebook','tiktok','newsletter','google','chatgpt','bing','google-business','youtube','pinterest','direct'].includes(k)?k:'unknown';}
 function pvGrowthCount(bucket,campaign,source){const tag=growthTag(campaign);if(!tag)return;bucket.growth=bucket.growth||Object.create(null);const key=growthChannel(source)+':'+tag;if(Object.keys(bucket.growth).length<100||Object.hasOwn(bucket.growth,key))bucket.growth[key]=(bucket.growth[key]||0)+1;}
@@ -9631,7 +9632,7 @@ async function pvFlush() {
   for (const day of days) {
     const add = PV_BUFFER[day];
     delete PV_BUFFER[day];
-    if (!add || !add.total) continue;
+    if (!add || (!add.total&&!add.registrations)) continue;
     try {
       const key = PV_PREFIX + day;
       const cur = (await getSetting(key)) || { paths: {}, refs: {}, agents: {}, total: 0 };
@@ -9639,6 +9640,7 @@ async function pvFlush() {
          wiping the first. */
       pvMergeInto(cur, add);
       if(add.growth){cur.growth=cur.growth||{};for(const [k,v] of Object.entries(add.growth)){if(Object.keys(cur.growth).length<100||Object.hasOwn(cur.growth,k))cur.growth[k]=(Number(cur.growth[k])||0)+v;}}
+      if(add.registrations){cur.registrations=cur.registrations||{};for(const [k,v] of Object.entries(add.registrations))cur.registrations[k]=(Number(cur.registrations[k])||0)+Number(v||0);}
       const ok = await setSetting(key, cur);
       /* ⚠ Put the counts back in the buffer if the write failed, or they are gone. */
       if (ok === false) { PV_BUFFER[day] = add; continue; }
@@ -10456,7 +10458,7 @@ async function growthAutoSweep(){
    const data=await growthRefresh(),key='growthDispatch:digest:'+day;
    const selected=growthCalendarChoice(day,data.drafts.filter(d=>d.state==='ready'));const list=(selected?'Scheduled topic: '+selected.title+'\n\n':'')+data.drafts.filter(d=>d.state==='ready').map(d=>'• '+d.title+(d.keys?' ('+d.keys.length+' selected listings)':'')).join('\n');
    const radar=await growthRadar(await crmLeadRows({role:'broker'}),{role:'broker'});
-   await growthDelivery(key,()=>mailer.sendMail({to:broker.email,subject:'BamaCoast daily growth briefing',text:'Lead Radar: '+radar.buyers+' buyer opportunities, '+radar.sellers+' seller opportunities, '+radar.reengage+' contacts to review. No automatic outreach based on scores.\n\nToday’s marketing drafts are ready for review:\n'+list+'\n\nYOUTUBE REMINDER: Your daily video topic is ready. Open the Growth Center, select Review today’s YouTube video, check the preview and press Approve and send to YouTube when you are ready.\n\nOpen Growth Center: '+PUBLIC_ORIGIN+'/#campaign-center\n\n'+GROWTH_ACCURACY}));
+   await growthDelivery(key,()=>mailer.sendMail({to:broker.email,subject:'BamaCoast daily growth briefing',text:'Lead Radar: '+radar.buyers+' buyer opportunities, '+radar.sellers+' seller opportunities, '+radar.reengage+' contacts to review. No automatic outreach based on scores.\n\nToday’s marketing drafts are ready for review:\n'+list+'\n\nYOUTUBE REMINDER: Your daily spotlight topic is prepared separately from the rendered video. Open the Growth Center, choose Review today’s spotlight, attach the checked video and confirm rights before approval. No old text-only video is generated.\n\nOpen Growth Center: '+PUBLIC_ORIGIN+'/#campaign-center\n\n'+GROWTH_ACCURACY}));
   }
  }catch(e){console.error('[growth automation] sweep failed');}finally{growthAutoRunning=false;}
 }
@@ -16200,17 +16202,39 @@ async function discoveryAnalytics(){
   const days=Array.from({length:30},(_,i)=>new Date(Date.now()-i*86400000).toISOString().slice(0,10));
   const {data,error}=await supabase.from(KV_TABLE).select('key,value').in('key',days.map(day=>PV_PREFIX+day));
   if(error)throw Error('Analytics unavailable');
-  const pages={},sources={};
+  const pages={},sources={},registrations={};
   for(const b of [...(data||[]).map(x=>x.value),...days.map(day=>PV_BUFFER[day])]){
     for(const [path,n] of Object.entries(b?.paths||{}))if(discovery.pathList().includes(path))pages[path]=(pages[path]||0)+(Number(n)||0);
-    for(const [key,n] of Object.entries(b?.growth||{})){const [s,t]=key.split(':');if(['google','bing','chatgpt','google-business','youtube','pinterest'].includes(s)&&growthTag(t))sources[s]=(sources[s]||0)+(Number(n)||0);}
+    for(const [key,n] of Object.entries(b?.growth||{})){const [s,t]=key.split(':');if(growthChannel(s)!=='unknown'&&growthTag(t))sources[s]=(sources[s]||0)+(Number(n)||0);}
+    for(const [s,n] of Object.entries(b?.registrations||{}))if(growthChannel(s)!=='unknown')registrations[s]=(registrations[s]||0)+(Number(n)||0);
   }
   const leads=await crmLeadRows({role:'broker'}),inquiries={};
-  for(const l of leads){if(Date.parse(l.createdAt||'')<Date.now()-30*86400000||!Number.isFinite(Date.parse(l.createdAt||'')))continue;const f=[l.campaign?.first||l.campaign,l.campaign?.last].find(t=>['google','bing','chatgpt','google-business','youtube','pinterest'].includes(t?.utm_source));if(f)inquiries[f.utm_source]=(inquiries[f.utm_source]||0)+1;}
-  return {pages,sources,inquiries};
+  for(const l of leads){if(Date.parse(l.createdAt||'')<Date.now()-30*86400000||!Number.isFinite(Date.parse(l.createdAt||'')))continue;if(l.source==='account-signup')continue;const f=[l.campaign?.first||l.campaign,l.campaign?.last].find(t=>growthChannel(t?.utm_source)!=='unknown'&&growthTag(t?.utm_campaign));if(f)inquiries[f.utm_source]=(inquiries[f.utm_source]||0)+1;}
+  return {pages,sources,registrations,inquiries};
 }
 discovery.install({app,siteIsPrivate,requireSession,getSetting,setSetting,articlesPublic,growthReserve,growthDay,fetchListings:discoveryListings,accuracy:GROWTH_ACCURACY,credit:GROWTH_IDX_CREDIT,analytics:discoveryAnalytics,checkTemplate:growthCheckTemplate});
-require('./google-growth').install({app,siteIsPrivate,requireSession,getSetting,setSetting,growthReserve,growthDay,accuracy:GROWTH_ACCURACY,checkTemplate:growthCheckTemplate});
+// Spotlights use only the public Baldwin feed. No off-market or restricted data.
+function spotlightRow(r){
+  if(!r||!mlsCovered(r)||!mlsDisplayable(r)||isLeaseType(r.PropertyType))return null;
+  const addressVisible=r.InternetAddressDisplayYN!==false;
+  if(!addressVisible)return null;
+  const subtype=String(r.PropertySubType||'');
+  const house=r.PropertyType==='Residential'&&/^(single family(?: residence)?|single family residential)$/i.test(subtype);
+  const uncertain=growthIsNewBuild(r)||/under construction|to be built|estimated completion|proposed construction|rendering/i.test(String(r.PublicRemarks||'')+' '+String(r.PropertyCondition||''));
+  const media=Array.isArray(r.Media)?r.Media:[];
+  const photoCount=new Set(media.map(m=>typeof m==='string'?m:m?.MediaURL||m?.MediaUrl).filter(u=>typeof u==='string'&&u.startsWith('https:'))).size;
+  const key=String(r.ListingKey||'');
+  return {key,identity:growthHash(String(mlsDedupeKey(r)||key)),status:r.StandardStatus,house,addressVisible,constructionUncertain:uncertain,price:Number(r.ListPrice),beds:Number(r.BedroomsTotal)||0,baths:r.BathroomsFull!=null?Number(r.BathroomsFull)+0.5*(Number(r.BathroomsHalf)||0):Number(r.BathroomsTotalInteger)||0,sqft:Number(r.LivingArea)||0,address:String(r.UnparsedAddress||'')+', '+String(r.City||''),city:String(r.City||''),credit:listingCredit(r),photoCount,modified:String(r.ModificationTimestamp||'')};
+}
+async function spotlightCandidates(key){
+ const src=mlsSourceById('baldwin');if(!src)throw Error('MLS unavailable');
+ const filter=key?ACTIVE_ONLY+' and ListingKey eq '+bboQuote(key):ACTIVE_ONLY+" and PropertyType eq 'Residential' and ListPrice ge 250000";
+ const q=await mlsFetchOne(src,{$filter:mlsWithCounty(filter),$top:key?3:100,$orderby:'ModificationTimestamp desc'});
+ if(!q.ok)throw Error('MLS unavailable');
+ return q.rows.map(spotlightRow).filter(Boolean);
+}
+const spotlight=require('./spotlights').install({app,siteIsPrivate,requireSession,getSetting,setSetting,growthDay,accuracy:GROWTH_ACCURACY,credit:GROWTH_IDX_CREDIT,storage:supabase?.storage||null,bucket:process.env.BC_SPOTLIGHT_BUCKET||'',fetchCandidates:()=>spotlightCandidates(),fetchExact:async key=>(await spotlightCandidates(key)).find(r=>r.key===key)});
+require('./google-growth').install({app,siteIsPrivate,requireSession,getSetting,setSetting,growthReserve,growthDay,accuracy:GROWTH_ACCURACY,checkTemplate:growthCheckTemplate,verifySpotlight:spotlight.verify});
 
 app.get('/homes/:slug', async (req, res, next) => {
   const a = AREAS.find(x => x.slug === String(req.params.slug || '').toLowerCase());

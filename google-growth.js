@@ -86,7 +86,8 @@ function install(d){
   if(!await broker(req,res))return;
   if(!postOK(req)||!validVideo(req.body,accuracy,checkTemplate))return res.status(400).json({error:'Review all fields, accuracy disclaimer, rights and video settings. MP4 or WebM up to 8 MB.'});
   if(await siteIsPrivate())return res.status(409).json({error:'Website is private; publishing paused.'});
-  const v=req.body,media=Buffer.from(v.media,'base64'),mime=v.mime||'video/mp4',isVideo=mime==='video/mp4'?media.toString('ascii',4,8)==='ftyp':media.subarray(0,4).toString('hex')==='1a45dfa3';
+  const v=req.body;if(v.spotlightId){try{if(!d.verifySpotlight||!await d.verifySpotlight(v))return res.status(409).json({error:'Spotlight facts, date, destination or rights check failed. Rebuild or review the latest draft. Managed spotlight publishing must be immediate.'});}catch{return res.status(503).json({error:'Spotlight recheck unavailable; upload held.'});}}else if(d.verifySpotlight&&v.generatedDay)return res.status(409).json({error:'Daily video requires a current checked spotlight. Manually selected independent videos remain available.'});
+  const media=Buffer.from(v.media,'base64'),mime=v.mime||'video/mp4',isVideo=mime==='video/mp4'?media.toString('ascii',4,8)==='ftyp':media.subarray(0,4).toString('hex')==='1a45dfa3';
   if(media.length>8*1024*1024||media.length<32||!isVideo)return res.status(400).json({error:'Select an MP4 or WebM video up to 8 MB.'});
   if(v.generatedDay&&v.generatedDay!==growthDay())return res.status(409).json({error:'This draft is out of date. Prepare today’s draft again.'});
   const id=v.generatedDay?'daily:'+v.generatedDay:hash(media);let claimed=false;
@@ -97,7 +98,7 @@ function install(d){
    const loc=new URL(init.headers.get('location')||'https://invalid.invalid');if(!init.ok||loc.protocol!=='https:'||!['youtube.googleapis.com','www.googleapis.com'].includes(loc.hostname)||loc.username||loc.password||loc.port||!loc.pathname.startsWith('/upload/youtube/'))throw Error();
    const p=await json(loc.href,{method:'PUT',headers:{...bearer(t),'Content-Type':mime,'Content-Length':String(media.length)},body:media,signal:AbortSignal.timeout(90000)});
    if(!/^[a-zA-Z0-9_-]{11}$/.test(p.id||'')||p.snippet?.channelId!==CHANNEL)throw Error();
-   const value={state:'accepted',day:growthDay(),id:p.id,privacy:p.status?.privacyStatus||'unknown',publishAt:p.status?.publishAt||null,at:new Date().toISOString()};
+   const value={state:'accepted',day:growthDay(),id:p.id,privacy:p.status?.privacyStatus||'unknown',publishAt:p.status?.publishAt||null,at:new Date().toISOString(),...(v.spotlightId?{spotlightId:v.spotlightId,rightsEvidence:v.rightsEvidence,factsChecked:true,mediaHash:hash(media)}:{})};
    await setSetting('growthControl:youtubeLastUpload',value);await setSetting('growthDispatch:youtube:'+id,value);res.json(value);
   }catch{if(claimed){await setSetting('growthControl:youtubeLastUpload',{state:'needsReview',day:growthDay(),at:new Date().toISOString()});await setSetting('growthDispatch:youtube:'+id,{state:'needsReview'});}res.status(503).json({error:'Upload not confirmed. Check YouTube Studio; automatic retry is disabled.'});}
  });

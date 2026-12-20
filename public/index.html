@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v471">
+<meta name="build" content="index-v472">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -2132,6 +2132,16 @@ header.stuck .nav-agent:hover{color:var(--gold-deep) !important}
   </div>
 </section>
 
+<section id="bc-discover-spotlight" style="max-width:1180px;margin:48px auto;padding:0 22px">
+<style>#bc-discover-spotlight .spot-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}#bc-discover-spotlight a.spot-card{display:flex;flex-direction:column;min-height:210px;padding:24px;text-decoration:none;border:1px solid #ded9cb;border-radius:12px;background:#fff;color:#19334d;transition:box-shadow .2s}#bc-discover-spotlight .spot-card:hover{box-shadow:0 8px 22px #132b4520}#bc-discover-spotlight .spot-first{background:#102e4b!important;color:#fff!important}#bc-discover-spotlight .spot-card b{font:400 25px Georgia,serif;line-height:1.2;margin:12px 0}#bc-discover-spotlight .spot-card small{font:600 11px system-ui;letter-spacing:.12em;text-transform:uppercase;color:#977238}#bc-discover-spotlight .spot-first small{color:#e3c586}#bc-discover-spotlight .spot-card span{font:14px/1.5 system-ui;flex:1}#bc-discover-spotlight .spot-card strong{margin-top:14px;font:600 14px system-ui} @media(max-width:850px){#bc-discover-spotlight .spot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:490px){#bc-discover-spotlight .spot-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}#bc-discover-spotlight a.spot-card{padding:12px;min-height:174px}#bc-discover-spotlight .spot-card b{font-size:19px}#bc-discover-spotlight .spot-card span{font-size:12px}#bc-discover-spotlight .spot-card strong{font-size:12px}}</style>
+<h2 style="font:400 clamp(27px,4vw,42px) Georgia,serif;margin:0 0 10px">Discover your next chapter.</h2><p style="margin:0 0 20px">Explore the homes, communities and builders shaping coastal Alabama.</p>
+<div class="spot-grid">
+<a class="spot-card spot-first" href="/discover/north-hills-at-fairhope"><small>Community spotlight</small><b>North Hills at Fairhope</b><span>Explore the builder guild and custom home possibilities.</span><strong>Explore the community →</strong></a>
+<a class="spot-card" href="/discover/new-construction"><small>New construction</small><b>New homes &amp; incentives</b><span>Compare current homes and ask about written builder incentives.</span><strong>Explore new builds →</strong></a>
+<a class="spot-card" href="/discover/luxury-homes"><small>Luxury collection</small><b>Remarkable coastal homes</b><span>Explore estates and distinctive homes priced from $1 million.</span><strong>View luxury homes →</strong></a>
+<a class="spot-card" href="/discover/custom-builders"><small>Custom homes</small><b>Build your dream home</b><span>Compare builders and learn about the process from lot to keys.</span><strong>Meet the builders →</strong></a></div>
+<div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:20px"><a class="btn-sm" href="/discover/builder-incentives">Potential builder incentives →</a><a class="btn-sm" href="/discover/sell-your-home">What's my home worth? →</a><a class="btn-sm" href="/discover">All buyer &amp; seller resources →</a></div></section>
+
 <div class="section" id="listings">
 <div class="welcome-banner" id="welcome-banner">
 <div class="msg"><strong id="welcome-name">Welcome back!</strong><br>Questions about a home, or ready to schedule a showing? I'm here to help.</div>
@@ -2682,7 +2692,7 @@ document.addEventListener('DOMContentLoaded', () => {
   </div>
 </section>
 
-<section style="max-width:1180px;margin:36px auto;padding:0 22px"><h2 style="font-family:Georgia,serif;font-size:clamp(24px,4vw,37px);margin:0 0 12px">Find your next move</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px"><a class="btn-sm" style="display:block;padding:18px;border:1px solid #c6a35c;text-decoration:none" href="/discover/new-construction">New construction →</a><a class="btn-sm" style="display:block;padding:18px;border:1px solid #c6a35c;text-decoration:none" href="/discover/builder-incentives">Builder incentives →</a><a class="btn-sm" style="display:block;padding:18px;border:1px solid #c6a35c;text-decoration:none" href="/discover/sell-your-home">What's my home worth? →</a><a class="btn-sm" style="display:block;padding:18px;border:1px solid #c6a35c;text-decoration:none" href="/discover">All buyer &amp; seller resources →</a></div></section>
+
 <section class="about" id="about">
   <div class="about-grid">
     <div class="about-photo rv">
@@ -5716,7 +5726,7 @@ async function slAccount(ev){
   try{
     const r = await fetch(making ? '/api/client/signup' : '/api/client/login', {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify(making ? { name: name.trim(), email, password } : { email, password }) });
+      body: JSON.stringify(making ? { name: name.trim(), email, password, campaign:typeof getCampaign==='function'?getCampaign():null } : { email, password }) });
     const j = await r.json();
     if(!r.ok) throw new Error(j.error || (making ? "Couldn't create the account." : "Couldn't sign in."));
     currentClient = j.client;
@@ -6393,7 +6403,7 @@ const name = document.getElementById('su-name').value.trim();
 const email = document.getElementById('su-email').value.trim();
 const password = document.getElementById('su-password').value;
 try{
-const res = await fetch('/api/client/signup', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name,email,password})});
+const res = await fetch('/api/client/signup', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name,email,password,campaign:typeof getCampaign==='function'?getCampaign():null})});
 const data = await res.json();
 if(!res.ok){ showToast(data.error || "Couldn't create account."); return; }
 currentClient = data.client;
@@ -6799,7 +6809,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v471';
+window.BUILD = 'index-v472';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -24514,25 +24524,11 @@ async function bcLoadDiscovery(){
  const box=document.getElementById('bc-discovery'),owner=currentAgent?.id;if(!box||currentAgent.role!=='broker')return;
  try{
   const r=await fetch('/api/crm/discovery');if(!r.ok)throw Error();const d=await r.json();if(!box.isConnected||owner!==currentAgent?.id)return;
-  const n=Object.values(d.views?.pages||{}).reduce((a,b)=>a+Number(b||0),0),sources=['google','bing','chatgpt','google-business','youtube','pinterest'];
-  box.innerHTML='<h3>Search &amp; Discovery</h3><div class="bc-metrics"><div class="bc-metric"><b>'+Number(d.pages)+'</b><small>Resource pages</small></div><div class="bc-metric"><b>'+n+'</b><small>Resource page views · 30 days</small></div></div><p>IndexNow: '+(d.indexnow?.accepted?'Submission accepted (not proof of indexing)':d.indexnow?'Last submission not accepted; automatic daily retry':'Waiting for first submission')+(d.indexnow?.at?' · '+bcDate(d.indexnow.at):'')+'</p><div class="bc-actions"><a class="btn-sm" href="/discover" target="_blank">Open resource center</a><a class="btn-sm" href="https://search.google.com/search-console" target="_blank" rel="noopener">Google Search Console</a><a class="btn-sm" href="https://www.bing.com/webmasters" target="_blank" rel="noopener">Bing Webmaster Tools</a><a class="btn-sm" href="https://bamacoast.com/sitemap.xml" target="_blank" rel="noopener">Sitemap</a></div><details><summary>Search traffic &amp; CRM inquiries (30 days)</summary><small>Tagged site views and recorded CRM inquiries, not confirmed rankings or unique people. Untagged referrals may not be attributed.</small>'+sources.map(s=>'<div class="bc-row">'+bcSafe(s)+' · '+Number(d.views?.sources?.[s]||0)+' tagged views · '+Number(d.views?.inquiries?.[s]||0)+' inquiries</div>').join('')+'</details><details><summary>Today’s Google Business / YouTube / Pinterest drafts</summary><small>Manual publishing until platform access and permissions are verified. Content is prepared daily; no ads or fees.</small>'+(d.external||[]).map((x,i)=>'<div class="bc-row"><b>'+bcSafe(x.channel)+'</b><p>'+bcSafe(x.title)+'</p><button class="btn-sm" data-disc-copy="'+i+'">Copy checked post &amp; link</button>'+(x.script?'<button class="btn-sm" data-disc-script="'+i+'">Copy video outline</button>':'')+'</div>').join('')+'<div class="bc-actions"><a class="btn-sm" href="https://business.google.com/" target="_blank" rel="noopener">Google Business</a><a class="btn-sm" href="https://studio.youtube.com/" target="_blank" rel="noopener">YouTube Studio</a><a class="btn-sm" href="https://www.pinterest.com/" target="_blank" rel="noopener">Pinterest</a></div></details><small>ChatGPT search: crawl eligible when site is public. Search Console property and business profile exist; API authorization is separate.</small>';
+  const n=Object.values(d.views?.pages||{}).reduce((a,b)=>a+Number(b||0),0),sources=['facebook','tiktok','google','bing','chatgpt','google-business','youtube','pinterest','newsletter','direct'];
+  box.innerHTML='<h3>Search &amp; Discovery</h3><div class="bc-metrics"><div class="bc-metric"><b>'+Number(d.pages)+'</b><small>Resource pages</small></div><div class="bc-metric"><b>'+n+'</b><small>Resource page views · 30 days</small></div></div><p>IndexNow: '+(d.indexnow?.accepted?'Submission accepted (not proof of indexing)':d.indexnow?'Last submission not accepted; automatic daily retry':'Waiting for first submission')+(d.indexnow?.at?' · '+bcDate(d.indexnow.at):'')+'</p><div class="bc-actions"><a class="btn-sm" href="/discover" target="_blank">Open resource center</a><a class="btn-sm" href="https://search.google.com/search-console" target="_blank" rel="noopener">Google Search Console</a><a class="btn-sm" href="https://www.bing.com/webmasters" target="_blank" rel="noopener">Bing Webmaster Tools</a><a class="btn-sm" href="https://bamacoast.com/sitemap.xml" target="_blank" rel="noopener">Sitemap</a></div><details><summary>Search traffic &amp; CRM inquiries (30 days)</summary><small>Tagged site views, successful account registrations and recorded inquiries in the last 30 days. Views are not unique people. Untagged referrals may not be attributed.</small>'+sources.map(s=>'<div class="bc-row">'+bcSafe(s)+' · '+Number(d.views?.sources?.[s]||0)+' tagged views · '+Number(d.views?.registrations?.[s]||0)+' registrations · '+Number(d.views?.inquiries?.[s]||0)+' inquiries</div>').join('')+'</details><details><summary>Today’s Google Business / YouTube / Pinterest drafts</summary><small>Manual publishing until platform access and permissions are verified. Content is prepared daily; no ads or fees.</small>'+(d.external||[]).map((x,i)=>'<div class="bc-row"><b>'+bcSafe(x.channel)+'</b><p>'+bcSafe(x.title)+'</p><button class="btn-sm" data-disc-copy="'+i+'">Copy checked post &amp; link</button>'+(x.script?'<button class="btn-sm" data-disc-script="'+i+'">Copy video outline</button>':'')+'</div>').join('')+'<div class="bc-actions"><a class="btn-sm" href="https://business.google.com/" target="_blank" rel="noopener">Google Business</a><a class="btn-sm" href="https://studio.youtube.com/" target="_blank" rel="noopener">YouTube Studio</a><a class="btn-sm" href="https://www.pinterest.com/" target="_blank" rel="noopener">Pinterest</a></div></details><small>ChatGPT search: crawl eligible when site is public. Search Console property and business profile exist; API authorization is separate.</small>';
   box.querySelectorAll('[data-disc-copy]').forEach(b=>b.onclick=()=>bcGrowthCopy(d.external[Number(b.dataset.discCopy)].copy));
   box.querySelectorAll('[data-disc-script]').forEach(b=>b.onclick=()=>bcGrowthCopy(d.external[Number(b.dataset.discScript)].script));
  }catch{if(box.isConnected)box.innerHTML='<h3>Search &amp; Discovery</h3><p>Status temporarily unavailable.</p><button class="btn-sm" onclick="bcLoadDiscovery()">Retry</button>';}
-}
-async function bcMakeYouTubeVideo(draft,accuracy){
- if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream)throw Error('This browser cannot prepare a video. Upload your own MP4 or WebM instead.');
- const mime=['video/webm;codecs=vp8','video/webm','video/mp4'].find(x=>MediaRecorder.isTypeSupported(x));
- if(!mime)throw Error('No supported video recorder in this browser.');
- const canvas=document.createElement('canvas');canvas.width=720;canvas.height=1280;const ctx=canvas.getContext('2d');
- const body=draft.copy.split(' Explore resources or request personalized help:')[0].replace(draft.title+' — ','');
- const split=body.match(/[^.!?]+[.!?]?/g)||[body];const groups=split.map(x=>x.trim()).filter(Boolean);
- const cards=[{head:draft.title,body:'A quick guide for Alabama Gulf Coast buyers and sellers.'},{head:'What to check',body:groups.slice(0,2).join(' ')},{head:'Before you decide',body:groups.slice(2).join(' ')||'Request personalized guidance based on your plans. Verify all terms independently.'},{head:'Explore BamaCoast.com',body:accuracy}];
- function drawText(text,x,y,width,size,lineHeight,limit){ctx.font='600 '+size+'px system-ui, sans-serif';const words=text.split(/\s+/),lines=[];let row='';for(const w of words){if(row&&ctx.measureText(row+' '+w).width>width){lines.push(row);row=w;}else row+=(row?' ':'')+w;}if(row)lines.push(row);if(lines.length>limit)throw Error('Text is too long for the video preview. Upload your own video.');for(let i=0;i<lines.length;i++)ctx.fillText(lines[i],x,y+i*lineHeight);}
- function paint(card){const g=ctx.createLinearGradient(0,0,720,1280);g.addColorStop(0,'#112c48');g.addColorStop(1,'#1e5276');ctx.fillStyle=g;ctx.fillRect(0,0,720,1280);ctx.fillStyle='#d4b26b';ctx.fillRect(55,105,180,7);ctx.font='600 27px system-ui';ctx.fillText('BAMACOAST.COM',55,83);ctx.fillStyle='#fff';drawText(card.head,55,270,610,50,65,5);ctx.fillStyle='#e2edf6';drawText(card.body,55,620,610,29,40,11);ctx.fillStyle='#d4b26b';ctx.fillRect(55,1100,610,2);ctx.fillStyle='#fff';ctx.font='600 24px system-ui';ctx.fillText('Jimmy Thies  |  251-229-3216',55,1150);ctx.font='500 21px system-ui';ctx.fillText('Avani & Co Real Estate | Southern Sands',55,1190);}
- for(const card of cards)paint(card);paint(cards[0]);const stream=canvas.captureStream(12),chunks=[];
- const recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:900000});
- try{return await new Promise((resolve,reject)=>{recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};recorder.onerror=()=>reject(Error('Video recording failed.'));recorder.onstop=()=>resolve(new File(chunks,'bamacoast-today.'+(mime.includes('webm')?'webm':'mp4'),{type:mime.includes('webm')?'video/webm':'video/mp4'}));const start=performance.now(),duration=cards.length*6000;recorder.start();const tick=setInterval(()=>{if(recorder.state!=='recording'){clearInterval(tick);return;}const elapsed=performance.now()-start;paint(cards[Math.min(cards.length-1,Math.floor(elapsed/6000))]);ctx.fillStyle='#d4b26b';ctx.fillRect(55,1232,610*Math.min(1,elapsed/duration),3);if(elapsed>=duration){clearInterval(tick);setTimeout(()=>{if(recorder.state==='recording')recorder.stop();},150);}},125);});}finally{stream.getTracks().forEach(t=>t.stop());}
 }
 async function bcLoadGoogle(){
  const box=document.getElementById('bc-google'),owner=currentAgent?.id;if(!box||currentAgent?.role!=='broker')return;
@@ -24552,8 +24548,18 @@ async function bcLoadGoogle(){
   form.elements.file.onchange=()=>{prepared=null;generatedDay=null;preview(form.elements.file.files[0]);};
   const generate=box.querySelector('[data-yt-generate]'),notice=box.querySelector('[data-yt-ready]');
   if(d.lastUpload?.day===d.day){generate.textContent='Today’s upload already attempted';generate.disabled=true;notice.textContent='Check YouTube Studio before attempting another daily video.';}
-  generate.onclick=()=>run(async()=>{generate.disabled=true;notice.textContent='Preparing today’s original text video (about 24 seconds)…';try{const rr=await fetch('/api/crm/discovery');if(!rr.ok)throw Error('Could not load the daily draft.');const draft=(await rr.json()).external.find(x=>x.channel==='youtube');if(!draft)throw Error('No checked draft is ready today.');const file=await bcMakeYouTubeVideo(draft,d.accuracy);if(!box.isConnected||owner!==currentAgent?.id)return;prepared=file;generatedDay=d.day;form.elements.file.value='';form.elements.title.value=draft.title;form.elements.description.value=draft.copy;form.elements.privacy.value='public';form.elements.kids.value='no';form.elements.synthetic.value='no';form.elements.approved.checked=false;preview(file);notice.textContent='Video ready. Watch it, verify the content and approve publishing below.';}finally{generate.disabled=false;}});
-  form.onsubmit=async e=>{e.preventDefault();const f=form.elements,button=form.querySelector('button[type=submit]');button.disabled=true;await run(async()=>{const file=prepared||f.file.files[0];if(!file||file.size>8*1024*1024)throw Error('Choose an MP4 or WebM no larger than 8 MB.');if(!f.description.value.includes(d.accuracy))throw Error('Keep the accuracy disclaimer.');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});const result=await post('youtube/upload',{title:f.title.value,description:f.description.value,privacy:f.privacy.value,publishAt:f.publishAt.value?new Date(f.publishAt.value).toISOString():null,madeForKids:f.kids.value==='yes',synthetic:f.synthetic.value==='yes',approved:f.approved.checked,generatedDay,mime:file.type||'video/mp4',media:data});if(previewURL)URL.revokeObjectURL(previewURL);alert('YouTube accepted the video. Check its visibility and schedule in YouTube Studio.');await bcLoadGoogle();});button.disabled=false;};
+  let spotlightId=null;generate.textContent='Review today’s spotlight';
+  const rights=document.createElement('label');rights.textContent='Photo/video usage permission or license evidence (required for public spotlight)';const evidence=document.createElement('textarea');evidence.name='rightsEvidence';evidence.maxLength=500;rights.append(evidence);form.insertBefore(rights,form.querySelector('button[type=submit]'));
+  const savePreview=document.createElement('button');savePreview.type='button';savePreview.className='btn-sm';savePreview.textContent='Save video privately in CRM';form.insertBefore(savePreview,form.querySelector('button[type=submit]'));
+  const facts=document.createElement('label');const checked=document.createElement('input');checked.type='checkbox';checked.name='factsChecked';facts.append(checked,document.createTextNode(' I verified the facts, photo rights, playback, QR code and destination for this exact preview.'));form.insertBefore(facts,form.querySelector('button[type=submit]'));
+  generate.onclick=()=>run(async()=>{generate.disabled=true;notice.textContent='Checking today’s active spotlight topic…';try{const rr=await fetch('/api/crm/spotlights');if(!rr.ok)throw Error('Could not load today’s spotlight.');const q=(await rr.json()).spotlight;if(!q)throw Error('No verified topic is ready.');if(!box.isConnected||owner!==currentAgent?.id)return;
+   spotlightId=q.id;generatedDay=q.day;prepared=null;form.elements.file.value='';form.querySelector('[data-yt-preview]').style.display='none';form.elements.title.value=q.title;form.elements.description.value=q.description;form.elements.privacy.value='private';form.elements.kids.value='no';form.elements.synthetic.value='yes';form.elements.approved.checked=false;checked.checked=false;evidence.value='';
+   notice.textContent='Topic ready: '+q.title+'. Attach the photo-led video from your daily spotlight review. Check facts and usage rights before publishing. No text-only fallback and no automatic upload.';
+   const saved=await fetch('/api/crm/spotlights/preview');if(saved.ok){const blob=await saved.blob();if(blob.size>0&&blob.size<=8*1024*1024&&owner===currentAgent?.id&&box.isConnected){prepared=new File([blob],'spotlight.'+(blob.type==='video/webm'?'webm':'mp4'),{type:blob.type});preview(prepared);notice.textContent='Private spotlight preview ready. Watch it and approve only after checking the facts and photo rights.';}}
+  }finally{generate.disabled=false;}});
+  form.elements.file.onchange=()=>{prepared=null;form.elements.approved.checked=false;checked.checked=false;preview(form.elements.file.files[0]);};
+  savePreview.onclick=()=>run(async()=>{if(!spotlightId)throw Error('Load today’s spotlight first.');const file=prepared||form.elements.file.files[0];if(!file||file.size>8*1024*1024)throw Error('Choose a compatible video under 8 MB.');const media=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});const r=await fetch('/api/crm/spotlights/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({spotlightId,mime:file.type,media})});if(!r.ok){const d=await r.json().catch(()=>({}));throw Error(d.error||'Private preview storage unavailable.');}notice.textContent='Saved privately. No video was published.';});
+  form.onsubmit=async e=>{e.preventDefault();const f=form.elements,button=form.querySelector('button[type=submit]');button.disabled=true;await run(async()=>{const file=prepared||f.file.files[0];if(!file||file.size>8*1024*1024)throw Error('Choose an MP4 or WebM no larger than 8 MB.');if(!f.description.value.includes(d.accuracy))throw Error('Keep the accuracy disclaimer.');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});const result=await post('youtube/upload',{title:f.title.value,description:f.description.value,privacy:f.privacy.value,publishAt:f.publishAt.value?new Date(f.publishAt.value).toISOString():null,madeForKids:f.kids.value==='yes',synthetic:f.synthetic.value==='yes',approved:f.approved.checked,generatedDay,spotlightId,rightsEvidence:evidence.value,factsChecked:checked.checked,mime:file.type||'video/mp4',media:data});if(previewURL)URL.revokeObjectURL(previewURL);alert('YouTube accepted the video. Check its visibility and schedule in YouTube Studio.');await bcLoadGoogle();});button.disabled=false;};
  }
  }catch{if(box.isConnected)box.textContent='Google integration status temporarily unavailable.';}
 }
@@ -29281,12 +29287,13 @@ const QZ_TOWNS = ['Gulf Shores','Orange Beach','Fort Morgan','Fairhope','Foley',
 
 let qzPath = 'buy', qzStep = 0, qzA = {}, qzCash = false;
 
-async function qzOpen(path){
+async function qzOpen(path, initialCity){
   /* \u26a0 'cash' is the seller path wearing different words. One funnel, so the address,
      timeline and situation questions cannot drift apart from the valuation version. */
   qzCash = (path === 'cash');
   qzPath = (path === 'sell' || path === 'cash') ? 'sell' : 'buy';
   qzStep = 0; qzA = {};
+  if(qzPath==='buy'&&QZ_TOWNS.includes(initialCity))qzA.cities=[initialCity];
   /* \u26a0 Overlay FIRST, then fetch. Awaiting before this made the button feel dead on
      a slow connection \u2014 nothing happened until the request came back. The panel
      opens on the click, and the questions paint a moment later. */
@@ -29681,7 +29688,7 @@ function qzCheckQuery(){
     const p = new URLSearchParams(location.search);
     const q = (p.get('q') || '').toLowerCase();
     if(q !== 'buy' && q !== 'sell') return;
-    setTimeout(() => qzOpen(q), 420);
+    const city=p.get('city')||'';setTimeout(() => qzOpen(q,city), 420);p.delete('city');
     p.delete('q');
     const rest = p.toString();
     history.replaceState({}, '', location.pathname + (rest ? '?' + rest : ''));
