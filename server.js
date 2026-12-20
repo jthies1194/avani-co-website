@@ -23,6 +23,7 @@ const crypto = require('crypto');
 const express = require('express');
 const path = require('path');
 const growthVisuals = require('./growth-visuals');
+const growthFresh = require('./growth-fresh-photos');
 const fs = require('fs');   /* reads the app shell for direct listing URLs */
 const { createClient } = require('@supabase/supabase-js');
 
@@ -224,7 +225,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v273';
+const SERVER_VERSION = 'v274';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -10209,7 +10210,7 @@ async function growthPrepareLink(data,d,sess,{social=false,visual=null}={}){
  url.searchParams.set('utm_source','facebook');url.searchParams.set('utm_medium','organic_social');url.searchParams.set('utm_campaign',campaign);
  const link=url.href,contact=(sess.name||BROKERAGE_NAME)+' | '+BROKERAGE_NAME+' | '+BROKERAGE_PHONE;
  const cta=d.id==='seller'?'Want to know where your home fits? Ask me for a personalized market comparison.':d.id==='incentives'||d.id==='incentive-education'?'Ask me which incentives are available and whether you qualify.':d.id==='construction'||d.id==='build-education'?'Want to compare builders, floor plans and completion dates? I can help.':'Which one would you tour first? Open the photos, save your favorites, and register for a personalized search.';
- const copy=hook+'\n\n'+cta+'\n'+link+'\n\n'+contact+'\n'+(rows.length?GROWTH_IDX_CREDIT+'\n':'')+(rows.length&&(visual||growthVisuals.choose(d.id))?growthVisuals.LABEL+'\n':'')+GROWTH_SOCIAL_ACCURACY;
+ const copy=hook+'\n\n'+cta+'\n'+link+'\n\n'+contact+'\n'+(rows.length?GROWTH_IDX_CREDIT+'\n':'')+(rows.length&&(visual||growthVisuals.choose(d.id))?(visual?.pageId?growthFresh.credit(visual)+' '+visual.licenseUrl:growthVisuals.LABEL)+'\n':'')+GROWTH_SOCIAL_ACCURACY;
  growthValidatePublic(copy,link,!!rows.length);
  const tik=new URL(link);tik.searchParams.set('utm_source','tiktok');
  const tiktok={caption:hook+' '+cta+' Visit BamaCoast.com.\n'+contact+'\n'+(rows.length?GROWTH_IDX_CREDIT+'\n':'')+GROWTH_SOCIAL_ACCURACY+'\n#BamaCoast #AlabamaRealEstate #GulfCoastRealEstate',script:'0–5s: '+hook+'\n5–20s: Explain one helpful point with permitted footage.\n20–30s: '+cta+' Visit BamaCoast.com.\nEnd card and caption: '+contact+' | '+GROWTH_SOCIAL_ACCURACY,link:tik.href};
@@ -10285,19 +10286,43 @@ async function growthFacebook(day,broker,slot='morning'){
  const prior=await supabase.from(KV_TABLE).select('key,value').ilike('key','growthDispatch:facebook:%').order('key',{ascending:false}).limit(100);
  if(prior.error)throw Error('Could not read photo history.');
  const history=(prior.data||[]).map(x=>x.value).filter(x=>x?.imageId).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
- let actual=choice.id,post,visual=growthVisuals.choose(actual,history);
- try{post=await growthPrepareLink(data,choice,{agentId:broker.id,name:broker.name},{social:true,visual});}
- catch(e){const fallback=ready.find(d=>d.id===(slot==='afternoon'?'incentive-education':'seller'));if(!fallback||fallback.id===actual)throw e;actual=fallback.id;visual=growthVisuals.choose(actual,history);post=await growthPrepareLink(data,fallback,{agentId:broker.id,name:broker.name},{social:true,visual});}
+ const seen=async key=>!!(await readCampaignSetting('growthPhotoSeen:'+key,null));
+ // Search live licensed photographs first; the seven original pictures are
+ // one-use reserves, never an indefinitely rotating default.
+ const choices=[choice,...['construction','luxury','local','buyer','seller'].map(k=>ready.find(x=>x.id===k)).filter(x=>x&&x.id!==choice.id)].filter(Boolean);
+ let actual=null,post=null,visual=null;
+ for(const d of choices.slice(0,3)){
+   const offset=(Math.floor(Date.parse(day+'T12:00:00Z')/86400000)%10)*10;
+   visual=await growthFresh.discover({topic:d.id,city:growthCity(day),history,seen,offset:0});
+   // Offset is used after the first page yields no new matches, to discover
+   // additional photos over time; requests remain bounded.
+   if(!visual&&offset&&history.some(h=>h.pageId))visual=await growthFresh.discover({topic:d.id,city:growthCity(day),history,seen,offset});
+   if(!visual){
+    const v=growthVisuals.choose(d.id,history);
+    if(v&&!history.some(h=>h.imageId===v.id)&&!await seen('static:'+v.id))visual=v;
+   }
+   if(!visual)continue;
+   if(visual.pageId){
+    const {bytes,...record}=visual;
+    if(!await setSetting('growthPhoto:'+visual.id,record))throw Error('Photo provenance could not be saved.');
+   }
+   try{post=await growthPrepareLink(data,d,{agentId:broker.id,name:broker.name},{social:true,visual});actual=d.id;break;}catch(e){visual=null;}
+ }
+ if(!post||!visual)throw Error('No fresh verified photograph and matching listings.');
  const {link,copy:message}=post;
  if(!new URL(link).pathname.startsWith('/list/'))return;
  growthValidatePublic(message,link,message.includes(GROWTH_IDX_CREDIT));
  await growthVisuals.preflight({link,origin:PUBLIC_ORIGIN,visual,expectedCount:post.expectedCount,expectedSnapshot:post.expectedSnapshot});
  if(await siteIsPrivate()||!(await growthControl()).facebook)return;
- if(!await setSetting('growthControl:lastPreflight:'+slot,{state:'passed',topic:actual,imageId:visual.id,at:new Date().toISOString()}))throw Error('Could not save preflight.');
+ // Atomic unique reservations survive restarts and protect against duplicate
+ // source pages or identical files in concurrent scheduler processes.
+ const used=visual.pageId?['page:'+visual.pageId,'sha:'+visual.sha]:['static:'+visual.id];
+ for(const k of used)if(!await growthReserve('growthPhotoSeen:'+k,{imageId:visual.id}))throw Error('Preview photo previously reserved.');
+ if(!await setSetting('growthControl:lastPreflight:'+slot,{state:'passed',topic:actual,imageId:visual.id,source:visual.pageId?'commons':'original',at:new Date().toISOString()}))throw Error('Could not save preflight.');
  await growthDelivery(dispatch,async()=>{
   const r=await fetch(api+'/'+id+'/feed',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({message,link}),redirect:'error',signal:AbortSignal.timeout(15000)});
   if(!r.ok||!(await r.json()).id)throw Error('Post not confirmed.');
- },{imageId:visual.id,topic:actual});
+ },{imageId:visual.id,topic:actual,collection:link,pageId:visual.pageId||null,fingerprint:visual.fingerprint||null,source:visual.pageId?'commons':'original'});
 }
 let growthConfirmCount={day:'',n:0};
 function growthSubPage(msg,action){
@@ -10505,7 +10530,7 @@ async function growthAutoSweep(){
   if(cfg.engagement&&!await siteIsPrivate())await growthEngagement(broker).catch(()=>{});
   if(growthHour()<8)return;
   if(cfg.guides&&!await siteIsPrivate())await growthPublishGuide(day);
-  if(cfg.facebook&&!await siteIsPrivate()){await growthFacebook(day,broker).catch(()=>setSetting('growthControl:lastPreflight:morning',{state:'held',at:new Date().toISOString()}));if(growthHour()>=15&&growthCalendar(day,1)[0].extra)await growthFacebook(day,broker,'afternoon').catch(()=>setSetting('growthControl:lastPreflight:afternoon',{state:'held',at:new Date().toISOString()}));}
+  if(cfg.facebook&&!await siteIsPrivate()){await growthFacebook(day,broker).catch(()=>setSetting('growthControl:lastPreflight:morning',{state:'held',at:new Date().toISOString()}));if((growthHour()>=15||day==='2026-12-20')&&growthCalendar(day,1)[0].extra)await growthFacebook(day,broker,'afternoon').catch(()=>setSetting('growthControl:lastPreflight:afternoon',{state:'held',at:new Date().toISOString()}));}
   if(cfg.newsletter&&!await siteIsPrivate())await growthNewsletter(day,broker);
   if(cfg.digest&&mailer&&broker.email){
    const data=await growthRefresh(),key='growthDispatch:digest:'+day;
@@ -10516,7 +10541,7 @@ async function growthAutoSweep(){
  }catch(e){console.error('[growth automation] sweep failed');}finally{growthAutoRunning=false;}
 }
 const growthAutoTimer=setInterval(()=>{growthAutoSweep().catch(()=>{});},30*60000);growthAutoTimer.unref?.();
-const growthAutoStart=setTimeout(()=>{growthAutoSweep().catch(()=>{});},90000);growthAutoStart.unref?.();
+const growthAutoStart=setTimeout(()=>{growthAutoSweep().catch(()=>{});},growthDay()==='2026-12-20'?15000:90000);growthAutoStart.unref?.();
 app.get('/api/crm/growth-social-summary',async(req,res)=>{
  res.set('Cache-Control','no-store');const sess=await requireSession(req,res);if(!sess)return;if(sess.role!=='broker')return res.status(403).json({error:'Broker only.'});
  try{const broker=await growthBroker(),status=(await getSetting('growthControl:engagement:'+(process.env.META_PAGE_ID||'')))?.status||null;
@@ -15144,7 +15169,30 @@ async function listCriteria(keys) {
    firm-only credit, the full IDX disclaimer, and public statuses only for a
    visitor who is not signed in. */
 // Photo-led previews, original illustrative images rather than unlicensed MLS copies.
-app.get('/growth-photo/:file',(req,res)=>{
+// Read-only, bounded source health check: no collections, reservations or
+// posting. Cached for an hour to avoid repetitive provider traffic.
+let growthSourceCheck=null,growthSourceCheckAt=0;
+app.get('/growth-photo-source-check',async(req,res)=>{
+ if(!growthSourceCheck||Date.now()-growthSourceCheckAt>3600000){
+  growthSourceCheckAt=Date.now();
+  growthSourceCheck=(async()=>{
+   const v=await growthFresh.discover({topic:'local',city:'gulf-shores',seen:async()=>false});
+   return v?{ok:true,source:'Wikimedia Commons',title:v.title,license:v.license,width:v.width,height:v.height,sourceUrl:v.sourceUrl}:{ok:false,source:'Wikimedia Commons',message:'No eligible source image returned.'};
+  })().catch(()=>({ok:false,source:'Wikimedia Commons',message:'Discovery unavailable.'}));
+ }
+ res.set('Cache-Control','no-store');res.json(await growthSourceCheck);
+});
+app.get('/growth-photo/:file',async(req,res)=>{
+ const dynamic=/^(commons-[a-f0-9]{64})\.jpg$/.exec(req.params.file);
+ if(dynamic){
+  try{
+   const rec=await getSetting('growthPhoto:'+dynamic[1]);
+   if(!rec||rec.id!==dynamic[1])return res.sendStatus(404);
+   const v=await growthFresh.retrieve(rec);
+   res.set('Cache-Control','public, max-age=31536000, immutable');
+   return res.type('jpeg').send(v.bytes);
+  }catch{return res.sendStatus(404);}
+ }
  const m=/^([a-z]+)-([a-f0-9]{12})\.jpg$/.exec(req.params.file);
  const v=m&&growthVisuals.image(m[1]);
  if(!v||m[2]!==v.sha.slice(0,12))return res.sendStatus(404);
@@ -15218,8 +15266,10 @@ app.get('/list/:id', async (req, res, next) => {
   const canon = `${origin}/list/${rec.id}`;
   const title = rec.label || (rows.length === 1 ? 'A home for you' : `${rows.length} homes for you`);
   const by = rec.agentName ? ` from ${rec.agentName}` : '';
-  const card=rec.socialCard&&(rec.socialImage?growthVisuals.image(rec.socialImage):growthVisuals.image('coastal'));
-  const desc = rows.length && rec.socialCard ? rows.length+' active selections. Compare real listing photos, prices and details; save favorites and request a showing. '+(card?growthVisuals.LABEL:'') : rows.length
+  const dynamicCard=rec.socialCard&&/^commons-[a-f0-9]{64}$/.test(rec.socialImage||'')?growthFresh.meta(await getSetting('growthPhoto:'+rec.socialImage)):null;
+ const card=rec.socialCard&&(dynamicCard|| (rec.socialImage?growthVisuals.image(rec.socialImage):growthVisuals.image('coastal')));
+ const cardLabel=dynamicCard?growthFresh.LABEL:growthVisuals.LABEL;
+  const desc = rows.length && rec.socialCard ? rows.length+' active selections. Compare real listing photos, prices and details; save favorites and request a showing. '+(card?cardLabel:'') : rows.length
     ? rows.slice(0, 3).map(r => r.UnparsedAddress).filter(Boolean).join(' · ')
       + (rows.length > 3 ? ` and ${rows.length - 3} more` : '')
     : 'These homes are no longer available.';
@@ -15235,7 +15285,7 @@ app.get('/list/:id', async (req, res, next) => {
 <meta property="og:title" content="${e(title)}${e(by)}">
 <meta property="og:description" content="${e(desc)}">
 <meta property="og:url" content="${e(canon)}">
-${hero ? `<meta property="og:image" content="${e(hero)}">${card?'<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="'+growthVisuals.LABEL+'">':''}` : ''}
+${hero ? `<meta property="og:image" content="${e(hero)}">${card?'<meta property="og:image:width" content="'+(dynamicCard?dynamicCard.width:1200)+'"><meta property="og:image:height" content="'+(dynamicCard?dynamicCard.height:630)+'"><meta property="og:image:alt" content="'+e(cardLabel)+'">':''}` : ''}
 <meta name="twitter:card" content="${hero ? 'summary_large_image' : 'summary'}">
 ${rec.growthCampaign&&rows.every(r=>listingPhotoUrl(r,origin))?'<meta name="growth-verified-snapshot" content="'+growthVisuals.snapshot(rows)+'"><meta name="growth-verified-count" content="'+rows.length+'">':''}
 <link rel="canonical" href="${e(canon)}">
@@ -15610,6 +15660,7 @@ ${gone > 0 ? `<p class="gone">${gone === 1
 <div class="ft">
   <span class="firm">${e(BROKERAGE_NAME)}</span><br>
   <a href="tel:${e(String(BROKERAGE_PHONE).replace(/[^0-9]/g, ''))}">${e(BROKERAGE_PHONE)}</a><br><br>
+  ${dynamicCard?'<p>Preview photograph: '+e(dynamicCard.title)+' by '+e(dynamicCard.author)+' · <a href="'+e(dynamicCard.sourceUrl)+'" rel="noopener noreferrer">Original source</a> · <a href="'+e(dynamicCard.licenseUrl)+'" rel="noopener noreferrer">'+e(dynamicCard.license)+'</a>. Resized preview. '+e(cardLabel)+'</p>':''}
   ${e(mlsIdxDisclaimer())}
 </div>
 </div>
