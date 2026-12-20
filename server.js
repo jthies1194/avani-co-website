@@ -1287,6 +1287,22 @@ let listingsCache = { data: null, at: 0 };
 // confirm this URL shape against Bridge's docs — it may need adjusting.
 // Fetch a single listing by key — printed QR codes must keep working even after
 // a listing falls outside the batch we cache for the homepage.
+
+// Public listing DTO: public display fields only; no private remarks, showing
+// instructions, owner information, lockbox details, broker-only docs or raw feed.
+function publicListingDTO(r){
+ const fields=('ListingKey ListingId StandardStatus MlsStatus ListPrice OriginalListPrice ClosePrice CloseDate City StateOrProvince PostalCode CountyOrParish UnparsedAddress StreetNumber StreetName StreetSuffix StreetDirPrefix StreetDirSuffix UnitNumber BedroomsTotal BathroomsTotalInteger BathroomsTotalDecimal BathroomsFull BathroomsHalf LivingArea BuildingAreaTotal LivingAreaUnits PropertyType PropertySubType PublicRemarks PublicRemarksExtended YearBuilt LotSizeAcres LotSizeSquareFeet SubdivisionName OnMarketDate OnMarketTimestamp ModificationTimestamp ListOfficeName ListAgentFullName ListAgentFirstName ListAgentLastName ListAgentPreferredPhone ListAgentDirectPhone ListAgentMobilePhone ListAgentOfficePhone ListOfficePhone ListAgentEmail ListOfficeEmail Latitude Longitude Coordinates InternetAddressDisplayYN InternetEntireListingDisplayYN IDXParticipationYN PhotosCount NewConstructionYN PropertyCondition BALDWIN_ConstructionStatus WaterfrontYN WaterfrontFeatures View ViewYN PoolFeatures AssociationYN AssociationFee AssociationFeeFrequency ParkingFeatures GarageSpaces GarageYN ArchitecturalStyle Levels Stories InteriorFeatures ExteriorFeatures Appliances Heating Cooling Flooring Roof LotFeatures CommunityFeatures ElementarySchool MiddleOrJuniorSchool HighSchool TaxAnnualAmount _src _srcLabel _addressWithheld').split(' ');
+ const x={};for(const k of fields)if(Object.hasOwn(r,k))x[k]=r[k];
+ const photoURL=u=>typeof u==='string'&&/^https:\/\/[^/]+\/[^?#]+\.(?:jpe?g|png|webp)(?:[?#]|$)/i.test(u);
+ if(Array.isArray(r.Media))x.Media=r.Media.map(m=>typeof m==='string'?{MediaURL:m}:m).filter(m=>m&&(!m.MediaCategory||/^photo$/i.test(m.MediaCategory))&&(!m.MimeType||/^image\/(?:jpeg|jpg|png|webp)$/i.test(m.MimeType))&&photoURL(m.MediaURL||m.MediaUrl||m.Url||m.url)).map(m=>({MediaURL:m.MediaURL||m.MediaUrl||m.Url||m.url,MediaCategory:'Photo',Order:Number(m.Order)||0}));
+ if(Array.isArray(r.Photos))x.Photos=r.Photos.map(m=>typeof m==='string'?m:m?.Uri1600||m?.Uri800||m?.MediaURL).filter(photoURL);
+ for(const k of ['PhotoURL','ThumbnailURL'])if(photoURL(r[k]))x[k]=r[k];
+ if(r.InternetAddressDisplayYN===false||r._addressWithheld){
+  x._addressWithheld=true;for(const k of ['UnparsedAddress','StreetNumber','StreetName','StreetSuffix','StreetDirPrefix','StreetDirSuffix','UnitNumber','Latitude','Longitude','Coordinates','PublicRemarks','PublicRemarksExtended','Media','Photos','PhotoURL','ThumbnailURL'])delete x[k];
+ }
+ return x;
+}
+
 app.get('/api/listing/:key', async (req, res) => {
   if (!mlsConfigured()) return res.status(503).json({ error: 'MLS not configured.' });
   const key = String(req.params.key || '').slice(0, 128);
@@ -1310,14 +1326,16 @@ app.get('/api/listing/:key', async (req, res) => {
        statuses the public search allows. The fetch wrapper in the front end already
        sends an agent's token on every request, so neither caller changes. */
     const sess = await getSession(req);
-    if (!sess) {
+    if (!sess || !['broker','agent'].includes(sess.role)) {
       const st = String(one.StandardStatus || '');
       if (!PUBLIC_STATUSES.includes(st)) {
         return res.status(404).json({ error: 'Listing not found.' });
       }
     }
-    notePhotoHosts(one);
-    res.json({ value: [one] });
+    const staff=!!sess&&['broker','agent'].includes(sess.role);
+    const row=staff?one:publicListingDTO(one);
+    notePhotoHosts(row);
+    res.set('Cache-Control','no-store').json({ value: [row] });
   } catch (e) {
     console.error('[listing lookup] FAILED:', e.message);
     res.status(500).json({ error: e.message });
@@ -2685,7 +2703,7 @@ app.get('/api/search', async (req, res) => {
                    && (r.total == null || r.total > r.value.length);
 
     res.json({
-      value: ordered,
+      value: ordered.map(publicListingDTO),
       total: r.total,
       totalApprox: r.totalApprox,
       partial: r.partial,
@@ -4465,7 +4483,7 @@ app.get('/api/listings', async (req, res) => {
   const PAGE = 200;
 
   if (listingsCache.data && Date.now() - listingsCache.at < 10 * 60 * 1000 && !req.query.fresh) {
-    return res.json({ value: listingsCache.data, cached: true, count: listingsCache.data.length, totalAvailable: listingsCache.totalAvailable });
+    return res.json({ value: listingsCache.data.map(publicListingDTO), cached: true, count: listingsCache.data.length, totalAvailable: listingsCache.totalAvailable });
   }
 
   try {
@@ -4557,7 +4575,7 @@ app.get('/api/listings', async (req, res) => {
     const beach = ordered.filter(r => marketRank(r) === 0).length;
     const baldwin = ordered.filter(r => marketRank(r) <= 2).length;
     console.log(`[listings] ${ordered.length} of ${totalAvailable == null ? '?' : totalAvailable} active — ${beach} beach, ${baldwin} Baldwin, sorted market-first`);
-    res.json({ value: ordered, count: ordered.length, totalAvailable, beach, baldwin, cached: false });
+    res.json({ value: ordered.map(publicListingDTO), count: ordered.length, totalAvailable, beach, baldwin, cached: false });
   } catch (e) {
     console.error('[listings] FAILED:', e.message);
     res.status(500).json({ error: e.message });
