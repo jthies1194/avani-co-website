@@ -36,7 +36,25 @@ def qr(d,url,x,y,sz):
     d.rectangle((x,y,x+s*(n+8)-1,y+s*(n+8)-1),fill='white')
     for r,row in enumerate(m):
         for c,on in enumerate(row):
-            if on:d.rectangle((x+(c+4)*s,y+(r+4)*s,x+(c+5)*s-1,y+(r+5)*s-1),fill=NAVY)
+            if on:d.rectangle((x+(c+4)*s,y+(r+4)*s,x+(c+5)*s-1,y+(r+5)*s-1),fill='black')
+
+def verify_qr(path,duration,expected):
+    """Decode the actual encoded video, checking several last-slide frames."""
+    import cv2
+    cap=cv2.VideoCapture(str(path))
+    try:
+        for seconds in (3,2,1):
+            cap.set(cv2.CAP_PROP_POS_MSEC,(duration-seconds)*1000)
+            ok,frame=cap.read()
+            if not ok:continue
+            crop=frame[245:812,75:650]
+            gray=cv2.cvtColor(crop,cv2.COLOR_BGR2GRAY)
+            for candidate in (gray,cv2.resize(gray,None,fx=2,fy=2,interpolation=cv2.INTER_NEAREST)):
+                value,_,_=cv2.QRCodeDetector().detectAndDecode(candidate)
+                if value==expected:return True
+        return False
+    finally:cap.release()
+
 def validate(m,root):
     if m.get('factsChecked') is not True or m.get('privatePreview') is not True:raise ValueError('Only checked private previews supported')
     if m.get('voiceModel')!='kokoro:am_fenrir':raise ValueError('Approved natural narrator required')
@@ -67,10 +85,10 @@ def frame(photo,m,index,n,out):
         d.rectangle((0,106,W,1105),fill='#0b354f')
         txt(d,24,150,'Find your next home',45,True)
         txt(d,24,219,'Scan the code or visit the channel profile.',24)
-        qr(d,m['url'],24,288,365)
-        txt(d,24,710,'Jimmy Thies  |  Qualifying Broker',30,True,GOLD)
-        txt(d,24,765,'251-229-3216',34,True)
-        txt(d,24,830,'Avani & Co Real Estate',26);txt(d,24,869,'Southern Sands',26)
+        qr(d,m['url'],92,260,536)
+        txt(d,24,818,'Jimmy Thies  |  Qualifying Broker',30,True,GOLD)
+        txt(d,24,868,'251-229-3216',34,True)
+        txt(d,24,930,'Avani & Co Real Estate',26);txt(d,24,969,'Southern Sands',26)
     txt(d,16,1123,m['credit'],19,True)
     txt(d,16,1158,'Photo rights require confirmation. PRIVATE REVIEW ONLY.',17,color=MUTED)
     txt(d,16,1190,'Information deemed reliable, not guaranteed. Verify independently.',16,color=MUTED)
