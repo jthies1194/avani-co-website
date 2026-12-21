@@ -12,10 +12,10 @@ async function run({mode='check',token,sha,releaseProof,githubToken,net=fetch,wa
  async function request(url,{method='GET',body,authenticated=true}={}){
   requireThat(authenticated?url.startsWith(HOST):url===GH,'Blocked unexpected destination');
   const headers=authenticated?{Authorization:'Bearer '+token}:{Accept:'application/vnd.github+json',...(githubToken?{Authorization:'Bearer '+githubToken}:{})};
-  if(method!=='GET')headers['Idempotency-Key']=randomUUID();
+  if(method!=='GET'){headers['Idempotency-Key']=randomUUID();headers['x-request-id']=randomUUID();}
   if(body!==undefined)headers['Content-Type']='application/json';
   const r=await net(url,{method,headers,body:body===undefined?undefined:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(20000)});
-  requireThat(r.ok,(authenticated?'GoDaddy '+url.slice(HOST.length):'GitHub branch lookup')+' '+method+' failed: HTTP '+r.status+' (no automatic retry or plan changes)');
+  if(!r.ok){let issue='';try{const e=await r.json();issue=[e.code,e.name,...(Array.isArray(e.details)?e.details.map(x=>x.issue):[])].filter(x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x)).join(',')}catch{}throw Error((authenticated?'GoDaddy '+url.slice(HOST.length):'GitHub branch lookup')+' '+method+' failed: HTTP '+r.status+(issue?' ('+issue+')':'')+' (no automatic retry or plan changes)')}
   return r.json();
  }
  const head=async()=>{const b=await request(GH,{authenticated:false});requireThat(b.commit?.sha===sha,'Release branch changed; stop without publishing')};
@@ -37,7 +37,7 @@ async function run({mode='check',token,sha,releaseProof,githubToken,net=fetch,wa
  const preview=(await status()).variants?.find(v=>v.variant==='PREVIEW');
  requireThat(preview?.status==='ACTIVE'&&preview.lifecycleState==='running','Preview not verified healthy');inspectHash(preview.gitHash,'Preview runtime');
  await head();
- const deployment=await request(HOST+'/deployments',{method:'POST'});
+ const deployment=await request(HOST+'/deployments',{method:'POST',body:{}});
  const published=await poll('/deployments/','deploymentId',deployment.deploymentId);
  inspectHash(deployment.gitHash,'Deployment request');inspectHash(published.gitHash,'Completed deployment');
  const production=(await status()).variants?.find(v=>v.variant==='PUBLISH');requireThat(production?.status==='ACTIVE'&&production.lifecycleState==='running','Production runtime not healthy');inspectHash(production.gitHash,'Production runtime');

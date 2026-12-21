@@ -1,6 +1,6 @@
 {
   "mode": "publish",
-  "release": "bc-release-20261221-0737-commission",
-  "requestedAt": "2026-12-21T07:37:00Z",
-  "reason": "Authenticate branch read with repository-scoped GitHub token"
+  "release": "bc-release-20261221-0742-commission",
+  "requestedAt": "2026-12-21T07:42:00Z",
+  "reason": "Follow official GoDaddy CLI deployment empty JSON request format"
 }
