@@ -36,7 +36,7 @@ function install(d){
    try{result.youtube=await youtube.approvedManualUpload({title:TITLE,description:fb.CAPTION,privacy:'public',madeForKids:false,synthetic:true,approved:true,mime:'video/mp4',media:bytes.toString('base64')})}catch{result.youtube={state:'needsReview'}}
   }finally{result.cleanup=await cleanup();await setSetting(RECEIPT,result);await setSetting(CONTROL,{state:'consumed',sha:SHA,at:iso(),cleanup:result.cleanup});}
  }finally{active=false;}}
- const pair=exact.install(d);
- return {run:async()=>{await Promise.all([run(),pair.run()]);}};
+ const pair=exact.install(d), foley=require("./foley-local-photo-once").install(d);
+ return {run:async()=>{await Promise.all([run(),pair.run(),foley.run().catch(()=>{})]);}};
 }
 module.exports={install,CONTROL,RECEIPT,SHA,SIZE,validApproval,chunk};
