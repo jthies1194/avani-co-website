@@ -30,7 +30,7 @@ function install(d){
    const listing=p.choose(pool,day,scheduled,seen);if(!listing)break;seen.push(listing.key);
    let photos;try{photos=(await p.selectVideoPhotos(listing,PHOTO_COUNT,day,usedHashes,d.fetchPhotoNet||fetch)).map(({url,sha})=>({url,sha}));}catch{continue}
    if(!await unchanged({listing})||(tikOnly&&!await approved(listing)))continue;
-   const job={format:FORMAT,id:id(day,listing,photos),day,listing,photos,music,market,url:p.link(listing,channel,day,'jimmythies',market),tags:[...new Set([...reach.tags(listing,channel,day),...relocation.tags(market)])],state:'ready',...(tikOnly?{purpose:'tiktok-only'}:{})};
+   const job={format:FORMAT,id:id(day,listing,photos),day,listing,photos,music,market,url:p.link(listing,channel,day,'jimmythies',market),tags:relocation.captionTags(reach.tags(listing,channel,day),market,['instagram','tiktok'].includes(channel)?5:8),state:'ready',...(tikOnly?{purpose:'tiktok-only'}:{})};
    if(!await setSetting(key(day),job))throw Error('Job storage unavailable');return job;
   }
   await setSetting('growthControl:propertyVideoHealth',{day,state:'hold-no-verified-property'});return null;

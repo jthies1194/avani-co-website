@@ -8,7 +8,16 @@ const bundles={a:['MovingToAlabama','CoastalLiving'],b:['AlabamaRelocation','Gul
 const dayValid=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T00:00:00Z'));
 function campaign(m,day){return m&&map.has(m.id)&&variants.includes(m.variant)&&dayValid(day)?'bamacoast_growth_reloc-'+m.id+'-'+m.variant+'_'+day:''}
 function parse(value){const m=/^bamacoast_growth_reloc-([a-z0-9-]+)-([abc])_(\d{4}-\d{2}-\d{2})$/.exec(String(value||''));if(!m||!map.has(m[1])||!dayValid(m[3]))return null;return {...map.get(m[1]),variant:m[2],day:m[3]};}
-function tags(m){const x=map.get(m?.id);return x&&bundles[m.variant]?['#'+x.tag,'#'+bundles[m.variant][0],'#'+bundles[m.variant][1]]:[]}
+const SHARED=['#Relocation','#MovingToAlabama','#AlabamaGulfCoast'];
+function tags(m){
+ const x=map.get(m?.id);
+ if(!x||!bundles[m.variant])return [];
+ return ['#'+x.tag,'#MoveFrom'+x.tag,...SHARED,...bundles[m.variant].map(s=>'#'+s)];
+}
+function captionTags(local,m,limit=8){
+ const primary=tags(m),arr=[...(primary.length?primary:SHARED),...(Array.isArray(local)?local:[])];
+ const seen=new Set();return arr.filter(s=>{if(typeof s!=='string'||!/^#[A-Za-z0-9]+$/.test(s)||seen.has(s.toLowerCase()))return false;seen.add(s.toLowerCase());return true}).slice(0,limit);
+}
 function hook(m){const x=map.get(m?.id);return x?'Considering a move from '+x.name+' to Alabama’s Gulf Coast?':''}
 function title(m,r){const x=map.get(m?.id);return x?x.name+' to the Gulf Coast? Explore '+r.city+', Alabama':''}
 const row=()=>({views:0,registrations:0,inquiries:0,campaigns:0});
@@ -42,4 +51,4 @@ async function plan(day,channel,getSetting,setSetting,force=false){
  if(!await setSetting(key,m||{local:true}))throw Error('City plan unavailable');
  return m;
 }
-module.exports={cities,channels,campaign,parse,tags,hook,title,summarize,pick,plan,bundles};
+module.exports={cities,channels,campaign,parse,tags,captionTags,hook,title,summarize,pick,plan,bundles,SHARED};
