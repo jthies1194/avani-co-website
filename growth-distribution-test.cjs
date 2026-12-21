@@ -4,6 +4,13 @@ const day='2026-12-20',urls=Array.from({length:10},(_,i)=>'https://media.perchwe
 const r=p.normalize({ListingKey:'fixture',StandardStatus:'Active',PropertyType:'Residential',ListPrice:900000,BedroomsTotal:4,BathroomsTotalDecimal:3.5,LivingArea:3000,City:'Fairhope',UnparsedAddress:'123 Fixture',ListOfficeName:'Fixture Realty'},urls);
 assert.equal(m.config({}).enabled,false);const pin=m.content(r,'pinterest',day,'accuracy','board');assert.equal(pin.metadata.pinterest.url,pin.link);assert(pin.copy.includes('Fixture Realty'));assert(pin.copy.includes('Equal Housing Opportunity'));const google=m.content(r,'google-business',day);assert.equal(google.metadata.google.detailsWhatsNew.link,google.link);assert(!google.copy.includes('251-229-3216'));assert(m.content(r,'tiktok',day).metadata.tiktok.isBrandOrganic);
 (async()=>{
+ const board={id:'internal',serviceId:'platform',name:'Alabama Gulf Coast Homes & Coastal Living',isShared:false};
+ const boardCfg={board:'internal',channels:{pinterest:'pin'},buffer:'test'};
+ const boardClient=m.makeClient(boardCfg,async()=>new Response(JSON.stringify({data:{channel:{metadata:{boards:[board]}}}})));
+ assert(await boardClient.boardOK());assert.equal(boardCfg.board,'platform');assert(await boardClient.boardOK());
+ board.isShared=true;assert.equal(await boardClient.boardOK(),false);
+ board.isShared=false;board.name='Wrong board';assert.equal(await boardClient.boardOK(),false);
+ 
  const jpg=i=>{const b=Buffer.alloc(12000,i+1);b[0]=255;b[1]=216;b[2]=255;return b};
  const photos=urls.map((url,i)=>({url,sha:p.hash(jpg(i))}));
  const bytes=Buffer.alloc(12000);bytes.write('ftyp',4);const sha=p.hash(bytes),id='property-'+'a'.repeat(24),job={day,state:'staged',listing:r,photos,format:'cinematic-property-v2',id,path:'property/'+id+'.mp4',sha,proof:{sha256:sha,width:720,height:1280,qrVerified:true,factsChecked:true}};
