@@ -65,6 +65,7 @@ function install(d){
  async function sweep(verifiedStage=false){
   if(running||await siteIsPrivate())return;running=true;
   try{
+   await require('./growth-instagram-correction').run(d,client,c,net).catch(()=>{});
    const controls=await getSetting('growthControl:distributionEnabled')||{};
    const day=growthDay(), job=await getSetting('growthControl:propertyVideo:'+day), previous=await getSetting(CONTROL)||{}, health={checkedAt:new Date().toISOString(),day,channels:{}};
    if(!verifiedStage&&previous.day===day&&Date.now()-Date.parse(previous.checkedAt)<55*60000)return;
