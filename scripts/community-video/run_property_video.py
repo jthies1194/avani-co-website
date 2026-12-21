@@ -41,8 +41,12 @@ def main():
   render.configure(j);mp4,proof=render.render(imgs,Path(tmp),j)
   payload={'id':j['id'],'media':base64.b64encode(mp4.read_bytes()).decode(),'proof':proof}
   result=json.loads(get(API,identity(),payload,timeout=240))
+  if j.get('purpose')=='tiktok-only':
+   if result.get('state')!='staged-for-tiktok':raise ValueError('TikTok staging not confirmed: '+str(result.get('state')))
+   print('TIKTOK STAGED: '+str(result.get('tiktokState','waiting-worker')));return
   if result.get('state')!='accepted' or result.get('privacy')!='public' or not re.fullmatch(r'[A-Za-z0-9_-]{11}',result.get('id') or ''):raise ValueError('Public upload not confirmed: '+str(result.get('state')))
   print('PUBLIC https://www.youtube.com/shorts/'+result['id'])
 if __name__=='__main__':
  try:main()
  except Exception as e:raise SystemExit('HOLD: '+(str(e)[:180] if isinstance(e,ValueError) else type(e).__name__)) from None
+
