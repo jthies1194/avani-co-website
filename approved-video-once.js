@@ -1,6 +1,6 @@
 'use strict';
 // Internal, hard-bound one-off owner-approved asset. No HTTP routes, no credential exposure, no new daily scheduling.
-const crypto=require('node:crypto'), fb=require('./facebook-reel-once');
+const crypto=require('node:crypto'), fb=require('./facebook-reel-once'), exact=require('./facebook-two-approved');
 const SHA=fb.SHA,SIZE=fb.SIZE,LISTING='c4a810dfda0bb772e7b3694fdb9e4e3f',OFFICE='Avani & Co RE Southern Sands';
 const CONTROL='growthControl:manualVideo:'+SHA,RECEIPT='growthDispatch:manualVideo:'+SHA;
 const TITLE='Waterfront Gulf Shores Condo | Sandpiper Lane Unit 209 | BamaCoast #Shorts';
@@ -36,6 +36,7 @@ function install(d){
    try{result.youtube=await youtube.approvedManualUpload({title:TITLE,description:fb.CAPTION,privacy:'public',madeForKids:false,synthetic:true,approved:true,mime:'video/mp4',media:bytes.toString('base64')})}catch{result.youtube={state:'needsReview'}}
   }finally{result.cleanup=await cleanup();await setSetting(RECEIPT,result);await setSetting(CONTROL,{state:'consumed',sha:SHA,at:iso(),cleanup:result.cleanup});}
  }finally{active=false;}}
- return {run};
+ const pair=exact.install(d);
+ return {run:async()=>{await Promise.all([run(),pair.run()]);}};
 }
 module.exports={install,CONTROL,RECEIPT,SHA,SIZE,validApproval,chunk};
