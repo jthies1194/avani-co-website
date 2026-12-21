@@ -4,6 +4,10 @@ const day='2026-12-20',urls=Array.from({length:10},(_,i)=>'https://media.perchwe
 const r=p.normalize({ListingKey:'fixture',StandardStatus:'Active',PropertyType:'Residential',ListPrice:900000,BedroomsTotal:4,BathroomsTotalDecimal:3.5,LivingArea:3000,City:'Fairhope',UnparsedAddress:'123 Fixture',ListOfficeName:'Fixture Realty'},urls);
 assert.equal(m.config({}).enabled,false);const pin=m.content(r,'pinterest',day,'accuracy','board');assert.equal(pin.metadata.pinterest.url,pin.link);assert(pin.copy.includes('Fixture Realty'));assert(pin.copy.includes('Equal Housing Opportunity'));const google=m.content(r,'google-business',day);assert.equal(google.metadata.google.detailsWhatsNew.link,google.link);assert(!google.copy.includes('251-229-3216'));assert(m.content(r,'tiktok',day).metadata.tiktok.isBrandOrganic);
 (async()=>{
+ const igCfg=m.config({BC_INSTAGRAM_ACCESS_TOKEN:'restricted-fixture',BC_INSTAGRAM_ACCOUNT_ID:'1234',META_PAGE_ACCESS_TOKEN:'other-token'});
+ let username='make.alabama.home',quota=true;
+ const igClient=m.makeClient(igCfg,async(url,opt)=>{assert.equal(opt.headers.Authorization,'Bearer restricted-fixture');const u=new URL(url);assert(u.pathname.startsWith('/v24.0/1234'));return new Response(JSON.stringify(u.pathname.endsWith('/content_publishing_limit')?{data:quota?[{quota_usage:0}]:[]}:{id:'1234',username}))});
+ assert.equal(await igClient.igOK(),'1234');username='wrong';assert.equal(await igClient.igOK(),false);username='make.alabama.home';quota=false;assert.equal(await igClient.igOK(),false);
  const board={id:'internal',serviceId:'platform',name:'Alabama Gulf Coast Homes & Coastal Living',isShared:false};
  const boardCfg={board:'internal',channels:{pinterest:'pin'},buffer:'test'};
  const boardClient=m.makeClient(boardCfg,async()=>new Response(JSON.stringify({data:{channel:{metadata:{boards:[board]}}}})));
