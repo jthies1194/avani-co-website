@@ -19,3 +19,23 @@ assert.ok(cs.every(c=>c.trigger==='manual'&&c.steps.every(x=>x.day>=7&&x.type===
 assert.ok(m.page().includes('Save & start recommended campaign'));
 assert.ok(m.inject('<h2>Growth Center</h2><p>Find buyers and sellers, share daily campaigns and follow up with priority contacts.</p>').includes('/client-relationships'));
 console.log('16 relationship assertions passed');
+const date='2026-01-01T00:00:00.000Z',opts={tags:['future-seller','homeowner'],continuous:true};
+const tagged=m.assigned(l,'past-buyer',true,s,[l],cs,date,opts).lead;
+assert.equal(tagged.relationship.type,'past-buyer');assert.equal(tagged.drip.campaignId,'relationship:future-seller');
+const camp=cs.find(c=>c.id===tagged.drip.campaignId);
+const proof={campaignId:camp.id,verifiedAt:date,emailHash:tagged.relationship.emailHash,startedAt:date,continuous:true};
+assert.ok(m.consentVerified(tagged,camp,proof));assert.equal(m.consentVerified(tagged,camp,{...proof,continuous:false}),false);
+assert.equal(m.selectDue(tagged,camp,6).length,0);assert.equal(m.selectDue(tagged,camp,100).length,1);
+const calls=[];function simulate(lead,record,day){if(!m.consentVerified(lead,camp,record))return;for(const step of m.selectDue(lead,camp,day)){calls.push(step.id);lead.drip.done.push(step.id);}}
+simulate(tagged,proof,100);simulate(tagged,proof,100);simulate(tagged,proof,420);simulate(tagged,proof,420);simulate({...tagged,unsubscribed:true},proof,510);assert.equal(calls.length,2);assert.ok(calls[1].includes(':retention:'));
+const old=m.assigned(l,'past-buyer',true,s,[l],cs,date).lead;
+assert.equal(m.selectDue(old,cs[0],500)[0].id,'relationship:past-buyer:4');
+assert.equal(m.assigned(old,'future-seller',true,s,[],cs,date).error!==undefined,true);
+const switched=m.assigned(old,'future-seller',true,s,[],cs,'2026-02-01T00:00:00.000Z',{switch:true,continuous:true}).lead;
+assert.equal(switched.drip.campaignId,'relationship:future-seller');assert.equal(switched.relationship.archivedCampaigns.length,1);
+assert.ok(m.assigned(switched,'past-buyer',true,s,[],cs,date,{switch:true}).error);
+assert.equal(m.assigned(old,'past-buyer',true,s,[],cs,'2026-02-01T00:00:00.000Z',{continuous:true}).lead.drip.startedAt,date);
+assert.equal(m.duplicates([l,{...l,id:'y'}]).get('x').length,2);
+assert.equal(m.assigned(l,'past-buyer',false,s,[],cs,date,{tags:['unknown']}).error!==undefined,true);
+assert.ok(m.page().includes('Show possible duplicates only'));assert.ok(m.page().includes('Relationship reporting'));
+console.log('Phase two synthetic scheduling, consent, switch, duplicate and reporting UI assertions passed; mock deliveries only.');

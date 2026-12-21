@@ -6375,6 +6375,17 @@ function laneApply(lead, now) {
   return true;
 }
 
+async function recordRelationshipDelivery(key, original, step){
+  for(let attempt=0;attempt<3;attempt++){
+    const latest=await getSetting(key);
+    if(!latest||latest.drip?.campaignId!==original.drip.campaignId||latest.drip?.startedAt!==original.drip.startedAt)return;
+    if((latest.drip.done||[]).includes(step.id))return;
+    const at=new Date().toISOString(),next={...latest,drip:{...latest.drip,done:[...(latest.drip.done||[]),step.id],lastAt:at,history:[...(latest.drip.history||[]),{id:step.id,at,type:'email'}].slice(-100)}};
+    const {data,error}=await supabase.from(KV_TABLE).update({value:next}).eq('key',key).eq('value',JSON.stringify(latest)).select('key');
+    if(!error&&data?.length===1)return;
+  }
+  DRIP_LAST_ERR='Relationship delivery accepted but contact changed; dispatch record prevents duplicate delivery.';
+}
 function dripDue(lead, campaign, now){
   if(!clientRelationships.permitted(lead,campaign))return [];
   if (!lead.drip || lead.drip.stopped || lead.unsubscribed || lead.doNotContact) return [];
@@ -6385,6 +6396,7 @@ function dripDue(lead, campaign, now){
   const pace = lanePace(lead, lane) || 1;
   // a slower lane stretches the same steps out rather than dropping any of them
   const days = Math.floor((now - started) / (DAY * pace));
+  if(clientRelationships.isRelationship(campaign))return clientRelationships.selectDue(lead,campaign,days);
   const done = lead.drip.done || [];
   /* ⚠ A call or text reminder for somebody with NO PHONE NUMBER is a task nobody can
      do. Most of this brokerage's imported contacts arrived with an email and nothing
@@ -9346,6 +9358,7 @@ async function dripSweepOnce() {
           if(!freshCamp||freshCamp.paused||!clientRelationships.permitted(latest,freshCamp))break;
           if(clientRelationships.isRelationship(freshCamp)&&(!clientRelationships.consentVerified(latest,freshCamp,await getSetting(clientRelationships.consentKey(latest)))||data.some(r=>String(r.value?.email||'').trim().toLowerCase()===String(latest.email||'').trim().toLowerCase()&&(r.value?.unsubscribed||r.value?.doNotContact))))break;
           if(!latest || latest.email!==lead.email || latest.unsubscribed || latest.doNotContact || latest.drip?.stopped || latest.drip?.campaignId!==lead.drip.campaignId || latest.drip?.startedAt!==lead.drip.startedAt || latest.lane==='conversation') break;
+          if(clientRelationships.isRelationship(freshCamp)&&!dripDue(latest,freshCamp,Date.now()).some(x=>x.id===step.id))break;
           const freshStep=(freshCamp.steps||[]).find(x=>x.id===step.id);if(!freshStep||freshStep.type!=='email'||freshStep.subject!==step.subject||freshStep.body!==step.body)break;
           const filledSubject=dripFill(step.subject,latest,agent),filledBody=dripFill(step.body,latest,agent);
           if(!growthCheckTemplate(filledSubject+'\n'+filledBody)){DRIP_LAST_ERR='A marketing draft needs accuracy review.';break;}
@@ -9356,6 +9369,7 @@ async function dripSweepOnce() {
               const prev=await getSetting(dispatchKey);
               if(prev?.state==='accepted'){
                 lead.drip.done=(lead.drip.done||[]).concat(step.id);
+                if(clientRelationships.isRelationship(camp)){await recordRelationshipDelivery(row.key,lead,step);break;}
                 changed=true;continue;
               }
               DRIP_LAST_ERR='A previously reserved email needs review; automatic retry withheld.';
@@ -9399,6 +9413,9 @@ async function dripSweepOnce() {
         lead.drip.lastAt = new Date().toISOString();
         lead.drip.history = (Array.isArray(lead.drip.history) ? lead.drip.history : []).concat({id:step.id,at:lead.drip.lastAt,type:'email'}).slice(-100);
         changed = true;
+        if(clientRelationships.isRelationship(camp)){
+          changed=false; await recordRelationshipDelivery(row.key, lead, step); break;
+        }
         if (!await setSetting(row.key, lead)) {
           DRIP_LAST_ERR = 'Delivery record could not be saved; inspect before retrying.';
           break;
@@ -9472,6 +9489,7 @@ app.post('/api/drip/enrol', async (req, res) => {
   const camp = await campaignById(campaignId, own);
   if (!camp) return res.status(400).json({ error: 'That follow-up no longer exists.' });
   if (camp.paused) return res.status(400).json({ error: 'That follow-up is paused.' });
+  if(clientRelationships.isRelationship(camp))return res.status(409).json({error:'Use Client relationships to verify permission individually.'});
 
   let enrolled = 0, failed = 0; const names = [];
   try {
