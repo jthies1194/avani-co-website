@@ -44,4 +44,5 @@ jobs:
       - name: Validate credential or publish exact approved release
         env:
           GODADDY_DEPLOY_PAT: ${{ secrets.GODADDY_DEPLOY_PAT }}
+          GITHUB_REPO_TOKEN: ${{ github.token }}
         run: node deployment-prep/godaddy-release.cjs

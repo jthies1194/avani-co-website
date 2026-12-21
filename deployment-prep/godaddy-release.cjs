@@ -5,17 +5,17 @@ const {randomUUID}=require('node:crypto');
 const APP='NODEJS-9zjm02aynt',APP_NAME='bamacoast-backend',REPO='jthies1194/avani-co-website',BRANCH='fresh-growth-2026-12-20',HOST='https://api.godaddy.com/v1/hosting/apps/'+APP,GH='https://api.github.com/repos/'+REPO+'/branches/'+BRANCH;
 const validId=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(x);
 const requireThat=(v,message)=>{if(!v)throw Error(message)};
-async function run({mode='check',token,sha,releaseProof,net=fetch,wait=ms=>new Promise(r=>setTimeout(r,ms)),log=console.log}){
+async function run({mode='check',token,sha,releaseProof,githubToken,net=fetch,wait=ms=>new Promise(r=>setTimeout(r,ms)),log=console.log}){
  requireThat(['check','publish'].includes(mode),'Invalid mode');
  requireThat(typeof token==='string'&&token.length>20,'GoDaddy deployment credential missing');
  requireThat(/^[a-f0-9]{40}$/.test(sha||''),'Expected exact GitHub commit');
  async function request(url,{method='GET',body,authenticated=true}={}){
   requireThat(authenticated?url.startsWith(HOST):url===GH,'Blocked unexpected destination');
-  const headers=authenticated?{Authorization:'Bearer '+token}:{Accept:'application/vnd.github+json'};
+  const headers=authenticated?{Authorization:'Bearer '+token}:{Accept:'application/vnd.github+json',...(githubToken?{Authorization:'Bearer '+githubToken}:{})};
   if(method!=='GET')headers['Idempotency-Key']=randomUUID();
   if(body!==undefined)headers['Content-Type']='application/json';
   const r=await net(url,{method,headers,body:body===undefined?undefined:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(20000)});
-  requireThat(r.ok,method+' failed: HTTP '+r.status+' (no automatic retry or plan changes)');
+  requireThat(r.ok,(authenticated?'GoDaddy '+url.slice(HOST.length):'GitHub branch lookup')+' '+method+' failed: HTTP '+r.status+' (no automatic retry or plan changes)');
   return r.json();
  }
  const head=async()=>{const b=await request(GH,{authenticated:false});requireThat(b.commit?.sha===sha,'Release branch changed; stop without publishing')};
@@ -49,5 +49,5 @@ async function run({mode='check',token,sha,releaseProof,net=fetch,wait=ms=>new P
  requireThat(live.ok&&(await live.text()).includes('Homes from Instagram | BamaCoast'),'Live site check failed');
  log('Verified production release '+sha+'; BamaCoast is healthy.');
 }
-if(require.main===module){const fs=require('node:fs');let mode='check',releaseProof;try{const request=JSON.parse(fs.readFileSync('.github/bamacoast-release-request.json','utf8'));mode=request.mode;releaseProof=request.release;if(mode==='publish'&&JSON.parse(fs.readFileSync('public/bamacoast-release-proof.json','utf8')).release!==releaseProof)throw Error('Proof mismatch')}catch(e){if(mode==='publish'){console.error('Invalid release proof');process.exit(1)}};const token=process.env.GODADDY_DEPLOY_PAT,sha=process.env.GITHUB_SHA;run({mode,token,sha,releaseProof}).catch(e=>{console.error(String(e.message).replace(/gd_pat_[A-Za-z0-9_-]+/g,'[redacted]'));process.exitCode=1})}
+if(require.main===module){const fs=require('node:fs');let mode='check',releaseProof;try{const request=JSON.parse(fs.readFileSync('.github/bamacoast-release-request.json','utf8'));mode=request.mode;releaseProof=request.release;if(mode==='publish'&&JSON.parse(fs.readFileSync('public/bamacoast-release-proof.json','utf8')).release!==releaseProof)throw Error('Proof mismatch')}catch(e){if(mode==='publish'){console.error('Invalid release proof');process.exit(1)}};const token=process.env.GODADDY_DEPLOY_PAT,sha=process.env.GITHUB_SHA;run({mode,token,sha,releaseProof,githubToken:process.env.GITHUB_REPO_TOKEN}).catch(e=>{console.error(String(e.message).replace(/gd_pat_[A-Za-z0-9_-]+/g,'[redacted]'));process.exitCode=1})}
 module.exports={run,APP,APP_NAME,REPO,BRANCH,HOST,GH};
