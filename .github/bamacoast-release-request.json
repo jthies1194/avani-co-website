@@ -1,6 +1,6 @@
 {
   "mode": "publish",
-  "release": "bc-release-20261221-1341-broker-consent",
-  "requestedAt": "2026-12-21T13:41:00Z",
-  "reason": "Apply Baldwin REALTORS MLS 2.7 listing broker consent verification before outside listing ads"
+  "release": "bc-release-20261221-1545-quiz-receipts",
+  "requestedAt": "2026-12-21T15:45:21.966Z",
+  "reason": "Confirm buyer/seller request persistence before success or downstream processing; safe retries"
 }

@@ -29,6 +29,8 @@ jobs:
           node growth-instagram-bio-test.cjs
           node growth-instagram-correction-test.cjs
           node deployment-prep/godaddy-release-test.cjs
+          node qz-preset-test.cjs
+          node qz-submission-test.cjs
   release:
     needs: tests
     environment: bamacoast-production

@@ -798,7 +798,7 @@ app.post('/api/kv', async (req, res) => {
     } catch (e) { /* new lead, nothing to compare */ }
   }
   try {
-    const { key, value } = req.body || {};
+    const { key, value, quizSubmission } = req.body || {};
     if (!key) return res.status(400).json({ error: 'key is required' });
     if (!sess && (!value || typeof value !== 'object' || key !== 'lead:' + String(value.id || ''))) return res.status(400).json({error:'Invalid inquiry.'});
     if(sess && String(key).startsWith('lead:')){
@@ -806,12 +806,32 @@ app.post('/api/kv', async (req, res) => {
       if(readError)return res.status(503).json({error:'Could not verify contact.'});
       if(existing?.value?.relationship?.mergeInto)return res.status(409).json({error:'Consolidated contact is preserved; edit its primary record instead.'});
     }
-    const safeValue = sess ? value : {...value};
-    if (!sess) { delete safeValue.relationship; delete safeValue.drip; delete safeValue.unsubscribed; delete safeValue.laneLocked; delete safeValue.laneLog; delete safeValue.stageHistory; safeValue.stage='New'; }
+    const quiz = quizSubmission !== undefined;
+    if (quiz && (!/^lead:lead_qz_[0-9a-f]{32}$/.test(String(key)) ||
+        typeof quizSubmission !== 'string' || !/^[0-9a-f]{32}$/.test(quizSubmission) ||
+        !value || key !== 'lead:' + value.id ||
+        !['quiz-buyer','quiz-seller','cash-offer'].includes(value.source) ||
+        typeof value.consentAt !== 'string' || !Number.isFinite(Date.parse(value.consentAt)))) {
+      return res.status(400).json({error:'Invalid inquiry.'});
+    }
+    const safeValue = sess && !quiz ? value : {...value};
+    if (!sess || quiz) { delete safeValue._quizReceipt; delete safeValue.relationship; delete safeValue.drip; delete safeValue.unsubscribed; delete safeValue.laneLocked; delete safeValue.laneLog; delete safeValue.stageHistory; safeValue.stage='New'; }
+    if (quiz) safeValue._quizReceipt = crypto.createHash('sha256').update(quizSubmission).digest('hex');
     const row = { key, value:safeValue, updated_at: new Date().toISOString() };
-    // A public form may create an inquiry, never overwrite an existing record.
-    const { error } = await (sess ? supabase.from(KV_TABLE).upsert(row) : supabase.from(KV_TABLE).insert(row));
-    if (error) return res.status(error.code === '23505' ? 409 : 500).json({ error: error.code === '23505' ? 'Inquiry already exists.' : 'Could not save record.' });
+    // A public form (including a quiz submitted in a staff browser) never overwrites a lead.
+    const { error } = await (sess && !quiz ? supabase.from(KV_TABLE).upsert(row) : supabase.from(KV_TABLE).insert(row));
+    if (error) {
+      if (quiz && error.code === '23505') {
+        // Only an exact retry of this high-entropy submission may confirm the existing record.
+        const {data:existing,error:readError}=await supabase.from(KV_TABLE).select('value').eq('key',key).maybeSingle();
+        if(readError) return res.status(503).json({error:'Could not confirm inquiry.'});
+        const receipt=existing?.value?._quizReceipt;
+        if(typeof receipt==='string' && /^[0-9a-f]{64}$/.test(receipt) &&
+          crypto.timingSafeEqual(Buffer.from(receipt,'hex'),Buffer.from(safeValue._quizReceipt,'hex')))
+          return res.json({ok:true});
+      }
+      return res.status(error.code === '23505' ? 409 : 500).json({ error: error.code === '23505' ? 'Inquiry already exists.' : 'Could not save record.' });
+    }
     res.json({ ok: true });
   } catch (e) {
     console.error('[POST /api/kv] failed:', e, 'cause:', e.cause);
@@ -6085,6 +6105,16 @@ app.post('/api/alert-signup', async (req, res) => {
   /* ⚠ Consent is not decoration. The disclosure the visitor ticked is on the form;
      refusing without it here is what makes the record defensible later. */
   if (b.consent !== true) return res.status(400).json({ error: 'We need the consent box ticked.' });
+  if (b.quizSubmission !== undefined || /^lead_qz_/.test(String(b.leadId||''))) {
+    if (!/^lead_qz_[0-9a-f]{32}$/.test(String(b.leadId||'')) || typeof b.quizSubmission !== 'string' || !/^[0-9a-f]{32}$/.test(b.quizSubmission))
+      return res.status(400).json({error:'Invalid inquiry.'});
+    const {data:row,error}=await supabase.from(KV_TABLE).select('value').eq('key','lead:'+b.leadId).maybeSingle();
+    const receipt=row?.value?._quizReceipt, wanted=crypto.createHash('sha256').update(b.quizSubmission).digest('hex');
+    if(error||row?.value?.source!=='quiz-buyer'||String(row.value.email||'').trim().toLowerCase()!==email||
+       typeof receipt!=='string'||!(/^[0-9a-f]{64}$/).test(receipt)||
+       !crypto.timingSafeEqual(Buffer.from(receipt,'hex'),Buffer.from(wanted,'hex')))
+      return res.status(409).json({error:'No confirmed buyer inquiry.'});
+  }
 
   /* Owner is resolved from the slug on the server. A visitor who arrived on an
      agent's link belongs to that agent; otherwise the qualifying broker. */
