@@ -39,6 +39,7 @@ jobs:
           node foley-photo-tags-test.cjs
           node growth-relocation-test.cjs
           node approved-relocation-tag-edit-test.cjs
+          node verified-reel-tags-test.cjs
   release:
     needs: tests
     environment: bamacoast-production
