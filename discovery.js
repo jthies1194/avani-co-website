@@ -95,6 +95,8 @@ function install(d){
    res.json({external,intelligenceUrl:'/crm/growth-intelligence',live:!await siteIsPrivate(),pages:pathList().length,indexnow:status?{accepted:status.accepted,status:status.status,at:status.at,count:status.count}:null,views:result});}catch{res.status(503).json({error:'Discovery status unavailable'});}
  });
  const timer=setInterval(()=>sweep().catch(()=>{}),30*60000);timer.unref();const start=setTimeout(()=>sweep().catch(()=>{}),180000);start.unref();
- return {sweep};
+ // Install the fixed, explicitly approved editorial batch alongside the existing discovery sweep.
+ const editorial=require('./growth-editorial').install(d);
+ return {sweep,editorial};
 }
 module.exports={install,pathList,render,KEY,pages};
