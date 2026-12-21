@@ -38,9 +38,13 @@ function install(d){
  async function meta(path,token,params={},method='GET'){if(!token)throw Error('provider unconfigured');const u=new URL(API+path);const headers={Authorization:'Bearer '+token};if(method==='GET')u.search=new URLSearchParams(params);
   const r=await request(u.href,method==='POST'?{method,headers:{...headers,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(params)}:{headers});const j=await r.json();if(j.error)throw Error('provider returned error');return j;}
  const safePermalink=(url,ch)=>{try{const u=new URL(url);return u.protocol==='https:'&&(ch==='facebook'?['www.facebook.com','facebook.com'].includes(u.hostname):ch==='instagram'?u.hostname==='www.instagram.com':ch==='pinterest'?['www.pinterest.com','pinterest.com'].includes(u.hostname):['www.google.com','google.com','local.google.com','maps.google.com','g.page','maps.app.goo.gl'].includes(u.hostname))?u.href:null}catch{return null}};
+ // MLS 2.7: owner approval of the creative or attribution is not the listing broker's consent.
+ async function rightsApproved(k,ch=null){const g=data[k]?.listingGuard;if(!g)return true;if(!validId(g.key)||typeof g.office!=='string'||!g.office)return false;if(g.rights==='brokerage-owned-approved'){const allow=await getSetting('growthControl:instagramApprovedListings');return Array.isArray(allow)&&allow.some(a=>a.key===g.key&&a.office===g.office&&a.rights==='brokerage-owned-approved')}
+  const consents=await getSetting('growthControl:externalListingConsents');return Array.isArray(consents)&&consents.some(a=>a?.listingKey===g.key&&a?.office===g.office&&a?.assetSha===assets[k]?.sha256&&a?.listingBrokerConsent===true&&a?.photoReuse===true&&a?.websiteCreative===true&&typeof a.consentReference==='string'&&a.consentReference.trim().length>=12&&Number.isFinite(Date.parse(a.confirmedAt))&&Date.parse(a.confirmedAt)<=now()&&(!a.validThrough||Number.isFinite(Date.parse(a.validThrough))&&Date.parse(a.validThrough)>=now())&&Array.isArray(a.channels)&&a.channels.some(c=>['facebook','instagram','pinterest','google-business'].includes(c))&&(!ch||a.channels.includes(ch)))}
  async function verifyAsset(k){const b=creative(k);if(!b)throw Error('creative corrupted');const r=await request(ORIGIN+pathFor(k));if(hash(Buffer.from(await r.arrayBuffer()))!==hash(b))throw Error('public release not verified');return b}
  async function preflight(k,ch){
   if(await siteIsPrivate())throw Error('private site');
+  if(!await rightsApproved(k,ch))throw Error('listing broker consent or photo use not verified');
   // Never release from preview: the approved creative must be reachable and byte-identical on production.
   const bytes=await verifyAsset(k),day=growthDay(),v=content(k,ch,day,c.board),r=await request(v.link),body=await r.text();
   const row=data[k];
@@ -48,8 +52,6 @@ function install(d){
   if((k==='buyer'||row.requireListings)&&!body.includes('class="listing"'))throw Error('no verified matching homes');
   if(row.listingGuard){
    const g=row.listingGuard;
-   if(!validId(g.key)||!['brokerage-owned-approved','prior-broker-approved-social','broker-confirmed-this-batch'].includes(g.rights))throw Error('featured photo rights not verified');
-   if(g.rights==='brokerage-owned-approved'){const allow=await getSetting('growthControl:instagramApprovedListings');if(!Array.isArray(allow)||!allow.some(a=>a.key===g.key&&a.office===g.office&&a.rights==='brokerage-owned-approved'))throw Error('featured photo rights not verified');}
    if(!body.includes('class="status">Active</div>')||!body.includes(g.address)||!body.includes('class="price">$'+g.price.toLocaleString('en-US')+'</p>'))throw Error('featured listing not verified');
    const search=ORIGIN+'/api/search?'+new URLSearchParams({city:g.address,status:'Active'});
    const result=await (await request(search)).json(),listing=result.value?.find(x=>x.ListingKey===g.key);
@@ -92,13 +94,14 @@ function install(d){
    // Batch has no future standing permission: eligibility ends seven days after first activation.
    // Activation requires the live approved creative, not private preview or source installation.
    let start=await getSetting(prefix+'start');
-   if(!start){await verifyAsset(keys[0]);if(!await growthReserve(prefix+'start',{approvedBatch:BATCH}))return;start=await getSetting(prefix+'start');}
+   if(!start){let ready=false;for(const k of keys){if(await rightsApproved(k)){try{await verifyAsset(k);ready=true;break}catch{}}}if(!ready)return;if(!await growthReserve(prefix+'start',{approvedBatch:BATCH}))return;start=await getSetting(prefix+'start');}
    const origin=Date.parse(start?.at||'');if(!Number.isFinite(origin)||now()<origin||now()-origin>7*86400000)return;
    for(const [k,ch] of plan){const key=prefix+k+':'+ch,old=await getSetting(key);if(old?.state==='accepted'&&validId(old.id)&&['pinterest','google-business'].includes(ch)){
     try{const proof=await client.status(old.id);if(proof?.id===old.id&&proof.channelId===c.channels[ch]&&['sent','error'].includes(proof.status)){await setSetting(key,{...old,state:proof.status==='sent'?'published':'provider-error',permalink:safePermalink(proof.externalLink,ch),checkedAt:new Date(now()).toISOString()})}}catch{}
    }}
    for(const [k,ch,offset] of plan){if(now()-origin<offset*3600000||now()-origin>(offset+maxSlotDelayHours)*3600000)continue;const key=prefix+k+':'+ch;if(await getSetting(key))continue;
     let prepared;try{prepared=await preflight(k,ch)}catch{continue;}
+    if(!await rightsApproved(k,ch))continue;
     if(!await growthReserve(key,{channel:ch,kind:k,link:prepared.link,assetSha:hash(prepared.bytes)}))continue;
     try{const outcome=await publish(k,ch,prepared);await setSetting(key,{...outcome,channel:ch,kind:k,link:prepared.link,at:new Date(now()).toISOString(),assetSha:hash(prepared.bytes)})}
     catch{await setSetting(key,{state:'needsReview',channel:ch,kind:k,link:prepared.link,at:new Date(now()).toISOString()})}
@@ -106,7 +109,7 @@ function install(d){
    }
   }catch{}finally{running=false}
  }
- app.get(keys.map(pathFor),async(req,res)=>{if(await siteIsPrivate())return res.sendStatus(404);const k=keys.find(k=>req.path===pathFor(k)),b=creative(k);if(!b)return res.sendStatus(404);res.set({'Cache-Control':'public,max-age=3600','X-Content-Type-Options':'nosniff'}).type('image/jpeg').send(b)});
+ app.get(keys.map(pathFor),async(req,res)=>{if(await siteIsPrivate())return res.sendStatus(404);const k=keys.find(k=>req.path===pathFor(k));if(!k||!await rightsApproved(k))return res.set({'Cache-Control':'no-store'}).sendStatus(404);const b=creative(k);if(!b)return res.sendStatus(404);res.set({'Cache-Control':data[k].listingGuard?.rights!=='brokerage-owned-approved'&&data[k].listingGuard?'no-store':'public,max-age=3600','X-Content-Type-Options':'nosniff'}).type('image/jpeg').send(b)});
  if(!d.editorialTest){const a=setTimeout(()=>sweep(),240000),b=setInterval(()=>sweep(),15*60000);a.unref();b.unref();}
  return {sweep};
 }

@@ -1,6 +1,6 @@
 {
   "mode": "publish",
-  "release": "bc-release-20261221-0751-instagram-bio",
-  "requestedAt": "2026-12-21T07:51:00Z",
-  "reason": "Require verified clickable Instagram bio link and route future organic captions to it"
+  "release": "bc-release-20261221-1341-broker-consent",
+  "requestedAt": "2026-12-21T13:41:00Z",
+  "reason": "Apply Baldwin REALTORS MLS 2.7 listing broker consent verification before outside listing ads"
 }

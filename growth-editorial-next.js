@@ -19,7 +19,7 @@ const data={
       "address": "214 Tensaw Avenue",
       "office": "Bellator Real Estate, LLC Beckham Partners",
       "price": 1095000,
-      "rights": "broker-confirmed-this-batch",
+      "rights": "listing-broker-consent-required",
       "fields": {
         "BedroomsTotal": 3,
         "BathroomsTotalDecimal": 3,
@@ -43,7 +43,7 @@ const data={
       "address": "18294 Treasure Oaks Road",
       "office": "Crescent Sotheby's Intl Rty-Gulf Shores",
       "price": 1999999,
-      "rights": "prior-broker-approved-social",
+      "rights": "listing-broker-consent-required",
       "fields": {
         "BedroomsTotal": 4,
         "BathroomsTotalDecimal": 3.5,
@@ -91,7 +91,7 @@ const data={
       "address": "33349 River Road",
       "office": "Blue Heron Realty",
       "price": 3600000,
-      "rights": "broker-confirmed-this-batch",
+      "rights": "listing-broker-consent-required",
       "fields": {
         "BedroomsTotal": 4,
         "BathroomsTotalDecimal": 4.5,

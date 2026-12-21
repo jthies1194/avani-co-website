@@ -29,7 +29,7 @@ const net=async(url,opt={})=>{
 };
 const cfg={page:'123',meta:'fake',ig:'456',igToken:'fake',channels:{pinterest:'pin123','google-business':'gb123'},board:'board123'};
 const client={igOK:async()=>true,igBioOK:async()=>true,channels:async()=>[{id:'pin123',service:'pinterest'},{id:'gb123',service:'googlebusiness'}],boardOK:async()=>true,asset:async x=>{assert(x.bytes.length>8000);return 'asset1'},post:async p=>{assert(['pin123','gb123'].includes(p.channelId));bufferCount++;return {id:'buffer'+bufferCount,status:'accepted'}},status:async id=>({id,status:'sent',channelId:Number(id.replace('buffer',''))%2===1?'pin123':'gb123'})};
-const d={app:{get(){}},editorialTest:true,editorialConfig:cfg,editorialNet:net,editorialClient:client,editorialNow:()=>now,siteIsPrivate:async()=>priv,getSetting:async k=>db.get(k),setSetting:async(k,v)=>{db.set(k,v);return true},growthReserve:async(k,v)=>{if(db.has(k))return false;db.set(k,{...v,state:'claimed',at:new Date(now).toISOString()});return true},growthDay:()=>new Date(now).toISOString().slice(0,10)};
+let handler;const d={app:{get(paths,fn){handler=fn}},editorialTest:true,editorialConfig:cfg,editorialNet:net,editorialClient:client,editorialNow:()=>now,siteIsPrivate:async()=>priv,getSetting:async k=>db.get(k),setSetting:async(k,v)=>{db.set(k,v);return true},growthReserve:async(k,v)=>{if(db.has(k))return false;db.set(k,{...v,state:'claimed',at:new Date(now).toISOString()});return true},growthDay:()=>new Date(now).toISOString().slice(0,10)};
 (async()=>{
  const w=m.install(d);
  for(const k of ['newbuild','reductions','relocation','newlistings'])assert(m.creative(k));
@@ -37,10 +37,18 @@ const d={app:{get(){}},editorialTest:true,editorialConfig:cfg,editorialNet:net,e
  priv=false;badAsset=true;await w.sweep();assert(!db.has(prefix+'start'));
  badAsset=false;await w.sweep();assert(db.has(prefix+'start'));assert.equal(fbCount,0);
  const start=now;const at=h=>{now=start+h*3600000};
+ const consentKey='growthControl:externalListingConsents',channelSet=['facebook','instagram','pinterest','google-business'];
+ const consents=rows.slice(0,3).map((r,i)=>({listingKey:r[0],office:r[2],assetSha:require('node:crypto').createHash('sha256').update(m.creative(['newlistings','newbuild','reductions'][i])).digest('hex'),listingBrokerConsent:true,photoReuse:true,websiteCreative:true,consentReference:'Synthetic broker permission fixture',confirmedAt:new Date(start).toISOString(),channels:channelSet}));
+ async function served(k){let code=200;const response={set(){return this},sendStatus(n){code=n;return this},type(){return this},send(){return this}};await handler({path:m.pathFor(k)},response);return code}
+ assert.equal(await served('newlistings'),404);assert.equal(await served('newbuild'),404);assert.equal(await served('reductions'),404);assert.equal(await served('relocation'),200);
+ at(36);await w.sweep();assert.equal(fbCount,0);assert(!db.has(prefix+'newlistings:facebook'));
+ db.set(consentKey,[{...consents[0],office:'Wrong Realty'}, {...consents[0],photoReuse:false}, {...consents[0],assetSha:'wrong'}, {...consents[0],validThrough:new Date(start).toISOString()}]);await w.sweep();assert.equal(fbCount,0);assert.equal(await served('newlistings'),404);
+ db.set(consentKey,[{...consents[0],channels:['instagram']}]);await w.sweep();assert.equal(fbCount,0);assert(!db.has(prefix+'newlistings:facebook'));
+ db.set(consentKey,consents);assert.equal(await served('newlistings'),200);
  at(35);await w.sweep();assert.equal(fbCount,0);
  let count=0;
  for(const [k,ch,h] of m.plan){
-  at(h);const before=fbCount+igCount+bufferCount;
+  at(h);if(k==='relocation')db.delete(consentKey);const before=fbCount+igCount+bufferCount;
   badFacts=true;await w.sweep();assert.equal(fbCount+igCount+bufferCount,before);
   badFacts=false;await w.sweep();
   if(true){count++;assert.equal(fbCount+igCount+bufferCount,count);assert(db.has(prefix+k+':'+ch));}
@@ -50,5 +58,5 @@ const d={app:{get(){}},editorialTest:true,editorialConfig:cfg,editorialNet:net,e
  assert.equal(count,16);
  at(169);await w.sweep();assert.equal(fbCount+igCount+bufferCount,count);
  for(const [k,ch] of m.plan){const x=m.content(k,ch,'2026-12-23','board123');assert(x.link.includes('utm_source='+ch));assert(x.link.includes('/listing/'));assert(x.copy.includes('Equal Housing Opportunity.'));if(ch==='instagram'){assert(x.copy.includes('Tap the link in our bio'));assert(!x.copy.includes('https://'));assert(!x.copy.includes('utm_'));assert(x.copy.includes(({newbuild:'214 Tensaw Avenue',reductions:'18294 Treasure Oaks Road',relocation:'1516 Sandpiper Lane Unit 209',newlistings:'33349 River Road'})[k]));}if(ch==='pinterest')assert(x.copy.length<=500);}
- console.log('PASS: current listing and verified original price, exact photo, permission, channel and stagger gates; no real provider calls or writes.');
+ console.log('PASS: exact listing broker and photo permission, public creative hold, current facts, channel and stagger gates; no real provider calls or writes.');
 })().catch(e=>{console.error(e);process.exitCode=1});
