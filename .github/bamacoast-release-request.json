@@ -1,6 +1,1 @@
-{
-  "mode": "publish",
-  "release": "bc-release-20261221-1545-quiz-receipts",
-  "requestedAt": "2026-12-21T15:45:21.966Z",
-  "reason": "Confirm buyer/seller request persistence before success or downstream processing; safe retries"
-}
+{"mode":"publish","release":"bc-release-20261221-2107-approved-video-once","requestedAt":"2026-12-21T21:07:00Z","reason":"Exact user-approved Sandpiper voice video; protected one-time queue and provider verification; no automatic video publishing or public media assets."}

@@ -128,6 +128,21 @@ function install(d){
  async function reachSweep(){if(reachRunning||await siteIsPrivate())return;reachRunning=true;try{await reach.collect({getSetting,setSetting,access,net,day:growthDay(),channel:CHANNEL,relocationAnalytics:d.relocationAnalytics});}finally{reachRunning=false;}}
  const reachTimer=setInterval(()=>reachSweep().catch(()=>{}),30*60000);reachTimer.unref();
  const reachStart=setTimeout(()=>reachSweep().catch(()=>{}),45000);reachStart.unref();
- return {report,autoPublish,reachSweep};
+ // Internal-only exact owner-approved Sandpiper release helper. No new HTTP route.
+ const MANUAL_SHA='0b302e86d621b719e0389e033ba46c04937c1a4ed7b71d5abfe9c46464854f32';
+ async function approvedManualUpload(v){
+  if(!v||v.spotlightId||v.generatedDay||v.privacy!=='public'||v.synthetic!==true||typeof v.media!=='string'||hash(Buffer.from(v.media,'base64'))!==MANUAL_SHA)return {state:'held-media'};
+  let result={state:'held'},status=200;const r={status(n){status=n;return this},json(body){result=status===200?body:{state:'held-or-failed',status};return this}};
+  await upload(v,r);return result;
+ }
+ async function approvedManualStatus(id){
+  if(!/^[a-zA-Z0-9_-]{11}$/.test(id||''))return {state:'needsReview'};
+  const receipt=await getSetting('growthDispatch:youtube:'+MANUAL_SHA);if(receipt?.id!==id)return {state:'needsReview'};
+  try{const t=await access('youtube');if(!t)return {state:'accepted',id};const u=new URL('https://www.googleapis.com/youtube/v3/videos');u.search=new URLSearchParams({part:'snippet,status,processingDetails',id});const p=await json(u.href,{headers:bearer(t)});const item=p.items?.[0];if(item?.id!==id||item.snippet?.channelId!==CHANNEL)return {state:'needsReview',id};
+   const st=item.status||{},proc=item.processingDetails?.processingStatus;const failed=['failed','rejected','deleted'].includes(st.uploadStatus)||['failed','terminated'].includes(proc);
+   return {state:failed?'provider-error':st.privacyStatus==='public'&&st.uploadStatus==='processed'&&(!proc||proc==='succeeded')?'published':'accepted',id,privacy:st.privacyStatus||'unknown',permalink:'https://www.youtube.com/watch?v='+id};
+  }catch{return {state:'accepted',id};}
+ }
+ return {report,autoPublish,reachSweep,approvedManualUpload,approvedManualStatus};
 }
 module.exports={install,config,seal,unseal,authURL,dates,validVideo,CALLBACK,CHANNEL,SITE};
