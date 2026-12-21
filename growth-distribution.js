@@ -9,9 +9,9 @@ const config=(e=process.env)=>({buffer:e.BC_BUFFER_API_KEY||'',org:e.BC_BUFFER_O
 function makeClient(c,net=fetch){
  const read=async(url,opt={})=>{const r=await net(url,{redirect:'error',signal:AbortSignal.timeout(25000),...opt});if(!r.ok)throw Error('provider request failed');const j=await r.json();if(j.errors||j.error)throw Error('provider returned error');return j};
  async function graphql(query,variables={}){const j=await read('https://api.buffer.com',{method:'POST',headers:{Authorization:'Bearer '+c.buffer,'Content-Type':'application/json'},body:JSON.stringify({query,variables})});if(!j.data)throw Error('No data');return j.data}
- async function channels(){if(!c.buffer||!validId(c.org))return [];const orgs=await graphql('query { account { organizations { id } } }');if(!orgs.account?.organizations?.some(x=>x.id===c.org))throw Error('Wrong organization');const a=await graphql('query($org: OrganizationId!) { channels(input:{organizationId:$org}) { id name service isDisconnected isLocked isQueuePaused } }',{org:c.org});return a.channels||[]}
+ async function channels(){if(!c.buffer)return [];const orgs=await graphql('query { account { organizations { id } } }');const allowed=orgs.account?.organizations||[];if(!c.org&&allowed.length===1&&validId(allowed[0].id))c.org=allowed[0].id;if(!validId(c.org)||!allowed.some(x=>x.id===c.org))throw Error('Wrong organization');const a=await graphql('query($org: OrganizationId!) { channels(input:{organizationId:$org}) { id name service isDisconnected isLocked isQueuePaused } }',{org:c.org});return a.channels||[]}
  async function boardOK(){if(!validId(c.board)||!validId(c.channels.pinterest))return false;const r=await graphql('query($id:ChannelId!){channel(input:{id:$id}){metadata{... on PinterestMetadata{boards{serviceId}}}}}',{id:c.channels.pinterest});return !!r.channel?.metadata?.boards?.some(x=>x.serviceId===c.board)}
- async function asset(photo){const type=photo.type==='image/jpeg'?'jpg':photo.type==='image/png'?'png':photo.type==='image/webp'?'webp':null;if(!type||!Buffer.isBuffer(photo.bytes)||photo.bytes.length<8000||photo.bytes.length>8*1024*1024)throw Error('Invalid asset');const r=await read('https://uploads.buffer.com/uploads',{method:'POST',headers:{Authorization:'Bearer '+c.buffer,'Tus-Resumable':'1.0.0','Content-Type':'application/offset+octet-stream','Upload-Length':String(photo.bytes.length),'Upload-Metadata':'filename '+Buffer.from('listing.'+type).toString('base64')+',organizationId '+Buffer.from(c.org).toString('base64')},body:photo.bytes});if(!validId(r.id)||r.status!=='ready'||r.type!=='image')throw Error('Asset not ready');return r.id}
+ async function asset(photo){const video=photo.type==='video/mp4';const type=video?'mp4':photo.type==='image/jpeg'?'jpg':photo.type==='image/png'?'png':photo.type==='image/webp'?'webp':null;if(!type||!Buffer.isBuffer(photo.bytes)||photo.bytes.length<(video?1024:8000)||photo.bytes.length>8*1024*1024)throw Error('Invalid asset');const r=await read('https://uploads.buffer.com/uploads',{method:'POST',headers:{Authorization:'Bearer '+c.buffer,'Tus-Resumable':'1.0.0','Content-Type':'application/offset+octet-stream','Upload-Length':String(photo.bytes.length),'Upload-Metadata':'filename '+Buffer.from('listing.'+type).toString('base64')+',organizationId '+Buffer.from(c.org).toString('base64')},body:photo.bytes});if(!validId(r.id)||r.status!=='ready'||r.type!==(video?'video':'image'))throw Error('Asset not ready');return r.id}
  async function post(input){const r=await graphql('mutation($input:CreatePostInput!){createPost(input:$input){... on PostActionSuccess{post{id status}}... on MutationError{message}}}',{input});const value=r.createPost?.post;if(!validId(value?.id)||!['buffer','sent','scheduled'].includes(value.status))throw Error('Post not accepted');return {id:value.id,status:value.status}}
  async function status(id){const r=await graphql('query($id: PostId!){post(input:{id:$id}){id status externalLink channelId}}',{id});return r.post}
  const meta=async(path,params={},method='GET')=>{const u=new URL('https://graph.facebook.com/v24.0/'+path);const headers={Authorization:'Bearer '+c.meta};if(method==='GET'){u.search=new URLSearchParams(params);return read(u.href,{headers})}return read(u.href,{method,headers:{...headers,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(params)})};
@@ -30,7 +30,7 @@ function content(r,channel,day,accuracy,board,market=null){
  const title=relocation.title(market,r)||(r.waterfront?'Waterfront living in '+r.city:r.newBuild?'Explore new construction in '+r.city:r.price>=1000000?'Luxury home in '+r.city:'Take a look inside this '+r.city+' home');
  const disclaimer='Information deemed reliable, not guaranteed. Verify independently. Price and availability subject to change. Equal Housing Opportunity.';
  const copy=channel==='google-business'?title+'\n'+facts+'\nSee the photos and request a private tour via Learn more.\n'+broker+'\n'+credit+'\n'+disclaimer:channel==='pinterest'?title+' • '+facts+'. Explore the full gallery and request a tour. '+credit+' '+broker+'. '+disclaimer:('🏡 '+title+'\n'+facts+'\nWhich feature would you want in your next home? Explore BamaCoast.com for the complete gallery and request a showing.\n'+broker+' | 251-229-3216\n'+link+'\n'+credit+'\n'+disclaimer+'\n'+[...new Set([...reach.tags(r,channel,day),...relocation.tags(market)])].join(' '));
- return {link,title:title.slice(0,100),copy,metadata:channel==='pinterest'?{pinterest:{boardServiceId:board,title:title.slice(0,100),url:link}}:channel==='google-business'?{google:{type:'whats_new',detailsWhatsNew:{button:'learn_more',link}}}:channel==='tiktok'?{tiktok:{title:title.slice(0,90),isBrandOrganic:true,isAiGenerated:false}}:null};
+ return {link,title:title.slice(0,100),copy,metadata:channel==='pinterest'?{pinterest:{boardServiceId:board,title:title.slice(0,100),url:link}}:channel==='google-business'?{google:{type:'whats_new',detailsWhatsNew:{button:'learn_more',link}}}:channel==='tiktok'?{tiktok:{isBrandOrganic:true,isAiGenerated:true}}:null};
 }
 function install(d){
  const {getSetting,setSetting,growthReserve,growthDay,siteIsPrivate,fetchExact}=d, c=d.config||config(), net=d.net||fetch, client=d.client||makeClient(c,net);
@@ -40,7 +40,7 @@ function install(d){
   try{
    const controls=await getSetting('growthControl:distributionEnabled')||{};
    const day=growthDay(), job=await getSetting('growthControl:propertyVideo:'+day), previous=await getSetting(CONTROL)||{}, health={checkedAt:new Date().toISOString(),day,channels:{}};
-   if(previous.day===day&&Date.now()-Date.parse(previous.checkedAt)<20*60000)return;
+   if(previous.day===day&&Date.now()-Date.parse(previous.checkedAt)<55*60000)return;
    const channels=await client.channels().catch(()=>[]);
    for(const channel of [...Object.keys(SERVICES),'instagram']){
     const id=channel==='instagram'?await client.igOK().catch(()=>false):c.channels[channel],key='growthDispatch:distribution:'+channel+':'+day;
@@ -59,7 +59,15 @@ function install(d){
     if(v.copy.length>(channel==='pinterest'?500:channel==='google-business'?1500:2200)){health.channels[channel]={state:'caption-too-long'};continue}
     try{
      const page=await net(v.link,{redirect:'error',signal:AbortSignal.timeout(15000)});if(!page.ok||!(await page.text()).includes('See all '))throw Error('Destination unavailable');
-     const count=channel==='tiktok'||channel==='instagram'?3:1,photos=[];
+     const count=channel==='instagram'?3:1,photos=[];
+     let video=null;
+     if(channel==='tiktok'){
+      if(!d.storage||!d.bucket||job.format!=='cinematic-property-v2'||!/^property-[a-f0-9]{24}$/.test(job.id||'')||job.path!=='property/'+job.id+'.mp4'||!job.proof||job.proof.width!==720||job.proof.height!==1280||job.proof.qrVerified!==true||job.proof.factsChecked!==true)throw Error('Video not verified');
+      const bucket=await d.storage.getBucket(d.bucket);if(bucket.error||bucket.data?.public!==false)throw Error('Private storage unavailable');
+      const saved=await d.storage.from(d.bucket).download(job.path);if(saved.error||!saved.data)throw Error('Video unavailable');
+      const bytes=Buffer.from(await saved.data.arrayBuffer());if(bytes.length<1024||bytes.length>8*1024*1024||bytes.toString('ascii',4,8)!=='ftyp'||p.hash(bytes)!==job.sha||job.proof.sha256!==job.sha)throw Error('Video changed');
+      video={type:'video/mp4',bytes};
+     }
      for(const source of job.photos.slice(0,count)){const photo=await p.fetchPhoto(source.url,d.fetchPhotoNet||net);if(photo.sha!==source.sha||photos.some(x=>x.sha===photo.sha))throw Error('Photo changed');photos.push(photo)}
      // Confirm current facts immediately before claim and external write.
      const check=await fetchExact(listing.key);if(!check||p.fingerprint(check)!==p.fingerprint(listing)||await siteIsPrivate()||growthDay()!==day)throw Error('Listing changed');
@@ -67,7 +75,7 @@ function install(d){
      if(!await growthReserve(key,{listingKey:listing.key,collection:v.link,channel}))continue;
      let result;
      if(channel==='instagram')result=await client.instagram(photos.map(x=>x.url),v.copy);
-     else{const ids=[];for(const photo of photos)ids.push(await client.asset(photo));result=await client.post({channelId:id,text:v.copy,schedulingType:'automatic',mode:'shareNow',needsApproval:false,saveToDraft:false,aiAssisted:true,assets:ids.map(asset=>({image:{id:asset}})),metadata:v.metadata})}
+     else{let assets;if(video){assets=[{video:{id:await client.asset(video),metadata:{thumbnailOffset:2000}}}]}else{const ids=[];for(const photo of photos)ids.push(await client.asset(photo));assets=ids.map(asset=>({image:{id:asset}}))}result=await client.post({channelId:id,text:v.copy,schedulingType:'automatic',mode:'shareNow',needsApproval:false,saveToDraft:false,aiAssisted:true,assets,metadata:v.metadata})}
      const val={state:result.status==='sent'?'published':'accepted',id:result.id,channel,listingKey:listing.key,collection:v.link,at:new Date().toISOString()};
      await setSetting(key,val);health.channels[channel]={state:val.state,at:val.at};
     }catch{const reservation=await getSetting(key);if(reservation?.state==='claimed')await setSetting(key,{...reservation,state:'needsReview'});health.channels[channel]={state:'held-or-unconfirmed'};}
