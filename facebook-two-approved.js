@@ -10,12 +10,16 @@ const ASSETS=Object.freeze([
  Object.freeze({sha:'80ccbdee55e9c0e435d794321b4f25508385a99a4881b4db7e3ae99da11bc98e',size:7834582,key:'dcde1badb204ce15c6116a764845dcd6',price:334500,beds:3,baths:3,sqft:1576,address:'2400 Callaway Road',hook:'A covered front porch made for slow Gulf Shores mornings.',detail:'$334,500 | 3 beds | 3 baths | 1,576 sq ft',track:'Rainbows'}),
  Object.freeze({sha:'f194bea259744f2301672a70cbbe382e514249e79d3490b16e477f21db79256e',size:5719863,key:'28cd347f15058008321e995491bac257',price:970000,beds:4,baths:3,sqft:2088,address:'6052 Sawgrass Circle',hook:'Take a look inside this Morgantown beach home in Gulf Shores.',detail:'$970,000 | 4 beds | 3 baths | 2,088 sq ft',track:'Yellow'})
 ]);
+// Separately approved Sandpiper recovery. The older interrupted receipt stays intact.
+const SANDPIPER=Object.freeze({sha:'0b302e86d621b719e0389e033ba46c04937c1a4ed7b71d5abfe9c46464854f32',size:8312777,key:'c4a810dfda0bb772e7b3694fdb9e4e3f',price:500000,beds:3,baths:2,sqft:1248,recovery:true,priorId:'1216345390817375'});
+const SAND_APPROVAL='bc-exact-sandpiper-recovery-v1';
 const control=a=>'growthControl:facebookExactReel:'+a.sha;
-const receipt=a=>'growthDispatch:facebookReel:manual:'+a.sha;
+const originalReceipt=a=>'growthDispatch:facebookReel:manual:'+a.sha;
+const receipt=a=>a.recovery?'growthDispatch:facebookReel:recovery:'+a.sha:originalReceipt(a);
 const chunks=a=>Math.ceil(a.size/BS);
 const part=(a,i)=>control(a)+':chunk:'+String(i).padStart(2,'0');
 const link=a=>'https://bamacoast.com/listing/'+a.key;
-const caption=a=>[a.hook,a.address+', Gulf Shores, AL | '+a.detail,'See the full gallery and request a showing: '+link(a),'Jimmy Thies | Avani & Co Real Estate | Southern Sands | 251-229-3216','Listing courtesy: Avani & Co RE Southern Sands | Baldwin REALTORS® MLS. Information deemed reliable but not guaranteed; verify independently. Price and availability subject to change. Equal Housing Opportunity.',"AI-assisted narration with Jimmy’s approved voice and actual recordings. Music: "+a.track+' by Scott Buckley (excerpt, edited and ducked), CC BY 4.0. https://www.scottbuckley.com.au/library/'+a.track.toLowerCase()+'/ https://creativecommons.org/licenses/by/4.0/','#BamaCoast #GulfShoresAL #AlabamaRealEstate'].join('\n\n');
+const caption=a=>a.recovery?require('./facebook-reel-once').CAPTION:[a.hook,a.address+', Gulf Shores, AL | '+a.detail,'See the full gallery and request a showing: '+link(a),'Jimmy Thies | Avani & Co Real Estate | Southern Sands | 251-229-3216','Listing courtesy: Avani & Co RE Southern Sands | Baldwin REALTORS® MLS. Information deemed reliable but not guaranteed; verify independently. Price and availability subject to change. Equal Housing Opportunity.',"AI-assisted narration with Jimmy’s approved voice and actual recordings. Music: "+a.track+' by Scott Buckley (excerpt, edited and ducked), CC BY 4.0. https://www.scottbuckley.com.au/library/'+a.track.toLowerCase()+'/ https://creativecommons.org/licenses/by/4.0/','#BamaCoast #GulfShoresAL #AlabamaRealEstate'].join('\n\n');
 const digits=s=>typeof s==='string'&&/^\d{1,32}$/.test(s);
 function metaUploadURL(s,id){
  if(!digits(id)||typeof s!=='string')return null;
@@ -25,7 +29,7 @@ function metaUploadURL(s,id){
 }
 function approval(a,p,t){
  const issued=Date.parse(p?.approvedAt),expires=Date.parse(p?.expiresAt);
- return p?.state==='approved'&&p.sha===a.sha&&p.bytes===a.size&&p.listingKey===a.key&&p.page===PAGE&&p.channel==='facebook'&&p.release===APPROVAL&&issued<=t&&t<expires&&expires-issued<=MAX_WINDOW;
+ return p?.state==='approved'&&p.sha===a.sha&&p.bytes===a.size&&p.listingKey===a.key&&p.page===PAGE&&p.channel==='facebook'&&p.release===(a.recovery?SAND_APPROVAL:APPROVAL)&&issued<=t&&t<expires&&expires-issued<=MAX_WINDOW;
 }
 function install(d){
  const {getSetting,setSetting,delSetting,growthReserve,siteIsPrivate,fetchExact}=d;
@@ -38,6 +42,10 @@ function install(d){
  async function config(){const c=configuration();if(c?.page!==PAGE||!c.token)return null;const me=await graph(c,'me',{fields:'id'});return me.id===PAGE?c:null}
  async function facts(a){
   if(await siteIsPrivate()||(await getSetting('growthControl:settings'))?.facebook===false)return false;
+  if(a.recovery){
+   const rights=await getSetting('growthControl:instagramApprovedListings');
+   if(!Array.isArray(rights)||!rights.some(x=>x?.key===a.key&&x.office===OFFICE&&x.rights==='brokerage-owned-approved'))return false;
+  }
   const r=await fetchExact(a.key);
   // The exact listing resolver only returns active, public, IDX-visible residential listings.
   return !!r&&r.key===a.key&&r.office===OFFICE&&r.city==='Gulf Shores'&&r.price===a.price&&r.beds===a.beds&&r.baths===a.baths&&r.sqft===a.sqft;
@@ -73,6 +81,23 @@ function install(d){
    if(!await facts(a)){r.state='held-facts';return}
    const c=await config();if(!c){r.state='held-page';return}
    if(!approval(a,p,now())){r.state='held-expired';return}
+   if(a.recovery){
+    r.phase='prior-status';
+    const old=await getSetting(originalReceipt(a));
+    if(old?.id!==a.priorId||old.phase!=='start'||old.state!=='needsReview'||old.page!==PAGE||old.assetSha!==a.sha||old.listingKey!==a.key){r.reason='prior-receipt-not-exact';return}
+    const prior=await graph(c,a.priorId,{fields:'id,status'});
+    if(prior.id!==a.priorId||!prior.status){r.reason='prior-status-unclear';return}
+    const prev=prior.status,up=prev.uploading_phase?.status,proc=prev.processing_phase?.status,pub=prev.publishing_phase?.status;
+    if(['complete','completed'].includes(pub)&&prev.publishing_phase?.publish_status==='published'){
+     r={...r,id:a.priorId,state:'accepted',phase:'processing'};return; // read-only verification next sweep
+    }
+    // Our original code stopped before sending media. Meta must also positively
+    // confirm it never started processing or publishing and upload is not complete.
+    const unstarted=['not_started','in_progress'].includes(up)&&proc==='not_started'&&pub==='not_started'&&!prev.publishing_phase?.publish_status;
+    const expired=(prev.video_status==='expired'||up==='error')&&proc==='not_started'&&pub==='not_started'&&!prev.publishing_phase?.publish_status;
+    if(!unstarted&&!expired){r.reason='prior-status-not-safe-to-replace';return}
+    r.priorCheck=[up,proc,pub].join('/');
+   }
    r.phase='start';
    const start=await graph(c,PAGE+'/video_reels',{upload_phase:'start'},true);
    if(!digits(start.video_id)){r.reason='no-video-id';return}
@@ -95,7 +120,7 @@ function install(d){
    await setSetting(kApproval,{state:'consumed',sha:a.sha,cleanup:clean,at:stamp()});
   }
  }
- async function run(){if(running||now()>=SUNSET)return;running=true;try{for(const a of ASSETS){try{await attempt(a)}catch{ /* Receipt is never retried as a write. */ }}}finally{running=false}}
+ async function run(){if(running||now()>=SUNSET)return;running=true;try{for(const a of [...ASSETS,SANDPIPER]){try{await attempt(a)}catch{ /* Receipt is never retried as a write. */ }}}finally{running=false}}
  return {run};
 }
-module.exports={install,ASSETS,PAGE,APPROVAL,control,receipt,part,chunks,metaUploadURL,caption,SUNSET};
+module.exports={install,ASSETS,PAGE,APPROVAL,control,receipt,part,chunks,metaUploadURL,caption,SUNSET,SANDPIPER,SAND_APPROVAL,originalReceipt};

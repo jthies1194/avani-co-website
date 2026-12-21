@@ -34,6 +34,7 @@ jobs:
           node facebook-reel-once-test.cjs
           node approved-video-once-test.cjs
           node facebook-two-approved-test.cjs
+          node facebook-sandpiper-recovery-test.cjs
   release:
     needs: tests
     environment: bamacoast-production
