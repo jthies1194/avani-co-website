@@ -16075,6 +16075,11 @@ let videoPublisher;
 const communityVideo=require('./property-video').install({app,siteIsPrivate,getSetting,setSetting,growthReserve,growthDay,accuracy:GROWTH_ACCURACY,storage:supabase?.storage||null,bucket:process.env.BC_SPOTLIGHT_BUCKET||'bamacoast-spotlight-previews',fetchCandidates:propertyMarketingCandidates,fetchExact:propertyMarketingExact,publish:()=>videoPublisher.autoPublish()});
 const verifyVideo=v=>String(v?.spotlightId||'').startsWith('property-')?communityVideo.verify(v):spotlight.verify(v);
 videoPublisher=require('./google-growth').install({app,siteIsPrivate,requireSession,getSetting,setSetting,growthReserve,growthDay,accuracy:GROWTH_ACCURACY,checkTemplate:growthCheckTemplate,verifySpotlight:verifyVideo,autoCandidate:communityVideo.autoCandidate,relocationAnalytics});
+// One-time owner-approved exact Sandpiper video; internal-only protected queue. Existing scheduled video workflow untouched.
+const manualApprovedReel=require('./facebook-reel-once').install({getSetting,setSetting,growthReserve,siteIsPrivate,fetchExact:propertyMarketingExact});
+const manualApprovedVideo=require('./approved-video-once').install({getSetting,setSetting,delSetting,growthReserve,siteIsPrivate,fetchExact:propertyMarketingExact,facebook:manualApprovedReel,youtube:videoPublisher});
+const manualApprovedTimer=setInterval(()=>manualApprovedVideo.run().catch(()=>{}),30000);manualApprovedTimer.unref();
+const manualApprovedStart=setTimeout(()=>manualApprovedVideo.run().catch(()=>{}),12000);manualApprovedStart.unref();
 
 // Broker-only one-time commissioning check. Uses only existing production
 // credentials, a dedicated private bucket and a locally generated black MP4.
