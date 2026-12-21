@@ -28,7 +28,7 @@ const net=async(url,opt={})=>{
  throw Error('unexpected network '+u.pathname)
 };
 const cfg={page:'123',meta:'fake',ig:'456',igToken:'fake',channels:{pinterest:'pin123','google-business':'gb123'},board:'board123'};
-const client={igOK:async()=>true,channels:async()=>[{id:'pin123',service:'pinterest'},{id:'gb123',service:'googlebusiness'}],boardOK:async()=>true,asset:async x=>{assert(x.bytes.length>8000);return 'asset1'},post:async p=>{assert(['pin123','gb123'].includes(p.channelId));bufferCount++;return {id:'buffer'+bufferCount,status:'accepted'}},status:async id=>({id,status:'sent',channelId:Number(id.replace('buffer',''))%2===1?'pin123':'gb123'})};
+const client={igOK:async()=>true,igBioOK:async()=>true,channels:async()=>[{id:'pin123',service:'pinterest'},{id:'gb123',service:'googlebusiness'}],boardOK:async()=>true,asset:async x=>{assert(x.bytes.length>8000);return 'asset1'},post:async p=>{assert(['pin123','gb123'].includes(p.channelId));bufferCount++;return {id:'buffer'+bufferCount,status:'accepted'}},status:async id=>({id,status:'sent',channelId:Number(id.replace('buffer',''))%2===1?'pin123':'gb123'})};
 const d={app:{get(){}},editorialTest:true,editorialConfig:cfg,editorialNet:net,editorialClient:client,editorialNow:()=>now,siteIsPrivate:async()=>priv,getSetting:async k=>db.get(k),setSetting:async(k,v)=>{db.set(k,v);return true},growthReserve:async(k,v)=>{if(db.has(k))return false;db.set(k,{...v,state:'claimed',at:new Date(now).toISOString()});return true},growthDay:()=>new Date(now).toISOString().slice(0,10)};
 (async()=>{
  const w=m.install(d);
@@ -49,6 +49,6 @@ const d={app:{get(){}},editorialTest:true,editorialConfig:cfg,editorialNet:net,e
  }
  assert.equal(count,16);
  at(169);await w.sweep();assert.equal(fbCount+igCount+bufferCount,count);
- for(const [k,ch] of m.plan){const x=m.content(k,ch,'2026-12-23','board123');assert(x.link.includes('utm_source='+ch));assert(x.link.includes('/listing/'));assert(x.copy.includes('Equal Housing Opportunity.'));if(ch==='instagram'){assert(!x.copy.includes('https://'));assert(!x.copy.includes('utm_'));assert(x.copy.includes(({newbuild:'214 Tensaw Avenue',reductions:'18294 Treasure Oaks Road',relocation:'1516 Sandpiper Lane #209',newlistings:'33349 River Road'})[k]));}if(ch==='pinterest')assert(x.copy.length<=500);}
+ for(const [k,ch] of m.plan){const x=m.content(k,ch,'2026-12-23','board123');assert(x.link.includes('utm_source='+ch));assert(x.link.includes('/listing/'));assert(x.copy.includes('Equal Housing Opportunity.'));if(ch==='instagram'){assert(x.copy.includes('Tap the link in our bio'));assert(!x.copy.includes('https://'));assert(!x.copy.includes('utm_'));assert(x.copy.includes(({newbuild:'214 Tensaw Avenue',reductions:'18294 Treasure Oaks Road',relocation:'1516 Sandpiper Lane Unit 209',newlistings:'33349 River Road'})[k]));}if(ch==='pinterest')assert(x.copy.length<=500);}
  console.log('PASS: current listing and verified original price, exact photo, permission, channel and stagger gates; no real provider calls or writes.');
 })().catch(e=>{console.error(e);process.exitCode=1});

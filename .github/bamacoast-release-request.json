@@ -1,6 +1,6 @@
 {
   "mode": "publish",
-  "release": "bc-release-20261221-0742-commission",
-  "requestedAt": "2026-12-21T07:42:00Z",
-  "reason": "Follow official GoDaddy CLI deployment empty JSON request format"
+  "release": "bc-release-20261221-0751-instagram-bio",
+  "requestedAt": "2026-12-21T07:51:00Z",
+  "reason": "Require verified clickable Instagram bio link and route future organic captions to it"
 }
