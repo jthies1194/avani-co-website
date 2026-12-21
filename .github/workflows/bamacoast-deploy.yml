@@ -1,0 +1,46 @@
+name: BamaCoast approved release
+on:
+  push:
+    branches: [fresh-growth-2026-12-20]
+    paths: ['.github/bamacoast-release-request.json']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: bamacoast-production
+  cancel-in-progress: false
+jobs:
+  tests:
+    if: github.repository == 'jthies1194/avani-co-website' && github.ref == 'refs/heads/fresh-growth-2026-12-20'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Retrieve approved commit without credentials
+        run: |
+          git init .
+          git fetch --depth=1 https://github.com/jthies1194/avani-co-website.git "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Run safe publishing tests
+        run: |
+          node growth-distribution-test.cjs
+          node growth-editorial-test.cjs
+          node growth-editorial-next-test.cjs
+          node growth-instagram-bio-test.cjs
+          node growth-instagram-correction-test.cjs
+          node deployment-prep/godaddy-release-test.cjs
+  release:
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - name: Retrieve exact tested release
+        run: |
+          git init .
+          git fetch --depth=1 https://github.com/jthies1194/avani-co-website.git "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Validate credential or publish exact approved release
+        env:
+          GODADDY_DEPLOY_PAT: ${{ secrets.GODADDY_DEPLOY_PAT }}
+        run: node deployment-prep/godaddy-release.cjs
