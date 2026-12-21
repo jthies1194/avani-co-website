@@ -60,12 +60,12 @@ async function approvedPhotoJob(d,job,day,channel,net){
 function install(d){
  const {getSetting,setSetting,growthReserve,growthDay,siteIsPrivate,fetchExact}=d, c=d.config||config(), net=d.net||fetch, client=d.client||makeClient(c,net);
  let running=false;
- async function sweep(){
+ async function sweep(verifiedStage=false){
   if(running||await siteIsPrivate())return;running=true;
   try{
    const controls=await getSetting('growthControl:distributionEnabled')||{};
    const day=growthDay(), job=await getSetting('growthControl:propertyVideo:'+day), previous=await getSetting(CONTROL)||{}, health={checkedAt:new Date().toISOString(),day,channels:{}};
-   if(previous.day===day&&Date.now()-Date.parse(previous.checkedAt)<55*60000)return;
+   if(!verifiedStage&&previous.day===day&&Date.now()-Date.parse(previous.checkedAt)<55*60000)return;
    const channels=await client.channels().catch(()=>[]);
    for(const channel of [...Object.keys(SERVICES),'instagram']){
     const id=channel==='instagram'?await client.igOK().catch(()=>false):c.channels[channel],key='growthDispatch:distribution:'+channel+':'+day;
@@ -91,6 +91,7 @@ function install(d){
      const count=channel==='instagram'?3:1,photos=[];
      let video=null;
      if(channel==='tiktok'){
+      if(job.purpose==='tiktok-only'){const allow=await getSetting(IG_APPROVED);if(!Array.isArray(allow)||!allow.some(a=>a?.rights==='brokerage-owned-approved'&&a.key===listing.key&&a.office===listing.office))throw Error('TikTok property not approved');}
       if(!d.storage||!d.bucket||job.format!=='cinematic-property-v2'||!/^property-[a-f0-9]{24}$/.test(job.id||'')||job.path!=='property/'+job.id+'.mp4'||!job.proof||job.proof.width!==720||job.proof.height!==1280||job.proof.qrVerified!==true||job.proof.factsChecked!==true)throw Error('Video not verified');
       const bucket=await d.storage.getBucket(d.bucket);if(bucket.error||bucket.data?.public!==false)throw Error('Private storage unavailable');
       const saved=await d.storage.from(d.bucket).download(job.path);if(saved.error||!saved.data)throw Error('Video unavailable');
@@ -101,7 +102,7 @@ function install(d){
      // Confirm current facts immediately before claim and external write.
      const check=await fetchExact(listing.key);if(!check||p.fingerprint(check)!==p.fingerprint(listing)||await siteIsPrivate()||growthDay()!==day)throw Error('Listing changed');
      if(!c.enabled&&(await getSetting('growthControl:distributionEnabled'))?.[channel]!==true)continue;
-     if(photoOnly){const allow=await getSetting(IG_APPROVED);if(!Array.isArray(allow)||!allow.some(a=>a?.rights==='brokerage-owned-approved'&&a.key===listing.key&&a.office===listing.office))continue}
+     if(photoOnly||job?.purpose==='tiktok-only'){const allow=await getSetting(IG_APPROVED);if(!Array.isArray(allow)||!allow.some(a=>a?.rights==='brokerage-owned-approved'&&a.key===listing.key&&a.office===listing.office))continue}
      if(!await growthReserve(key,{listingKey:listing.key,collection:v.link,channel,...(photoOnly?{photoHashes:photos.map(x=>x.sha)}:{})}))continue;
      let result;
      if(channel==='instagram')result=await client.instagram(photos.map(x=>x.url),v.copy);
