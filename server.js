@@ -801,6 +801,11 @@ app.post('/api/kv', async (req, res) => {
     const { key, value } = req.body || {};
     if (!key) return res.status(400).json({ error: 'key is required' });
     if (!sess && (!value || typeof value !== 'object' || key !== 'lead:' + String(value.id || ''))) return res.status(400).json({error:'Invalid inquiry.'});
+    if(sess && String(key).startsWith('lead:')){
+      const {data:existing,error:readError}=await supabase.from(KV_TABLE).select('value').eq('key',key).maybeSingle();
+      if(readError)return res.status(503).json({error:'Could not verify contact.'});
+      if(existing?.value?.relationship?.mergeInto)return res.status(409).json({error:'Consolidated contact is preserved; edit its primary record instead.'});
+    }
     const safeValue = sess ? value : {...value};
     if (!sess) { delete safeValue.relationship; delete safeValue.drip; delete safeValue.unsubscribed; delete safeValue.laneLocked; delete safeValue.laneLog; delete safeValue.stageHistory; safeValue.stage='New'; }
     const row = { key, value:safeValue, updated_at: new Date().toISOString() };
@@ -830,6 +835,10 @@ app.delete('/api/kv/:key', async (req, res) => {
     return res.status(403).json({ error: 'Not permitted.' });
   }
   try {
+    if(String(req.params.key).startsWith('lead:')){
+      const all=await crmLeadRows({role:'broker'}),id=String(req.params.key).slice(5);
+      if(all.some(l=>(l.id===id&&l.relationship?.mergeInto)||l.relationship?.mergeInto===id))return res.status(409).json({error:'Consolidated contact history is protected.'});
+    }
     const { error } = await supabase
       .from(KV_TABLE)
       .delete()
@@ -17962,7 +17971,10 @@ app.get('/', (req, res, next) => {
   res.type('html').send(html);
 });
 
-clientRelationships.install({app,requireSession,bboAuthorized,crmLeadRows,getSetting,builtCampaigns,saveConsent:setSetting,saveLead:async(key,old,next)=>{
+clientRelationships.install({app,requireSession,bboAuthorized,crmLeadRows,getSetting,builtCampaigns,getDeals:async(s)=>{
+ if(s.role!=='broker'){const v=await getSetting('agentDeals:'+s.agentId);return Array.isArray(v)?v:[];}
+ const {data,error}=await supabase.from(KV_TABLE).select('value').ilike('key','agentDeals:%');if(error)throw error;return (data||[]).flatMap(r=>Array.isArray(r.value)?r.value:[]);
+},saveConsent:setSetting,saveLead:async(key,old,next)=>{
  const {data,error}=await supabase.from(KV_TABLE).update({value:next}).eq('key',key).eq('value',JSON.stringify(old)).select('key');
  return !error&&data?.length===1;
 }});
