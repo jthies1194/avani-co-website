@@ -1,5 +1,6 @@
 {
   "mode": "publish",
-  "requestedAt": "2026-12-21T07:28:00Z",
-  "reason": "Broker-authorized unattended release commissioning; no change to live marketing logic"
+  "release": "bc-release-20261221-0734-commission",
+  "requestedAt": "2026-12-21T07:34:00Z",
+  "reason": "Verify unattended publish with unique live release proof"
 }
