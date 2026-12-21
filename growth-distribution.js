@@ -30,7 +30,7 @@ function content(r,channel,day,accuracy,board,market=null){
  const title=relocation.title(market,r)||(r.waterfront?'Waterfront living in '+r.city:r.newBuild?'Explore new construction in '+r.city:r.price>=1000000?'Luxury home in '+r.city:'Take a look inside this '+r.city+' home');
  const disclaimer='Information deemed reliable, not guaranteed. Verify independently. Price and availability subject to change. Equal Housing Opportunity.';
  const copy=channel==='google-business'?title+'\n'+facts+'\nSee the photos and request a private tour via Learn more.\n'+broker+'\n'+credit+'\n'+disclaimer:channel==='pinterest'?title+' • '+facts+'. Explore the full gallery and request a tour. '+credit+' '+broker+'. '+disclaimer:('🏡 '+title+'\n'+facts+'\nWhich feature would you want in your next home? Explore BamaCoast.com for the complete gallery and request a showing.\n'+broker+' | 251-229-3216\n'+link+'\n'+credit+'\n'+disclaimer+'\n'+[...new Set([...reach.tags(r,channel,day),...relocation.tags(market)])].join(' '));
- return {link,title:title.slice(0,100),copy,metadata:channel==='pinterest'?{pinterest:{boardServiceId:board,title:title.slice(0,100),url:link}}:channel==='google-business'?{google:{type:'whats_new',detailsWhatsNew:{button:'learn_more',link}}}:channel==='tiktok'?{tiktok:{title:title.slice(0,90),isBrandOrganic:true,isAiGenerated:false}}:null};
+ return {link,title:title.slice(0,100),copy,metadata:channel==='pinterest'?{pinterest:{boardServiceId:board,title:title.slice(0,100),url:link}}:channel==='google-business'?{google:{type:'whats_new',detailsWhatsNew:{button:'learn_more',link}}}:channel==='tiktok'?{tiktok:{isBrandOrganic:true,isAiGenerated:true}}:null};
 }
 function install(d){
  const {getSetting,setSetting,growthReserve,growthDay,siteIsPrivate,fetchExact}=d, c=d.config||config(), net=d.net||fetch, client=d.client||makeClient(c,net);
@@ -40,7 +40,7 @@ function install(d){
   try{
    const controls=await getSetting('growthControl:distributionEnabled')||{};
    const day=growthDay(), job=await getSetting('growthControl:propertyVideo:'+day), previous=await getSetting(CONTROL)||{}, health={checkedAt:new Date().toISOString(),day,channels:{}};
-   if(previous.day===day&&Date.now()-Date.parse(previous.checkedAt)<20*60000)return;
+   if(previous.day===day&&Date.now()-Date.parse(previous.checkedAt)<55*60000)return;
    const channels=await client.channels().catch(()=>[]);
    for(const channel of [...Object.keys(SERVICES),'instagram']){
     const id=channel==='instagram'?await client.igOK().catch(()=>false):c.channels[channel],key='growthDispatch:distribution:'+channel+':'+day;
