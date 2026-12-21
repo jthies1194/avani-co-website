@@ -32,16 +32,16 @@ function content(r,channel,day,accuracy,board,market=null){
  const copy=channel==='google-business'?title+'\n'+facts+'\nSee the photos and request a private tour via Learn more.\n'+broker+'\n'+credit+'\n'+disclaimer:channel==='pinterest'?title+' • '+facts+'. Explore the full gallery and request a tour. '+credit+' '+broker+'. '+disclaimer:('🏡 '+title+'\n'+facts+'\nWhich feature would you want in your next home? Explore BamaCoast.com for the complete gallery and request a showing.\n'+broker+' | 251-229-3216\n'+link+'\n'+credit+'\n'+disclaimer+'\n'+[...new Set([...reach.tags(r,channel,day),...relocation.tags(market)])].join(' '));
  return {link,title:title.slice(0,100),copy,metadata:channel==='pinterest'?{pinterest:{boardServiceId:board,title:title.slice(0,100),url:link}}:channel==='google-business'?{google:{type:'whats_new',detailsWhatsNew:{button:'learn_more',link}}}:channel==='tiktok'?{tiktok:{isBrandOrganic:true,isAiGenerated:true}}:null};
 }
-// Instagram is a photo carousel, not a video. It must not depend on the YouTube
-// renderer having run today. Only explicitly approved brokerage-owned listing
-// keys may be used, even when the other channels have a valid staged video.
-async function instagramJob(d,job,day,net){
+// Photo channels do not depend on the YouTube renderer. Only explicitly
+// approved brokerage-owned listing keys may be used. Keep TikTok's independent
+// staged-video proof gate and existing Instagram listing approval key.
+async function approvedPhotoJob(d,job,day,channel,net){
  const approved=await d.getSetting(IG_APPROVED);
  if(!Array.isArray(approved))return null;
  const candidates=approved.filter(a=>a?.rights==='brokerage-owned-approved'&&validId(a.key)&&typeof a.office==='string'&&a.office.length>0).slice(0,24);
  if(!candidates.length)return null;
- const recent=[];
- for(let i=1;i<=14;i++){const date=new Date(Date.parse(day+'T12:00:00Z')-i*86400000).toISOString().slice(0,10),old=await d.getSetting('growthDispatch:distribution:instagram:'+date);if(old)recent.push(old)}
+ const recent=[], count=channel==='instagram'?3:1;
+ for(let i=1;i<=14;i++){const date=new Date(Date.parse(day+'T12:00:00Z')-i*86400000).toISOString().slice(0,10),old=await d.getSetting('growthDispatch:distribution:'+channel+':'+date);if(old)recent.push(old)}
  const used=new Set(recent.flatMap(x=>Array.isArray(x.photoHashes)?x.photoHashes:[]));
  const rank=a=>{const index=recent.findIndex(x=>x.listingKey===a.key);return index===-1?100:index;};
  candidates.sort((a,b)=>rank(b)-rank(a)||Number(b.key===job?.listing?.key)-Number(a.key===job?.listing?.key)||p.hash(day+a.key).localeCompare(p.hash(day+b.key)));
@@ -50,9 +50,9 @@ async function instagramJob(d,job,day,net){
   const listing=await d.fetchExact(a.key);
   if(!listing||listing.key!==a.key||listing.office!==a.office)continue;
   // Exact listing and image bytes are independently revalidated at dispatch.
-  try{const photos=await p.selectVideoPhotos(listing,3,day,used,net);
-   if(photos.length!==3||photos.some(x=>x.type!=='image/jpeg'))continue;
-   return {day,state:'instagram-ready',listing,photos:photos.map(({url,sha})=>({url,sha}))};
+  try{const photos=await p.selectVideoPhotos(listing,count,channel==='instagram'?day:day+':'+channel,used,net);
+   if(photos.length!==count||photos.some(x=>x.type!=='image/jpeg'))continue;
+   return {day,state:'approved-photo-ready',listing,photos:photos.map(({url,sha})=>({url,sha}))};
   }catch{}
  }
  return null;
@@ -75,10 +75,11 @@ function install(d){
     if(channel==='pinterest'&&!await client.boardOK().catch(()=>false)){health.channels[channel]={state:'board-not-verified'};continue}
     if(!c.enabled&&controls[channel]!==true){health.channels[channel]={state:'verified-read-only'};continue}
     const old=await getSetting(key);
-    if(old){if(old.id&&channel!=='instagram'&&old.state==='accepted'){try{const result=await client.status(old.id);if(result?.id===old.id&&result.channelId===id&&['sent','error'].includes(result.status)){old.state=result.status==='sent'?'published':'provider-error';await setSetting(key,old)}}catch{}}
+    if(old){if(old.id&&channel!=='instagram'&&old.state==='accepted'){try{const result=await client.status(old.id);if(result?.id===old.id&&result.channelId===id&&['sent','error'].includes(result.status)){old.state=result.status==='sent'?'published':'provider-error';if(typeof result.externalLink==='string'&&/^https:\/\//.test(result.externalLink))old.permalink=result.externalLink;await setSetting(key,old)}}catch{}}
      health.channels[channel]={state:old.state,at:old.at};continue}
     let selected=job;
-    if(channel==='instagram'){try{selected=await instagramJob(d,job,day,d.fetchPhotoNet||net)}catch{selected=null}
+    const photoOnly=channel!=='tiktok';
+    if(photoOnly){try{selected=await approvedPhotoJob(d,job,day,channel,d.fetchPhotoNet||net)}catch{selected=null}
      if(!selected){health.channels[channel]={state:'waiting-approved-property'};continue}}
     else if(!job||job.day!==day||job.state!=='staged'||!job.listing||!Array.isArray(job.photos)||job.photos.length!==10){health.channels[channel]={state:'waiting-current-verified-property'};continue}
     const listing=await fetchExact(selected.listing.key);if(!listing||p.fingerprint(listing)!==p.fingerprint(selected.listing)){health.channels[channel]={state:'listing-changed'};continue}
@@ -96,16 +97,16 @@ function install(d){
       const bytes=Buffer.from(await saved.data.arrayBuffer());if(bytes.length<1024||bytes.length>8*1024*1024||bytes.toString('ascii',4,8)!=='ftyp'||p.hash(bytes)!==job.sha||job.proof.sha256!==job.sha)throw Error('Video changed');
       video={type:'video/mp4',bytes};
      }
-     for(const source of selected.photos.slice(0,count)){const photo=await p.fetchPhoto(source.url,d.fetchPhotoNet||net);if(photo.sha!==source.sha||photos.some(x=>x.sha===photo.sha)||(channel==='instagram'&&photo.type!=='image/jpeg'))throw Error('Photo changed');photos.push(photo)}
+     for(const source of selected.photos.slice(0,count)){const photo=await p.fetchPhoto(source.url,d.fetchPhotoNet||net);if(photo.sha!==source.sha||photos.some(x=>x.sha===photo.sha)||(photoOnly&&photo.type!=='image/jpeg'))throw Error('Photo changed');photos.push(photo)}
      // Confirm current facts immediately before claim and external write.
      const check=await fetchExact(listing.key);if(!check||p.fingerprint(check)!==p.fingerprint(listing)||await siteIsPrivate()||growthDay()!==day)throw Error('Listing changed');
      if(!c.enabled&&(await getSetting('growthControl:distributionEnabled'))?.[channel]!==true)continue;
-     if(channel==='instagram'){const allow=await getSetting(IG_APPROVED);if(!Array.isArray(allow)||!allow.some(a=>a?.rights==='brokerage-owned-approved'&&a.key===listing.key&&a.office===listing.office))continue}
-     if(!await growthReserve(key,{listingKey:listing.key,collection:v.link,channel,...(channel==='instagram'?{photoHashes:photos.map(x=>x.sha)}:{})}))continue;
+     if(photoOnly){const allow=await getSetting(IG_APPROVED);if(!Array.isArray(allow)||!allow.some(a=>a?.rights==='brokerage-owned-approved'&&a.key===listing.key&&a.office===listing.office))continue}
+     if(!await growthReserve(key,{listingKey:listing.key,collection:v.link,channel,...(photoOnly?{photoHashes:photos.map(x=>x.sha)}:{})}))continue;
      let result;
      if(channel==='instagram')result=await client.instagram(photos.map(x=>x.url),v.copy);
      else{let assets;if(video){assets=[{video:{id:await client.asset(video),metadata:{thumbnailOffset:2000}}}]}else{const ids=[];for(const photo of photos)ids.push(await client.asset(photo));assets=ids.map(asset=>({image:{id:asset}}))}result=await client.post({channelId:id,text:v.copy,schedulingType:'automatic',mode:'shareNow',needsApproval:false,saveToDraft:false,aiAssisted:true,assets,metadata:v.metadata})}
-     const val={state:result.status==='sent'?'published':'accepted',id:result.id,channel,listingKey:listing.key,collection:v.link,at:new Date().toISOString(),...(channel==='instagram'?{photoHashes:photos.map(x=>x.sha),...(result.permalink?{permalink:result.permalink,providerTimestamp:result.providerTimestamp}:{})}:{})};
+     const val={state:result.status==='sent'?'published':'accepted',id:result.id,channel,listingKey:listing.key,collection:v.link,at:new Date().toISOString(),...(photoOnly?{photoHashes:photos.map(x=>x.sha)}:{}),...(result.permalink?{permalink:result.permalink,providerTimestamp:result.providerTimestamp}:{})};
      await setSetting(key,val);health.channels[channel]={state:val.state,at:val.at};
     }catch{const reservation=await getSetting(key);if(reservation?.state==='claimed')await setSetting(key,{...reservation,state:'needsReview'});health.channels[channel]={state:'held-or-unconfirmed'};}
    }
