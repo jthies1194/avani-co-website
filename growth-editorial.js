@@ -4,7 +4,6 @@
 const crypto=require('node:crypto'), assets=require('./growth-editorial-assets.json');
 const distribution=require('./growth-distribution');
 const ORIGIN='https://bamacoast.com', BATCH='2026-12-20-buyer-seller-v1', API='https://graph.facebook.com/v24.0/';
-const prefix='growthDispatch:editorial:'+BATCH+':';
 const plan=[
  ['buyer','facebook',0],['buyer','instagram',8],['buyer','pinterest',10],['buyer','google-business',12],
  ['seller','facebook',26],['seller','instagram',28],['seller','pinterest',30],['seller','google-business',32]
@@ -21,6 +20,9 @@ const data={
   pinterest:'A real local broker can help you compare sales and competing inventory. Request a market-based home value review without obligation. Jimmy Thies | Avani & Co Real Estate | Southern Sands | 251-229-3216.',
   'google-business':'Curious what your Baldwin County home could sell for? Request a free, personalized comparative market analysis based on recent comparable sales, current competition, condition and timing. No obligation. A broker’s opinion is not an appraisal. Jimmy Thies | Avani & Co Real Estate | Southern Sands | 251-229-3216.'}
 };
+function buildBatch({BATCH,plan,data,assets,maxSlotDelayHours=168}){
+const prefix='growthDispatch:editorial:'+BATCH+':';
+const keys=Object.keys(data);
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 const validId=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
 const digits=x=>typeof x==='string'&&/^\d{1,32}$/.test(x);
@@ -41,8 +43,18 @@ function install(d){
   if(await siteIsPrivate())throw Error('private site');
   // Never release from preview: the approved creative must be reachable and byte-identical on production.
   const bytes=await verifyAsset(k),day=growthDay(),v=content(k,ch,day,c.board),r=await request(v.link),body=await r.text();
-  if(!body.includes(data[k].slug)||!body.includes(k==='buyer'?'Alert me to 5+ bedroom homes up to $400K':'Request my free home valuation'))throw Error('destination unavailable');
-  if(k==='buyer'&&!body.includes('class="listing"'))throw Error('no verified matching homes');
+  const row=data[k];
+  if(!body.includes(row.slug)||!body.includes(row.cta||(k==='buyer'?'Alert me to 5+ bedroom homes up to $400K':'Request my free home valuation')))throw Error('destination unavailable');
+  if((k==='buyer'||row.requireListings)&&!body.includes('class="listing"'))throw Error('no verified matching homes');
+  if(row.listingGuard){
+   const g=row.listingGuard;
+   if(!validId(g.key)||!['brokerage-owned-approved','prior-broker-approved-social','broker-confirmed-this-batch'].includes(g.rights))throw Error('featured photo rights not verified');
+   if(g.rights==='brokerage-owned-approved'){const allow=await getSetting('growthControl:instagramApprovedListings');if(!Array.isArray(allow)||!allow.some(a=>a.key===g.key&&a.office===g.office&&a.rights==='brokerage-owned-approved'))throw Error('featured photo rights not verified');}
+   if(!body.includes('class="status">Active</div>')||!body.includes(g.address)||!body.includes('class="price">$'+g.price.toLocaleString('en-US')+'</p>'))throw Error('featured listing not verified');
+   const search=ORIGIN+'/api/search?'+new URLSearchParams({city:g.address,status:'Active'});
+   const result=await (await request(search)).json(),listing=result.value?.find(x=>x.ListingKey===g.key);
+   if(!listing||listing.StandardStatus!=='Active'||listing.ListOfficeName!==g.office||listing.ListPrice!==g.price||!Object.entries(g.fields||{}).every(([field,value])=>listing[field]===value))throw Error('featured listing facts changed');
+  }
   if(ch==='facebook'){if((await getSetting('growthControl:settings'))?.facebook===false||!digits(c.page)||!c.meta)throw Error('facebook disabled');const me=await meta('me',c.meta,{fields:'id'});if(me.id!==c.page)throw Error('wrong page');}
   else{const ctl=await getSetting('growthControl:distributionEnabled');if(ctl?.[ch]!==true)throw Error('channel disabled');
    if(ch==='instagram'){if(!await client.igOK()||!digits(c.ig)||!c.igToken)throw Error('instagram not verified');}
@@ -80,12 +92,12 @@ function install(d){
    // Batch has no future standing permission: eligibility ends seven days after first activation.
    // Activation requires the live approved creative, not private preview or source installation.
    let start=await getSetting(prefix+'start');
-   if(!start){await verifyAsset('buyer');if(!await growthReserve(prefix+'start',{approvedBatch:BATCH}))return;start=await getSetting(prefix+'start');}
+   if(!start){await verifyAsset(keys[0]);if(!await growthReserve(prefix+'start',{approvedBatch:BATCH}))return;start=await getSetting(prefix+'start');}
    const origin=Date.parse(start?.at||'');if(!Number.isFinite(origin)||now()<origin||now()-origin>7*86400000)return;
    for(const [k,ch] of plan){const key=prefix+k+':'+ch,old=await getSetting(key);if(old?.state==='accepted'&&validId(old.id)&&['pinterest','google-business'].includes(ch)){
     try{const proof=await client.status(old.id);if(proof?.id===old.id&&proof.channelId===c.channels[ch]&&['sent','error'].includes(proof.status)){await setSetting(key,{...old,state:proof.status==='sent'?'published':'provider-error',permalink:safePermalink(proof.externalLink,ch),checkedAt:new Date(now()).toISOString()})}}catch{}
    }}
-   for(const [k,ch,offset] of plan){if(now()-origin<offset*3600000)continue;const key=prefix+k+':'+ch;if(await getSetting(key))continue;
+   for(const [k,ch,offset] of plan){if(now()-origin<offset*3600000||now()-origin>(offset+maxSlotDelayHours)*3600000)continue;const key=prefix+k+':'+ch;if(await getSetting(key))continue;
     let prepared;try{prepared=await preflight(k,ch)}catch{continue;}
     if(!await growthReserve(key,{channel:ch,kind:k,link:prepared.link,assetSha:hash(prepared.bytes)}))continue;
     try{const outcome=await publish(k,ch,prepared);await setSetting(key,{...outcome,channel:ch,kind:k,link:prepared.link,at:new Date(now()).toISOString(),assetSha:hash(prepared.bytes)})}
@@ -94,8 +106,11 @@ function install(d){
    }
   }catch{}finally{running=false}
  }
- app.get([pathFor('buyer'),pathFor('seller')],async(req,res)=>{if(await siteIsPrivate())return res.sendStatus(404);const k=req.path===pathFor('buyer')?'buyer':req.path===pathFor('seller')?'seller':null,b=creative(k);if(!b)return res.sendStatus(404);res.set({'Cache-Control':'public,max-age=3600','X-Content-Type-Options':'nosniff'}).type('image/jpeg').send(b)});
+ app.get(keys.map(pathFor),async(req,res)=>{if(await siteIsPrivate())return res.sendStatus(404);const k=keys.find(k=>req.path===pathFor(k)),b=creative(k);if(!b)return res.sendStatus(404);res.set({'Cache-Control':'public,max-age=3600','X-Content-Type-Options':'nosniff'}).type('image/jpeg').send(b)});
  if(!d.editorialTest){const a=setTimeout(()=>sweep(),240000),b=setInterval(()=>sweep(),15*60000);a.unref();b.unref();}
  return {sweep};
 }
-module.exports={install,content,creative,plan,pathFor,BATCH};
+return {install,content,creative,plan,pathFor,BATCH};
+}
+const original=buildBatch({BATCH,plan,data,assets});
+module.exports={...original,buildBatch,install(d){const first=original.install(d);const additional=require('./growth-editorial-next').install(d);return {...first,additional}}};
