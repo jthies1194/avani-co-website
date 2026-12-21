@@ -31,6 +31,7 @@ jobs:
           node deployment-prep/godaddy-release-test.cjs
   release:
     needs: tests
+    environment: bamacoast-production
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
