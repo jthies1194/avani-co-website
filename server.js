@@ -4771,7 +4771,7 @@ app.post('/api/client/signup', async (req, res) => {
     const { error } = await supabase.from('clients').insert({ id, name, email: normalizedEmail, password_hash, favorites: [], saved_searches: [] });
     if (error) return res.status(500).json({ error: error.message });
     const token = await createClientSession(id);
-    try{const c=cleanCampaign(req.body?.campaign),tag=[c?.first,c?.last].find(x=>growthTag(x?.utm_campaign));if(tag){const day=pvToday(),bucket=PV_BUFFER[day]||(PV_BUFFER[day]={paths:{},refs:{},agents:{},total:0});bucket.registrations=bucket.registrations||Object.create(null);const src=growthChannel(tag.utm_source);bucket.registrations[src]=(bucket.registrations[src]||0)+1;}}catch{}
+    try{const c=cleanCampaign(req.body?.campaign),tag=[c?.first,c?.last].find(x=>growthTag(x?.utm_campaign));if(tag){const day=pvToday(),bucket=PV_BUFFER[day]||(PV_BUFFER[day]={paths:{},refs:{},agents:{},total:0});bucket.registrations=bucket.registrations||Object.create(null);const src=growthChannel(tag.utm_source);bucket.registrations[src]=(bucket.registrations[src]||0)+1;const ck=src+':'+tag.utm_campaign;bucket.registrationCampaigns=bucket.registrationCampaigns||Object.create(null);if(src!=='unknown'&&(Object.keys(bucket.registrationCampaigns).length<100||Object.hasOwn(bucket.registrationCampaigns,ck)))bucket.registrationCampaigns[ck]=(bucket.registrationCampaigns[ck]||0)+1;}}catch{}
     res.json({ ok: true, token, client: { id, name, email: normalizedEmail, favorites: [], savedSearches: [] } });
 
     // Welcome email — sent after responding so a mail hiccup can never block signup.
@@ -9590,9 +9590,9 @@ const PV_ALL = 'analytics:alltime';   // { total, since, paths, refs, agents, la
 const PV_ALL_KEEP = 300, PV_ALL_PRUNE_AT = 420;
 
 function growthTag(v){
- const k=String(v||'');return /^bamacoast_growth_(?:new|reductions|family|luxury|land|seller|buyer|local|education|relocation|construction|incentives|build-education|incentive-education|weekly-local|weekly-buyer|weekly-seller|weekly-build|spotlight)_[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(k)?k:'';
+ const k=String(v||'');if(require('./growth-relocation').parse(k))return k;return /^bamacoast_growth_(?:new|reductions|family|luxury|land|seller|buyer|local|education|relocation|construction|incentives|build-education|incentive-education|weekly-local|weekly-buyer|weekly-seller|weekly-build|spotlight)_[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(k)?k:'';
 }
-function growthChannel(v){const k=String(v||'');return ['facebook','tiktok','newsletter','google','chatgpt','bing','google-business','youtube','pinterest','direct'].includes(k)?k:'unknown';}
+function growthChannel(v){const k=String(v||'');return ['facebook','tiktok','newsletter','google','chatgpt','bing','google-business','youtube','pinterest','instagram','direct'].includes(k)?k:'unknown';}
 function pvGrowthCount(bucket,campaign,source){const tag=growthTag(campaign);if(!tag)return;bucket.growth=bucket.growth||Object.create(null);const key=growthChannel(source)+':'+tag;if(Object.keys(bucket.growth).length<100||Object.hasOwn(bucket.growth,key))bucket.growth[key]=(bucket.growth[key]||0)+1;}
 function pvToday() { return new Date().toISOString().slice(0, 10); }
 
@@ -9649,7 +9649,7 @@ function pvMergeInto(dst, add) {
 function pvRequeue(day,add){
   const dst=PV_BUFFER[day]||(PV_BUFFER[day]={paths:{},refs:{},agents:{},total:0});
   pvMergeInto(dst,add);
-  for(const g of ['growth','registrations'])if(add[g]){
+  for(const g of ['growth','registrations','registrationCampaigns'])if(add[g]){
     dst[g]=dst[g]||Object.create(null);
     for(const [k,n] of Object.entries(add[g]))if(g==='registrations'||Object.keys(dst[g]).length<100||Object.hasOwn(dst[g],k))dst[g][k]=(Number(dst[g][k])||0)+Number(n||0);
   }
@@ -9671,7 +9671,7 @@ async function pvFlushOnce() {
   for (const day of days) {
     const add = PV_BUFFER[day];
     delete PV_BUFFER[day];
-    if (!add || (!add.total&&!add.registrations)) continue;
+    if (!add || (!add.total&&!add.registrations&&!add.registrationCampaigns)) continue;
     try {
       const key = PV_PREFIX + day;
       const cur = (await getSetting(key)) || { paths: {}, refs: {}, agents: {}, total: 0 };
@@ -9680,6 +9680,7 @@ async function pvFlushOnce() {
       pvMergeInto(cur, add);
       if(add.growth){cur.growth=cur.growth||{};for(const [k,v] of Object.entries(add.growth)){if(Object.keys(cur.growth).length<100||Object.hasOwn(cur.growth,k))cur.growth[k]=(Number(cur.growth[k])||0)+v;}}
       if(add.registrations){cur.registrations=cur.registrations||{};for(const [k,v] of Object.entries(add.registrations))cur.registrations[k]=(Number(cur.registrations[k])||0)+Number(v||0);}
+      if(add.registrationCampaigns){cur.registrationCampaigns=cur.registrationCampaigns||{};for(const [k,v] of Object.entries(add.registrationCampaigns)){if(Object.keys(cur.registrationCampaigns).length<100||Object.hasOwn(cur.registrationCampaigns,k))cur.registrationCampaigns[k]=(Number(cur.registrationCampaigns[k])||0)+Number(v||0);}}
       const ok = await setSetting(key, cur);
       /* ⚠ Put the counts back in the buffer if the write failed, or they are gone. */
       if (!ok) { pvRequeue(day,add); continue; }
@@ -10311,7 +10312,8 @@ async function growthFacebook(day,broker,slot='morning'){
  let r=null,photos=null;
  for(let i=0;i<4;i++){r=propertySocial.choose(pool,day,topic,history);if(!r)break;history.push(r.key);try{photos=await propertySocial.selectPhotos(r,5);break}catch{photos=null}}
  if(!r||!photos)throw Error('No fresh listing with five verified photos');
- const link=propertySocial.link(r,'facebook',day,slugify(broker.name)||'jimmythies'),message=propertySocial.copy(r,link,day,BROKERAGE_NAME,BROKERAGE_PHONE,GROWTH_SOCIAL_ACCURACY,GROWTH_IDX_CREDIT);
+ const market=slot==='afternoon'?await require('./growth-relocation').plan(day,'facebook',getSetting,setSetting,true):null;
+ const link=propertySocial.link(r,'facebook',day,slugify(broker.name)||'jimmythies',market),message=propertySocial.copy(r,link,day,BROKERAGE_NAME,BROKERAGE_PHONE,GROWTH_SOCIAL_ACCURACY,GROWTH_IDX_CREDIT);
  growthValidatePublic(message,link,true);
  const fresh=await propertyMarketingExact(r.key);if(!fresh||propertySocial.fingerprint(fresh)!==propertySocial.fingerprint(r))throw Error('Listing changed');
  const page=await fetch(link,{redirect:'error',signal:AbortSignal.timeout(18000)});if(!page.ok||!(await page.text()).includes('See all '))throw Error('Listing landing page not working');
@@ -14590,7 +14592,7 @@ app.post('/api/listing-inquiry', async (req, res) => {
   const who = await agentBySlugFull(String(b.agent || '').trim());
   let growthCampaign=null;
   if(listIdOk(b.list)){try{const rec=await getSetting(LIST_KEY(b.list));if(rec?.growthCampaign&&rec.keys?.includes(key))growthCampaign=cleanCampaign({utm_source:growthChannel(b.utm_source),utm_medium:'organic_social',utm_campaign:rec.growthCampaign});}catch(e){}}
-  if(!growthCampaign&&growthTag(b.utm_campaign)&&['facebook','youtube','tiktok'].includes(growthChannel(b.utm_source)))growthCampaign=cleanCampaign({utm_source:growthChannel(b.utm_source),utm_medium:'organic_social',utm_campaign:growthTag(b.utm_campaign)});
+  if(!growthCampaign&&growthTag(b.utm_campaign)&&['facebook','youtube','tiktok','instagram','pinterest','google-business'].includes(growthChannel(b.utm_source)))growthCampaign=cleanCampaign({utm_source:growthChannel(b.utm_source),utm_medium:'organic_social',utm_campaign:growthTag(b.utm_campaign)});
   const lead = {
     id: 'lead_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
     name, email, phone, message,
@@ -15971,6 +15973,15 @@ async function discoveryListings(kind) {
   })().catch(()=>({rows:[],state:'unavailable'}));
   discoveryCache.set(kind,{at:Date.now(),promise});return promise;
 }
+// Relocation campaign analytics are aggregate counts only, never personal lead data.
+async function relocationAnalytics(){
+ if(!supabase)throw Error('Analytics unavailable');
+ const relocation=require('./growth-relocation'),days=Array.from({length:120},(_,i)=>new Date(Date.now()-i*86400000).toISOString().slice(0,10)),views={},registrations={},inquiries={};
+ const add=(out,values)=>{for(const [k,n] of Object.entries(values||{})){const [channel,tag]=k.split(':');if(relocation.channels.includes(channel)&&relocation.parse(tag)&&Number.isFinite(Number(n)))out[k]=(out[k]||0)+Math.max(0,Number(n));}};
+ for(let i=0;i<days.length;i+=30){const batch=days.slice(i,i+30),{data,error}=await supabase.from(KV_TABLE).select('key,value').in('key',batch.map(day=>PV_PREFIX+day));if(error)throw Error('Analytics unavailable');for(const b of [...(data||[]).map(x=>x.value),...batch.map(day=>PV_BUFFER[day])]){add(views,b?.growth);add(registrations,b?.registrationCampaigns);}}
+ const leads=await crmLeadRows({role:'broker'});for(const l of leads){const when=Date.parse(l.createdAt||'');if(!Number.isFinite(when)||when<Date.now()-120*86400000||l.source==='account-signup')continue;const f=[l.campaign?.first||l.campaign,l.campaign?.last].find(t=>relocation.channels.includes(t?.utm_source)&&relocation.parse(t?.utm_campaign));if(f){const k=f.utm_source+':'+f.utm_campaign;inquiries[k]=(inquiries[k]||0)+1;}}
+ return relocation.summarize(views,registrations,inquiries);
+}
 async function discoveryAnalytics(){
   if(!supabase)throw Error('Analytics unavailable');
   const days=Array.from({length:30},(_,i)=>new Date(Date.now()-i*86400000).toISOString().slice(0,10));
@@ -16003,7 +16014,7 @@ const spotlight=require('./spotlights').install({app,siteIsPrivate,requireSessio
 let videoPublisher;
 const communityVideo=require('./property-video').install({app,siteIsPrivate,getSetting,setSetting,growthReserve,growthDay,accuracy:GROWTH_ACCURACY,storage:supabase?.storage||null,bucket:process.env.BC_SPOTLIGHT_BUCKET||'bamacoast-spotlight-previews',fetchCandidates:propertyMarketingCandidates,fetchExact:propertyMarketingExact,publish:()=>videoPublisher.autoPublish()});
 const verifyVideo=v=>String(v?.spotlightId||'').startsWith('property-')?communityVideo.verify(v):spotlight.verify(v);
-videoPublisher=require('./google-growth').install({app,siteIsPrivate,requireSession,getSetting,setSetting,growthReserve,growthDay,accuracy:GROWTH_ACCURACY,checkTemplate:growthCheckTemplate,verifySpotlight:verifyVideo,autoCandidate:communityVideo.autoCandidate});
+videoPublisher=require('./google-growth').install({app,siteIsPrivate,requireSession,getSetting,setSetting,growthReserve,growthDay,accuracy:GROWTH_ACCURACY,checkTemplate:growthCheckTemplate,verifySpotlight:verifyVideo,autoCandidate:communityVideo.autoCandidate,relocationAnalytics});
 
 // Broker-only one-time commissioning check. Uses only existing production
 // credentials, a dedicated private bucket and a locally generated black MP4.

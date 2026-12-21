@@ -125,7 +125,7 @@ function install(d){
  const autoStart=setTimeout(()=>autoPublish().catch(()=>{}),300000);autoStart.unref();
  const timer=setInterval(()=>report().catch(()=>{}),30*60000);timer.unref();const start=setTimeout(()=>report().catch(()=>{}),240000);start.unref();
  let reachRunning=false;
- async function reachSweep(){if(reachRunning||await siteIsPrivate())return;reachRunning=true;try{await reach.collect({getSetting,setSetting,access,net,day:growthDay(),channel:CHANNEL});}finally{reachRunning=false;}}
+ async function reachSweep(){if(reachRunning||await siteIsPrivate())return;reachRunning=true;try{await reach.collect({getSetting,setSetting,access,net,day:growthDay(),channel:CHANNEL,relocationAnalytics:d.relocationAnalytics});}finally{reachRunning=false;}}
  const reachTimer=setInterval(()=>reachSweep().catch(()=>{}),30*60000);reachTimer.unref();
  const reachStart=setTimeout(()=>reachSweep().catch(()=>{}),45000);reachStart.unref();
  return {report,autoPublish,reachSweep};

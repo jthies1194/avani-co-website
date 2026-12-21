@@ -1,7 +1,7 @@
 'use strict';
 // Official provider APIs only. No credentials in logs or responses, no public queue
 // until the owner has configured exact account IDs and enabled the provider.
-const p=require('./social-property'), reach=require('./growth-intelligence');
+const p=require('./social-property'), reach=require('./growth-intelligence'), relocation=require('./growth-relocation');
 const CONTROL='growthControl:distribution', ORIGIN='https://bamacoast.com';
 const SERVICES={tiktok:'tiktok',pinterest:'pinterest','google-business':'googlebusiness'};
 const validId=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(x);
@@ -23,13 +23,13 @@ function makeClient(c,net=fetch){
  for(let i=0;i<5;i++){const state=await meta(parent.id,{fields:'status_code'});if(state.status_code==='FINISHED'){const r=await meta(igId+'/media_publish',{creation_id:parent.id},'POST');if(!/^\d+$/.test(r.id||''))throw Error('No Instagram post ID');return {id:r.id,status:'sent'}}if(!['IN_PROGRESS','FINISHED'].includes(state.status_code))throw Error('Container not ready');await new Promise(resolve=>setTimeout(resolve,2000))}throw Error('Container processing timeout')}
  return {channels,boardOK,asset,post,status,igOK,instagram}
 }
-function content(r,channel,day,accuracy,board){
- const link=p.link(r,channel,day),price='$'+r.price.toLocaleString('en-US'),facts=r.city+', AL • '+price+' • '+r.beds+' beds • '+r.baths+' baths • '+r.sqft.toLocaleString('en-US')+' sq ft';
+function content(r,channel,day,accuracy,board,market=null){
+ const link=p.link(r,channel,day,'jimmythies',market),price='$'+r.price.toLocaleString('en-US'),facts=r.city+', AL • '+price+' • '+r.beds+' beds • '+r.baths+' baths • '+r.sqft.toLocaleString('en-US')+' sq ft';
  const credit='Listing courtesy: '+[r.agent,r.office].filter(Boolean).join(' · ')+' | Baldwin REALTORS® MLS.';
  const broker='Jimmy Thies | Avani & Co Real Estate | Southern Sands';
- const title=r.waterfront?'Waterfront living in '+r.city:r.newBuild?'Explore new construction in '+r.city:r.price>=1000000?'Luxury home in '+r.city:'Take a look inside this '+r.city+' home';
+ const title=relocation.title(market,r)||(r.waterfront?'Waterfront living in '+r.city:r.newBuild?'Explore new construction in '+r.city:r.price>=1000000?'Luxury home in '+r.city:'Take a look inside this '+r.city+' home');
  const disclaimer='Information deemed reliable, not guaranteed. Verify independently. Price and availability subject to change. Equal Housing Opportunity.';
- const copy=channel==='google-business'?title+'\n'+facts+'\nSee the photos and request a private tour via Learn more.\n'+broker+'\n'+credit+'\n'+disclaimer:channel==='pinterest'?title+' • '+facts+'. Explore the full gallery and request a tour. '+credit+' '+broker+'. '+disclaimer:('🏡 '+title+'\n'+facts+'\nWhich feature would you want in your next home? Explore BamaCoast.com for the complete gallery and request a showing.\n'+broker+' | 251-229-3216\n'+link+'\n'+credit+'\n'+disclaimer+'\n'+reach.tags(r,channel,day).join(' '));
+ const copy=channel==='google-business'?title+'\n'+facts+'\nSee the photos and request a private tour via Learn more.\n'+broker+'\n'+credit+'\n'+disclaimer:channel==='pinterest'?title+' • '+facts+'. Explore the full gallery and request a tour. '+credit+' '+broker+'. '+disclaimer:('🏡 '+title+'\n'+facts+'\nWhich feature would you want in your next home? Explore BamaCoast.com for the complete gallery and request a showing.\n'+broker+' | 251-229-3216\n'+link+'\n'+credit+'\n'+disclaimer+'\n'+[...new Set([...reach.tags(r,channel,day),...relocation.tags(market)])].join(' '));
  return {link,title:title.slice(0,100),copy,metadata:channel==='pinterest'?{pinterest:{boardServiceId:board,title:title.slice(0,100),url:link}}:channel==='google-business'?{google:{type:'whats_new',detailsWhatsNew:{button:'learn_more',link}}}:channel==='tiktok'?{tiktok:{title:title.slice(0,90),isBrandOrganic:true,isAiGenerated:false}}:null};
 }
 function install(d){
@@ -54,7 +54,8 @@ function install(d){
     if(!job||job.day!==day||job.state!=='staged'||!job.listing||!Array.isArray(job.photos)||job.photos.length!==10){health.channels[channel]={state:'waiting-current-verified-property'};continue}
     const listing=await fetchExact(job.listing.key);if(!listing||p.fingerprint(listing)!==p.fingerprint(job.listing)){health.channels[channel]={state:'listing-changed'};continue}
     if(channel==='pinterest'&&!await client.boardOK().catch(()=>false)){health.channels[channel]={state:'board-not-verified'};continue}
-    const v=content(listing,channel,day,d.accuracy,c.board);
+    const market=channel==='google-business'?null:await relocation.plan(day,channel,getSetting,setSetting);
+    const v=content(listing,channel,day,d.accuracy,c.board,market);
     if(v.copy.length>(channel==='pinterest'?500:channel==='google-business'?1500:2200)){health.channels[channel]={state:'caption-too-long'};continue}
     try{
      const page=await net(v.link,{redirect:'error',signal:AbortSignal.timeout(15000)});if(!page.ok||!(await page.text()).includes('See all '))throw Error('Destination unavailable');
