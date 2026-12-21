@@ -37,6 +37,8 @@ jobs:
           node facebook-sandpiper-recovery-test.cjs
           node foley-local-photo-once-test.cjs
           node foley-photo-tags-test.cjs
+          node growth-relocation-test.cjs
+          node approved-relocation-tag-edit-test.cjs
   release:
     needs: tests
     environment: bamacoast-production
