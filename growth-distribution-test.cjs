@@ -31,7 +31,7 @@ assert.equal(m.config({}).enabled,false);const pin=m.content(r,'pinterest',day,'
  await igWorker.sweep();assert.equal(igSent.length,0);assert.equal(igDb.get(m.CONTROL).channels.instagram.state,'waiting-approved-property');
  igDb.set(allowKey,[{key:r.key,office:'Wrong Realty',rights:'brokerage-owned-approved'}]);igDb.delete(m.CONTROL);await igWorker.sweep();assert.equal(igSent.length,0);
  igDb.set(allowKey,[{key:r.key,office:r.office,rights:'brokerage-owned-approved'}]);igDb.delete(m.CONTROL);priv=true;await igWorker.sweep();assert.equal(igSent.length,0);
- priv=false;igDb.set('growthDispatch:distribution:instagram:2026-12-19',{listingKey:r.key,photoHashes:[photos[0].sha,photos[1].sha]});await igWorker.sweep();assert.equal(igSent.length,1);assert.equal(igSent[0].images.length,3);assert(!igSent[0].images.includes(urls[0]));assert(!igSent[0].images.includes(urls[1]));assert(igSent[0].copy.includes('Fixture Realty'));assert.equal(igDb.get(dispatchKey).state,'published');assert.equal(igDb.get(dispatchKey).permalink,'https://www.instagram.com/p/ABC123/');assert.equal(igDb.get(dispatchKey).photoHashes.length,3);
+ priv=false;igDb.set('growthDispatch:distribution:instagram:2026-12-19',{listingKey:r.key,photoHashes:[photos[0].sha,photos[1].sha]});await igWorker.sweep();assert.equal(igSent.length,1);assert.equal(igSent[0].images.length,3);assert(!igSent[0].images.includes(urls[0]));assert(!igSent[0].images.includes(urls[1]));assert(igSent[0].copy.includes('Fixture Realty'));assert(igSent[0].copy.includes('123 Fixture'));assert(igSent[0].copy.includes('BamaCoast.com'));assert(igSent[0].copy.includes('251-229-3216'));assert(!igSent[0].copy.includes('https://'));assert(!igSent[0].copy.includes('utm_'));assert(igDb.get(dispatchKey).collection.includes('utm_source=instagram'));assert.equal(igDb.get(dispatchKey).state,'published');assert.equal(igDb.get(dispatchKey).permalink,'https://www.instagram.com/p/ABC123/');assert.equal(igDb.get(dispatchKey).photoHashes.length,3);
  igDb.delete(m.CONTROL);await igWorker.sweep();assert.equal(igSent.length,1);
  // Google Business and Pinterest are photo-only: verify no staged video needed,
  // exact approved office, opt-ins, unique hashes and no duplicate posting.
@@ -49,4 +49,5 @@ assert.equal(m.config({}).enabled,false);const pin=m.content(r,'pinterest',day,'
  assert.equal(await api.igOK(),'1234');assert.deepEqual(await api.instagram(urls.slice(0,3),'Fixture caption'),{id:'400',status:'sent',permalink:'https://www.instagram.com/p/ABC123/',providerTimestamp:'2026-12-20T23:00:00Z'});assert.equal(calls.filter(x=>x.path==='1234/media_publish').length,1);
  console.log('PASS: opt-in, exact destination and facts, verified unique images, official platform-specific metadata, no duplicate dispatch, private-site hold. All providers mocked.')
 })().catch(e=>{console.error(e);process.exitCode=1})
+
 

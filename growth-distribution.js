@@ -29,7 +29,8 @@ function content(r,channel,day,accuracy,board,market=null){
  const broker='Jimmy Thies | Avani & Co Real Estate | Southern Sands';
  const title=relocation.title(market,r)||(r.waterfront?'Waterfront living in '+r.city:r.newBuild?'Explore new construction in '+r.city:r.price>=1000000?'Luxury home in '+r.city:'Take a look inside this '+r.city+' home');
  const disclaimer='Information deemed reliable, not guaranteed. Verify independently. Price and availability subject to change. Equal Housing Opportunity.';
- const copy=channel==='google-business'?title+'\n'+facts+'\nSee the photos and request a private tour via Learn more.\n'+broker+'\n'+credit+'\n'+disclaimer:channel==='pinterest'?title+' • '+facts+'. Explore the full gallery and request a tour. '+credit+' '+broker+'. '+disclaimer:('🏡 '+title+'\n'+facts+'\nWhich feature would you want in your next home? Explore BamaCoast.com for the complete gallery and request a showing.\n'+broker+' | 251-229-3216\n'+link+'\n'+credit+'\n'+disclaimer+'\n'+[...new Set([...reach.tags(r,channel,day),...relocation.tags(market)])].join(' '));
+ const socialTags=[...new Set([...reach.tags(r,channel,day),...relocation.tags(market)])];
+ const copy=channel==='instagram'?('🏡 '+title+'\n'+facts+'\n\n'+r.address+'\n\nSee the full gallery on BamaCoast.com. Search the address above, or call/text Jimmy at 251-229-3216 to arrange a showing.\n\n'+broker+'\n'+credit+'\n'+disclaimer+'\n\n'+socialTags.slice(0,5).join(' ')):channel==='google-business'?title+'\n'+facts+'\nSee the photos and request a private tour via Learn more.\n'+broker+'\n'+credit+'\n'+disclaimer:channel==='pinterest'?title+' • '+facts+'. Explore the full gallery and request a tour. '+credit+' '+broker+'. '+disclaimer:('🏡 '+title+'\n'+facts+'\nWhich feature would you want in your next home? Explore BamaCoast.com for the complete gallery and request a showing.\n'+broker+' | 251-229-3216\n'+link+'\n'+credit+'\n'+disclaimer+'\n'+[...new Set([...reach.tags(r,channel,day),...relocation.tags(market)])].join(' '));
  return {link,title:title.slice(0,100),copy,metadata:channel==='pinterest'?{pinterest:{boardServiceId:board,title:title.slice(0,100),url:link}}:channel==='google-business'?{google:{type:'whats_new',detailsWhatsNew:{button:'learn_more',link}}}:channel==='tiktok'?{tiktok:{isBrandOrganic:true,isAiGenerated:true}}:null};
 }
 // Photo channels do not depend on the YouTube renderer. Only explicitly
@@ -117,4 +118,5 @@ function install(d){
  return {sweep};
 }
 module.exports={config,makeClient,content,install,CONTROL};
+
 

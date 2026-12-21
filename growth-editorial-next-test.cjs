@@ -49,6 +49,6 @@ const d={app:{get(){}},editorialTest:true,editorialConfig:cfg,editorialNet:net,e
  }
  assert.equal(count,16);
  at(169);await w.sweep();assert.equal(fbCount+igCount+bufferCount,count);
- for(const [k,ch] of m.plan){const x=m.content(k,ch,'2026-12-23','board123');assert(x.link.includes('utm_source='+ch));assert(x.link.includes('/listing/'));assert(x.copy.includes('Equal Housing Opportunity.'));if(ch==='instagram')assert(!x.copy.includes('https://'));if(ch==='pinterest')assert(x.copy.length<=500);}
+ for(const [k,ch] of m.plan){const x=m.content(k,ch,'2026-12-23','board123');assert(x.link.includes('utm_source='+ch));assert(x.link.includes('/listing/'));assert(x.copy.includes('Equal Housing Opportunity.'));if(ch==='instagram'){assert(!x.copy.includes('https://'));assert(!x.copy.includes('utm_'));assert(x.copy.includes(({newbuild:'214 Tensaw Avenue',reductions:'18294 Treasure Oaks Road',relocation:'1516 Sandpiper Lane #209',newlistings:'33349 River Road'})[k]));}if(ch==='pinterest')assert(x.copy.length<=500);}
  console.log('PASS: current listing and verified original price, exact photo, permission, channel and stagger gates; no real provider calls or writes.');
 })().catch(e=>{console.error(e);process.exitCode=1});
