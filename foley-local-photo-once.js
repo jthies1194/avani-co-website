@@ -5,6 +5,9 @@ const PAGE='110122064839150', API='https://graph.facebook.com/v24.0/';
 const CONTROL='growthControl:foleyDepotPhoto20261221', RECEIPT='growthDispatch:foleyDepotPhoto20261221';
 const RELEASE='foley-depot-follow-v1', END=Date.parse('2026-12-22T02:00:00Z'), BS=393216;
 const MESSAGE="If your only view of Foley is through the windshield on Highway 59, you’re missing a good stop. 🚂\n\nAt the old L&N depot on Laurel Avenue, there’s a 60-foot model railroad with a quarter mile of track. Then step outside and take a walk around downtown. It’s a different Foley when you’re not just trying to get to the beach.\n\nShare this with the person who always drives straight through Foley. Follow BamaCoast for more Gulf Coast stops worth pulling over for.\n\n📍 125 E. Laurel Ave. Check the City of Foley (https://cityoffoley.org/foley-depot-museum-model-train-exhibit/) for current hours.\n\nPhotos: Doris Rich Photograph Collection, University of South Alabama (https://commons.wikimedia.org/wiki/File:Foley_Train_Depot_1908.jpg) (archival depot) and Dofftoubab / Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Downtown_Foley,_Alabama.jpg) (downtown Foley).";
+const EDIT_CONTROL='growthControl:foleyDepotTags20261221', EDIT_RECEIPT='growthDispatch:foleyDepotTags20261221';
+const EDIT_RELEASE='foley-depot-tags-v1', EDIT_ID='110122064839150_1194348043096486';
+const TAGGED=MESSAGE+'\n\n#FoleyAL #BaldwinCounty #AlabamaGulfCoast';
 const ASSETS=Object.freeze([
  Object.freeze({file:'Foley-Railroad-Depot-Archive.jpg',size:72184,sha:'a17015ac0e0d17dc390a3da2cfc7bfd92f9ad3aeaa1cfb2b62f17dcfb22457b2'}),
  Object.freeze({file:'Downtown-Foley-Alabama.jpg',size:938902,sha:'fd8c5b80677b54db5f293d9192ae3e2432ec6d2238487989f4068f67902ec5c9'})
@@ -73,6 +76,35 @@ function install(d){
    }finally{await setSetting(k,r);const clean=await cleanup();await setSetting(CONTROL,{state:'consumed',cleanup:clean,at:timestamp()})}
   }finally{busy=false}
  }
- return {run};
+ let editing=false;
+ async function edit(){
+  if(editing||now()>=END)return;editing=true;
+  try{
+   const p=await getSetting(EDIT_CONTROL),r=await getSetting(EDIT_RECEIPT);
+   if(r?.state==='updated'||r?.state==='held-conflict')return;
+   if(p?.state!=='approved'||p.release!==EDIT_RELEASE||p.page!==PAGE||p.id!==EDIT_ID||p.channel!=='facebook'||!(Date.parse(p.approvedAt)<=now()&&now()<Date.parse(p.expiresAt)&&Date.parse(p.expiresAt)-Date.parse(p.approvedAt)<=7200000))return;
+   if(!await permitted())return;
+   const original=await getSetting(RECEIPT);
+   if(original?.state!=='published'||original.id!==EDIT_ID||original.page!==PAGE||!cleanURL(original.permalink))return;
+   const c=await config();if(!c)return;
+   const base={id:EDIT_ID,page:PAGE,permalink:original.permalink,at:r?.at||timestamp()};
+   const read=()=>graph(c,EDIT_ID,{fields:'id,message,is_published,permalink_url'});
+   const observed=await read();
+   if(observed.id!==EDIT_ID||observed.is_published!==true||cleanURL(observed.permalink_url)!==original.permalink)return;
+   if(observed.message===TAGGED){await setSetting(EDIT_RECEIPT,{...base,state:'updated',checkedAt:timestamp()});return}
+   if(r)return; // Only read after any uncertain or accepted update; never repeat the write.
+   if(observed.message!==MESSAGE){await setSetting(EDIT_RECEIPT,{...base,state:'held-conflict'});return}
+   if(!await growthReserve(EDIT_RECEIPT,base))return;
+   let outcome={...base,state:'needsReview'};
+   try{
+    const state=await graph(c,EDIT_ID,null,new URLSearchParams({message:TAGGED}));
+    if(state.success!==true)return;
+    outcome.state='accepted';
+    const verified=await read();
+    if(verified.id===EDIT_ID&&verified.is_published===true&&verified.message===TAGGED&&cleanURL(verified.permalink_url)===original.permalink)outcome={...base,state:'updated',checkedAt:timestamp()};
+   }finally{await setSetting(EDIT_RECEIPT,outcome)}
+  }finally{editing=false}
+ }
+ return {run:async()=>{await Promise.all([run(),edit().catch(()=>{})]);}};
 }
-module.exports={install,ASSETS,PAGE,CONTROL,RECEIPT,RELEASE,MESSAGE,part};
+module.exports={install,ASSETS,PAGE,CONTROL,RECEIPT,RELEASE,MESSAGE,part,EDIT_CONTROL,EDIT_RECEIPT,EDIT_RELEASE,EDIT_ID,TAGGED};
