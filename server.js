@@ -802,7 +802,7 @@ app.post('/api/kv', async (req, res) => {
     if (!key) return res.status(400).json({ error: 'key is required' });
     if (!sess && (!value || typeof value !== 'object' || key !== 'lead:' + String(value.id || ''))) return res.status(400).json({error:'Invalid inquiry.'});
     const safeValue = sess ? value : {...value};
-    if (!sess) { delete safeValue.drip; delete safeValue.unsubscribed; delete safeValue.laneLocked; delete safeValue.laneLog; delete safeValue.stageHistory; safeValue.stage='New'; }
+    if (!sess) { delete safeValue.relationship; delete safeValue.drip; delete safeValue.unsubscribed; delete safeValue.laneLocked; delete safeValue.laneLog; delete safeValue.stageHistory; safeValue.stage='New'; }
     const row = { key, value:safeValue, updated_at: new Date().toISOString() };
     // A public form may create an inquiry, never overwrite an existing record.
     const { error } = await (sess ? supabase.from(KV_TABLE).upsert(row) : supabase.from(KV_TABLE).insert(row));
@@ -6376,6 +6376,7 @@ function laneApply(lead, now) {
 }
 
 function dripDue(lead, campaign, now){
+  if(!clientRelationships.permitted(lead,campaign))return [];
   if (!lead.drip || lead.drip.stopped || lead.unsubscribed || lead.doNotContact) return [];
   const lane = lead.lane || 'steady';
   // the agent is mid-conversation: alerts keep running, canned email does not
@@ -9164,9 +9165,10 @@ async function readCampaignSetting(key,fallback) {
   if(error)throw new Error('Campaign configuration could not be read.');
   return data?.value??fallback;
 }
+const clientRelationships=require('./client-relationships');
 async function builtCampaigns(pauses) {
   const map=pauses===undefined?await readCampaignSetting('settings:dripBuiltinPaused',{}):pauses;
-  return livePlaybooks().map(c=>({...c,paused:map[c.id]===true}));
+  return [...livePlaybooks(),...clientRelationships.campaigns()].map(c=>({...c,paused:map[c.id]===true}));
 }
 async function campaignById(id, list, built) {
   if (!id) return null;
@@ -9341,7 +9343,8 @@ async function dripSweepOnce() {
           const latest=await getSetting(row.key);
           const freshOwn=await readCampaignSetting('settings:dripCampaigns',[]);
           const freshCamp=await campaignById(lead.drip.campaignId,Array.isArray(freshOwn)?freshOwn:[]);
-          if(!freshCamp||freshCamp.paused)break;
+          if(!freshCamp||freshCamp.paused||!clientRelationships.permitted(latest,freshCamp))break;
+          if(clientRelationships.isRelationship(freshCamp)&&(!clientRelationships.consentVerified(latest,freshCamp,await getSetting(clientRelationships.consentKey(latest)))||data.some(r=>String(r.value?.email||'').trim().toLowerCase()===String(latest.email||'').trim().toLowerCase()&&(r.value?.unsubscribed||r.value?.doNotContact))))break;
           if(!latest || latest.email!==lead.email || latest.unsubscribed || latest.doNotContact || latest.drip?.stopped || latest.drip?.campaignId!==lead.drip.campaignId || latest.drip?.startedAt!==lead.drip.startedAt || latest.lane==='conversation') break;
           const freshStep=(freshCamp.steps||[]).find(x=>x.id===step.id);if(!freshStep||freshStep.type!=='email'||freshStep.subject!==step.subject||freshStep.body!==step.body)break;
           const filledSubject=dripFill(step.subject,latest,agent),filledBody=dripFill(step.body,latest,agent);
@@ -14075,7 +14078,7 @@ function loadAppShell() {
   try {
     const st = fs.statSync(file);
     if (_shellCache.html && _shellCache.mtime === st.mtimeMs) return _shellCache.html;
-    const html = fs.readFileSync(file, 'utf8');
+    const html = clientRelationships.inject(fs.readFileSync(file, 'utf8'));
     _shellCache = { mtime: st.mtimeMs, html };
     return html;
   } catch (e) {
@@ -17941,6 +17944,10 @@ app.get('/', (req, res, next) => {
   res.type('html').send(html);
 });
 
+clientRelationships.install({app,requireSession,bboAuthorized,crmLeadRows,getSetting,builtCampaigns,saveConsent:setSetting,saveLead:async(key,old,next)=>{
+ const {data,error}=await supabase.from(KV_TABLE).update({value:next}).eq('key',key).eq('value',JSON.stringify(old)).select('key');
+ return !error&&data?.length===1;
+}});
 app.use(express.static(path.join(__dirname, 'public'), {
   etag: true,
   lastModified: true,
