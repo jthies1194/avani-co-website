@@ -22,11 +22,12 @@ jobs:
         run: |
           git init source
           git -C source remote add origin https://github.com/jthies1194/avani-co-website.git
-          git -C source fetch --depth 1 origin e06eb3bab592f26acc69f86657b5707406411a39
+          git -C source fetch --depth 1 origin e1d46325ef0a6fbeae51a7c5385a1cc5f424ea16
           git -C source checkout --detach FETCH_HEAD
-          test "$(git -C source rev-parse HEAD)" = e06eb3bab592f26acc69f86657b5707406411a39
+          test "$(git -C source rev-parse HEAD)" = e1d46325ef0a6fbeae51a7c5385a1cc5f424ea16
           node source/community-worker-auth-test.cjs
           node source/property-video-test.cjs
+          node source/growth-distribution-test.cjs
           node source/social-property-test.cjs
       - name: Verify real production connection before installing renderer
         shell: bash
