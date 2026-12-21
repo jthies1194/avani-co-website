@@ -29335,13 +29335,14 @@ const QZ_TOWNS = ['Gulf Shores','Orange Beach','Fort Morgan','Fairhope','Foley',
   'Spanish Fort','Elberta','Robertsdale'];
 
 let qzPath = 'buy', qzStep = 0, qzA = {}, qzCash = false;
+let qzPresetFields = []; // campaign-specific, editable buyer defaults; reset for every quiz
 
-async function qzOpen(path, initialCity){
+async function qzOpen(path, initialCity, preset){
   /* \u26a0 'cash' is the seller path wearing different words. One funnel, so the address,
      timeline and situation questions cannot drift apart from the valuation version. */
   qzCash = (path === 'cash');
   qzPath = (path === 'sell' || path === 'cash') ? 'sell' : 'buy';
-  qzStep = 0; qzA = {};
+  qzStep = 0; qzA = {}; qzPresetFields = [];
   if(qzPath==='buy'&&QZ_TOWNS.includes(initialCity))qzA.cities=[initialCity];
   /* \u26a0 Overlay FIRST, then fetch. Awaiting before this made the button feel dead on
      a slow connection \u2014 nothing happened until the request came back. The panel
@@ -29351,6 +29352,7 @@ async function qzOpen(path, initialCity){
   const body = document.getElementById('qz-body');
   if(body) body.innerHTML = '<div class="qz-step">One moment</div><h3>Getting the questions\u2026</h3>';
   try{ if(typeof qzLoadConfig === 'function') await qzLoadConfig(); }catch(e){}
+  qzApplyPreset(preset);
   qzRender();
 }
 function qzClose(){
@@ -29378,11 +29380,39 @@ function qzMergeMissing(saved, builtins){
   return add.length ? saved.concat(add) : saved;
 }
 
-function qzSteps(){
+function qzAllSteps(){
   const c = QZ_CFG || { buy: QZ_BUY, sell: QZ_SELL };
   const s = qzPath === 'sell' ? c.sell : c.buy;
   const builtins = qzPath === 'sell' ? QZ_SELL : QZ_BUY;
   return (Array.isArray(s) && s.length) ? qzMergeMissing(s, builtins) : builtins;
+}
+
+// Only the named, explicit listing search qualifies. Never infer criteria or consent.
+function qzApplyPreset(preset){
+  if(qzPath !== 'buy' || preset !== 'five-bed-400k') return;
+  const defaults={maxPrice:400000,beds:5},steps=qzAllSteps();
+  const fields=Object.entries(defaults).map(([key,value])=>{
+    const matches=steps.filter(s=>s.key===key);
+    if(matches.length!==1 || matches[0].kind!=='one' || !Array.isArray(matches[0].opts)) return null;
+    const option=matches[0].opts.find(o=>String(o.v)===String(value));
+    return option?{key,opts:matches[0].opts,value:option.v}:null;
+  });
+  // Respect a broker-edited configuration: don't hide or invent unsupported questions.
+  if(fields.some(x=>!x)) return;
+  qzPresetFields=fields;
+  for(const field of fields) qzA[field.key]=field.value;
+}
+function qzSteps(){
+  return qzAllSteps().filter(s=>!qzPresetFields.some(f=>f.key===s.key));
+}
+function qzSetPresetChoice(key,index){
+  const field=qzPresetFields.find(f=>f.key===key);
+  if(!field || !Number.isInteger(index) || !field.opts[index]) return;
+  qzA[key]=field.opts[index].v;
+}
+function qzPresetControls(){
+  if(!qzPresetFields.length) return '';
+  return '<div class="qz-plain" style="margin-bottom:16px"><b>Your selected home search</b><p style="margin:5px 0 12px">We carried over your price and bedroom choices. Change either here if needed.</p>'+qzPresetFields.map(f=>'<div class="qz-f"><label for="qz-preset-'+f.key+'">'+(f.key==='maxPrice'?'Maximum budget':'Minimum bedrooms')+'</label><select id="qz-preset-'+f.key+'" style="max-width:100%;width:100%;font:inherit;padding:9px;border:1px solid #a5b0bd;border-radius:5px" onchange="qzSetPresetChoice(\''+f.key+'\',Number(this.value))">'+f.opts.map((o,i)=>'<option value="'+i+'"'+(String(o.v)===String(qzA[f.key])?' selected':'')+'>'+escapeHtml(o.l)+'</option>').join('')+'</select></div>').join('')+'</div>';
 }
 
 /* ---------- buyer ---------- */
@@ -29502,6 +29532,7 @@ function qzRender(){
   body.innerHTML =
     `<div class="qz-step">Question ${qzStep+1} of ${total}</div>
      <h3>${escapeHtml(s.title)}</h3>
+     ${qzStep===0?qzPresetControls():''}
      ${s.sub?`<p class="qz-sub">${escapeHtml(s.sub)}</p>`:'<div style="height:10px"></div>'}
      ${opts}
      <div class="qz-nav">
@@ -29568,6 +29599,7 @@ function qzRenderContact(body, total){
         sale, whoever ends up buying &mdash; so we have no reason to push you toward a cash
         offer or away from one. No offer is promised, and no amount is real until it is in
         writing. Worth comparing against what the open market would pay before you decide.</div>` : ''}
+     ${qzPresetControls()}
      <div class="qz-f"><label>Your name</label>
        <input id="qz-name" oninput="qzSyncSend()"></div>
      <div class="qz-f"><label>Email</label>
@@ -29737,7 +29769,7 @@ function qzCheckQuery(){
     const p = new URLSearchParams(location.search);
     const q = (p.get('q') || '').toLowerCase();
     if(q !== 'buy' && q !== 'sell') return;
-    const city=p.get('city')||'';setTimeout(() => qzOpen(q,city), 420);p.delete('city');
+    const city=p.get('city')||'',preset=q==='buy'&&p.get('preset')==='five-bed-400k'?'five-bed-400k':'';setTimeout(() => qzOpen(q,city,preset), 420);p.delete('city');p.delete('preset');
     p.delete('q');
     const rest = p.toString();
     history.replaceState({}, '', location.pathname + (rest ? '?' + rest : ''));
