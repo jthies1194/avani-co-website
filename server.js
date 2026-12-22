@@ -16081,6 +16081,25 @@ const manualApprovedVideo=require('./approved-video-once').install({getSetting,s
 const manualApprovedTimer=setInterval(()=>manualApprovedVideo.run().catch(()=>{}),30000);manualApprovedTimer.unref();
 const manualApprovedStart=setTimeout(()=>manualApprovedVideo.run().catch(()=>{}),12000);manualApprovedStart.unref();
 
+// Exact owner-approved Foley Reel; no public routes, no other channels.
+async function foleyScheduleListingFacts(ids) {
+ const src=mlsSourceById('baldwin');
+ if(!src||!Array.isArray(ids)||ids.length!==3||ids.some(id=>typeof id!=='string'||!/^\d+$/.test(id)))return [];
+ const r=await mlsFetchOne(src,{
+  $filter:mlsWithCounty(ACTIVE_ONLY+' and ('+ids.map(id=>"ListingId eq '"+id+"'").join(' or ')+')'),
+  $select:'ListingId,ListPrice,StandardStatus,City,CountyOrParish,InternetEntireListingDisplayYN',
+  $top:6
+ });
+ if(!r.ok||!Array.isArray(r.rows))return [];
+ return r.rows.filter(v=>mlsCovered(v)&&mlsDisplayable(v))
+  .map(v=>({id:String(v.ListingId),price:Number(v.ListPrice),status:v.StandardStatus,city:v.City}));
+}
+const foleyFacebookSchedule=require('./facebook-foley-schedule').install({
+ getSetting,setSetting,delSetting,growthReserve,siteIsPrivate,fetchFacts:foleyScheduleListingFacts
+});
+const foleyFacebookScheduleTick=setInterval(()=>foleyFacebookSchedule.run().catch(()=>{}),30000);
+foleyFacebookScheduleTick.unref();
+
 // Broker-only one-time commissioning check. Uses only existing production
 // credentials, a dedicated private bucket and a locally generated black MP4.
 // Does not create a lead, change the current spotlight, send or publish anything.
