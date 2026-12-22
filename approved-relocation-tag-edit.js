@@ -5,7 +5,7 @@ const vids=require('./facebook-two-approved');
 const PAGE='110122064839150', API='https://graph.facebook.com/v24.0/';
 const CONTROL='growthControl:relocationTagEdit20261221', SUMMARY='growthDispatch:relocationTagEdit20261221';
 const RELEASE='existing-facebook-relocation-tags-v1', END=Date.parse('2026-12-22T02:00:00Z');
-const VIDEO_CONTROL='growthControl:reelRelativeTags20261221', VIDEO_SUMMARY='growthDispatch:reelRelativeTags20261221', VIDEO_RELEASE='same-reel-relative-permalink-v1';
+const VIDEO_CONTROL='growthControl:verifiedReelTags20261221', VIDEO_SUMMARY='growthDispatch:verifiedReelTags20261221', VIDEO_RELEASE='verified-existing-fb-reel-tags-v1';
 const FOLEY='110122064839150_1194348043096486',BUYER='110122064839150_1193560933175197';
 const hashes=[
  ['callaway','80ccbdee55e9c0e435d794321b4f25508385a99a4881b4db7e3ae99da11bc98e','1186320417464483'],
@@ -27,10 +27,9 @@ function append(msg, extra){
  return needed.length?msg+'\n\n'+needed.join(' '):msg;
 }
 function sameVideoLink(url,id){try{
- if(typeof url!=='string'||!(url.startsWith('https://')||url.startsWith('/')&&!url.startsWith('//')))return false;
- const u=new URL(url,'https://www.facebook.com');
- if(!proofURL(u.href))return false;
- return u.pathname.replace(/\/$/,'')==='/reel/'+id||u.pathname.split('/').filter(Boolean).slice(-2).join('/')==='videos/'+id||u.pathname==='/watch/'&&u.searchParams.get('v')===id;
+ const u=new URL(url);
+ if(!proofURL(url))return false;
+ return u.pathname.replace(/\/$/,'')==='/reel/'+id||u.pathname.split('/').filter(Boolean).slice(-2).join('/')==='videos/'+id;
 }catch{return false}}
 function videoIdentity(text,listingKey,address){
  if(typeof text!=='string'||text.length<70)return false;
@@ -131,8 +130,7 @@ function install(d){
    for(const [label,sha,id] of hashes){
     const earlier=await getSetting(SUMMARY+':'+id);
     const old=await getSetting('growthDispatch:facebookReel:'+(label==='sandpiper'?'recovery:':'manual:')+sha);
-    const priorLink=await getSetting('growthDispatch:verifiedReelTags20261221:'+id);
-    if(earlier?.state!=='held-conflict'||priorLink?.state!=='held'||priorLink.match?.link!==false||priorLink.match?.id!==true||priorLink.match?.body!==true||priorLink.match?.published!==true||old?.state!=='published'||old.id!==id||old.page!==PAGE||old.assetSha!==sha||!sameVideoLink(old.permalink,id))continue;
+    if(earlier?.state!=='held-conflict'||old?.state!=='published'||old.id!==id||old.page!==PAGE||old.assetSha!==sha||!sameVideoLink(old.permalink,id))continue;
     const asset=[...vids.ASSETS,vids.SANDPIPER].find(a=>a?.sha===sha);
     if(!asset||asset.key!==old.listingKey)continue;
     const title=label==='sandpiper'?'1516 Sandpiper Lane':asset.address;
