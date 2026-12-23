@@ -66,3 +66,5 @@ test('durable claim and concurrent invocation prevent duplicate uploads',async()
  t=mock();await Promise.all([t.run(),t.run(),S.install(t.deps).run()]);a.equal(t.meta.posts,3);
 });
 test('unconfirmed transfer never reaches schedule request',async()=>{const t=mock({badUpload:true});await t.run();a.equal(t.meta.posts,2);a.equal(t.state.get(S.RECEIPT).state,'needsReview')});
+
+require('./facebook-colorado-text-test.cjs');

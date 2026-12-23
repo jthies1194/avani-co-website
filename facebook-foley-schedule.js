@@ -123,4 +123,9 @@ function install(d){
  }
  return {run};
 }
-module.exports={install,valid,approvedUpload,seconds,JOB,RECEIPT,SHA,SIZE,PAGE,WHEN,LISTINGS,SOURCE_HASH,CAPTION_HASH,PART,chunk};
+// The separately approved text-only job shares this existing worker tick, not Foley's state.
+function installWithColorado(d){
+ const foley=install(d),colorado=require('./facebook-colorado-text').install(d);
+ return {...foley,run:async()=>{const [result]=await Promise.all([foley.run(),colorado.run().catch(()=>{})]);return result;}};
+}
+module.exports={install:installWithColorado,valid,approvedUpload,seconds,JOB,RECEIPT,SHA,SIZE,PAGE,WHEN,LISTINGS,SOURCE_HASH,CAPTION_HASH,PART,chunk};
