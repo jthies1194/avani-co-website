@@ -331,11 +331,17 @@ html,body{margin:0;padding:0;max-width:100%;overflow-x:hidden}body{background:va
 .detail-photo-strip img{display:block;width:100%;height:100%;object-fit:cover}
 .detail-photo-strip .all-label{position:absolute;inset:0;background:rgba(8,25,45,.64);color:white;display:grid;place-items:center;text-align:center;font-weight:700;font-size:12px;padding:3px}
 #photo-lightbox .lb-all{position:absolute;top:12px;left:12px;z-index:3;border:1px solid #fff6;background:#18253b;color:#fff;border-radius:5px;padding:11px 15px;font:600 14px inherit;cursor:pointer}
-#photo-lightbox .lb-grid{display:none;position:absolute;inset:68px 0 0;overflow:auto;overscroll-behavior:contain;grid-template-columns:repeat(auto-fit,minmax(min(240px,45%),1fr));gap:10px;padding:0 14px 22px;align-content:start}
+#photo-lightbox .lb-grid{display:none;position:absolute;inset:68px 0 0;overflow:auto;overscroll-behavior:contain;--photo-cols:2;--photo-gaps:38px;grid-template-columns:repeat(var(--photo-cols),minmax(0,1fr));grid-auto-rows:calc((100vw - var(--photo-gaps)) / var(--photo-cols) * .75);gap:10px;padding:0 14px 22px;align-content:start}
 #photo-lightbox.grid-mode .lb-grid{display:grid}
 #photo-lightbox.grid-mode #lb-img,#photo-lightbox.grid-mode .lb-nav,#photo-lightbox.grid-mode #lb-count{display:none!important}
-#photo-lightbox .lb-grid button{border:0;background:#1c2331;border-radius:5px;overflow:hidden;padding:0;cursor:zoom-in;aspect-ratio:4/3}
-#photo-lightbox .lb-grid img{width:100%;height:100%;object-fit:contain;display:block}
+/* Size the tile before the lazy image loads. Some iPhone webviews collapse
+   an auto grid row when a button's aspect ratio depends on a child image. */
+#photo-lightbox .lb-grid button{display:block;position:relative;min-width:0;border:0;background:#1c2331;border-radius:5px;overflow:hidden;padding:0;cursor:zoom-in}
+#photo-lightbox .lb-grid img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+@media(min-width:740px){#photo-lightbox .lb-grid{--photo-cols:3;--photo-gaps:48px}}
+@media(min-width:1000px){#photo-lightbox .lb-grid{--photo-cols:4;--photo-gaps:58px}}
+@media(min-width:1260px){#photo-lightbox .lb-grid{--photo-cols:5;--photo-gaps:68px}}
+@media(min-width:1600px){#photo-lightbox .lb-grid{--photo-cols:6;--photo-gaps:78px}}
 
 .auth-tabs{display:flex;gap:4px;margin-bottom:16px;background:var(--sand);border-radius:999px;padding:4px;}
 .auth-tabs button{flex:1;border:none;background:transparent;padding:8px;border-radius:999px;font-size:12.5px;font-weight:600;color:var(--driftwood);}
