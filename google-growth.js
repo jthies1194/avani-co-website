@@ -135,14 +135,22 @@ function install(d){
   let result={state:'held'},status=200;const r={status(n){status=n;return this},json(body){result=status===200?body:{state:'held-or-failed',status};return this}};
   await upload(v,r);return result;
  }
- async function approvedManualStatus(id){
+ async function approvedStatus(id,assetSha){
   if(!/^[a-zA-Z0-9_-]{11}$/.test(id||''))return {state:'needsReview'};
-  const receipt=await getSetting('growthDispatch:youtube:'+MANUAL_SHA);if(receipt?.id!==id)return {state:'needsReview'};
+  const receipt=await getSetting('growthDispatch:youtube:'+assetSha);if(receipt?.id!==id)return {state:'needsReview'};
   try{const t=await access('youtube');if(!t)return {state:'accepted',id};const u=new URL('https://www.googleapis.com/youtube/v3/videos');u.search=new URLSearchParams({part:'snippet,status,processingDetails',id});const p=await json(u.href,{headers:bearer(t)});const item=p.items?.[0];if(item?.id!==id||item.snippet?.channelId!==CHANNEL)return {state:'needsReview',id};
    const st=item.status||{},proc=item.processingDetails?.processingStatus;const failed=['failed','rejected','deleted'].includes(st.uploadStatus)||['failed','terminated'].includes(proc);
    return {state:failed?'provider-error':st.privacyStatus==='public'&&st.uploadStatus==='processed'&&(!proc||proc==='succeeded')?'published':'accepted',id,privacy:st.privacyStatus||'unknown',permalink:'https://www.youtube.com/watch?v='+id};
   }catch{return {state:'accepted',id};}
  }
- return {report,autoPublish,reachSweep,approvedManualUpload,approvedManualStatus};
+ const gulf=require('./gulf-history-once'), gulfSha=gulf.ASSETS.v[1];
+ const approvedManualStatus=id=>approvedStatus(id,MANUAL_SHA);
+ const approvedGulfStatus=id=>approvedStatus(id,gulfSha);
+ async function approvedGulfUpload(v){
+  if(!v||v.spotlightId||v.generatedDay||v.privacy!=='public'||v.synthetic!==false||v.title!==gulf.TITLE||v.description!==gulf.CAP||typeof v.media!=='string'||hash(Buffer.from(v.media,'base64'))!==gulfSha||!gulf.isApproved(await getSetting(gulf.ROOT),Date.now()))return {state:'held-media'};
+  let result={state:'held'},status=200;const r={status(n){status=n;return this},json(body){result=status===200?body:{state:'held-or-failed',status};return this}};
+  await upload(v,r);return result;
+ }
+ return {report,autoPublish,reachSweep,approvedManualUpload,approvedManualStatus,approvedGulfUpload,approvedGulfStatus};
 }
 module.exports={install,config,seal,unseal,authURL,dates,validVideo,CALLBACK,CHANNEL,SITE};
