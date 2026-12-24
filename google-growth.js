@@ -151,6 +151,31 @@ function install(d){
   let result={state:'held'},status=200;const r={status(n){status=n;return this},json(body){result=status===200?body:{state:'held-or-failed',status};return this}};
   await upload(v,r);return result;
  }
- return {report,autoPublish,reachSweep,approvedManualUpload,approvedManualStatus,approvedGulfUpload,approvedGulfStatus};
+ const jobs=()=>require('./mobile-jobs-schedule');
+ async function approvedJobsUpload(v){
+  const j=jobs();
+  if(!v||v.spotlightId||v.generatedDay||v.title!==j.TITLE||v.description!==j.CAP||v.privacy!=='private'||v.publishAt!==j.WHEN||v.synthetic!==false||v.madeForKids!==false||v.mime!=='video/mp4'||
+   typeof v.media!=='string'||hash(Buffer.from(v.media,'base64'))!==j.SHA||!j.valid(await getSetting(j.ROOT),Date.now()))return {state:'held-media'};
+  let result={state:'held'},status=200;
+  const r={status(n){status=n;return this;},json(body){result=status===200?body:{state:'held-or-failed',status};return this;}};
+  await upload(v,r);return result;
+ }
+ async function approvedJobsStatus(id){
+  const j=jobs();
+  const p=await approvedStatus(id,j.SHA);
+  if(p.state==='published')return {...p,state:Date.now()<j.TARGET?'published-early':'published'};
+  if(p.state==='provider-error')return {state:p.state,id};
+  try{
+   const t=await access('youtube');if(!t||p.id!==id)return null;
+   const u=new URL('https://www.googleapis.com/youtube/v3/videos');
+   u.search=new URLSearchParams({part:'snippet,status',id});
+   const r=(await json(u.href,{headers:bearer(t)})).items?.[0];
+   if(r?.id!==id||r.snippet?.channelId!==CHANNEL||r.snippet.title!==j.TITLE||r.snippet.description!==j.CAP)return null;
+   const s=r.status||{};
+   if(s.privacyStatus==='private'&&s.uploadStatus==='processed'&&Date.parse(s.publishAt)===j.TARGET)return {state:'scheduled',id,verifiedAt:new Date().toISOString()};
+  }catch{}
+  return null;
+ }
+ return {report,autoPublish,reachSweep,approvedManualUpload,approvedManualStatus,approvedGulfUpload,approvedGulfStatus,approvedJobsUpload,approvedJobsStatus};
 }
 module.exports={install,config,seal,unseal,authURL,dates,validVideo,CALLBACK,CHANNEL,SITE};
