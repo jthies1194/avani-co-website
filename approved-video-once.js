@@ -37,7 +37,8 @@ function install(d){
   }finally{result.cleanup=await cleanup();await setSetting(RECEIPT,result);await setSetting(CONTROL,{state:'consumed',sha:SHA,at:iso(),cleanup:result.cleanup});}
  }finally{active=false;}}
  const pair=exact.install(d), foley=require("./foley-local-photo-once").install(d), relocate=require("./approved-relocation-tag-edit").install(d);
- const gulf=require('./gulf-history-once').install(d);
- return {run:async()=>{await Promise.all([run(),gulf.run().catch(()=>{}),pair.run(),foley.run().catch(()=>{}),relocate.run().catch(()=>{})]);}};
+ const gulf=require('./gulf-history-once').install(d), gulfInstagram=require('./gulf-instagram-once').install(d);
+ return {run:async()=>{await Promise.all([run(),gulf.run().catch(()=>{}),gulfInstagram.run().catch(()=>{}),pair.run(),foley.run().catch(()=>{}),relocate.run().catch(()=>{})]);}};
 }
 module.exports={install,CONTROL,RECEIPT,SHA,SIZE,validApproval,chunk};
+
