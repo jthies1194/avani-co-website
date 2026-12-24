@@ -67,3 +67,31 @@ test('approved original is scheduled only, then Instagram releases at target, no
  assert.equal(fbActions.length,2);assert.equal(pinActions.length,1);assert.equal(youtubeActions.length,1);
  assert.ok(writes.every(k=>j.CHANNELS.map(j.receipt).includes(k)));
 });
+
+test('verified Pinterest schedule makes no pre-release calls; post-time read is paced and performs no write to Buffer', async()=>{
+ const k=j.receipt('pinterest');
+ let stamp=Date.parse(j.AT)+90000;
+ const rows=new Map([[j.ROOT,G],[k,{state:'scheduled',id:'pin-test',at:j.AT}]]);
+ const calls=[];
+ const pin={
+  channels:async()=>[{id:'pin-profile',service:'pinterest'}],
+  boardOK:async()=>true,
+  status:async id=>{calls.push(stamp);return calls.length===1?{id,channelId:'pin-profile',status:'buffer',dueAt:j.WHEN,isCustomScheduled:true,schedulingType:'automatic',text:j.PIN}:{id,channelId:'pin-profile',status:'sent',externalLink:'https://www.pinterest.com/pin/123/',text:j.PIN};},
+  asset:async()=>assert.fail('attempted to stage another video'),
+  post:async()=>assert.fail('attempted another post')
+ };
+ for(const c of j.CHANNELS.filter(x=>x!=='pinterest'))rows.set(j.receipt(c),{state:'held'});
+ const run=j.install({now:()=>stamp,distribution:{config:()=>({buffer:'test',channels:{pinterest:'pin-profile'},board:'board'}),makeClient:()=>pin},siteIsPrivate:async()=>false,getSetting:async key=>rows.get(key),setSetting:async(key,v)=>{rows.set(key,v);return true;},
+  growthReserve:()=>assert.fail('attempted another publish claim')}).run;
+ await run();
+ stamp=j.TARGET-60000;await run();
+ stamp=j.TARGET;await run();
+ stamp=j.TARGET+120000;await run();
+ assert.deepEqual(calls,[]);
+ stamp=j.TARGET+180000;await run();
+ stamp=j.TARGET+1000000;await run();
+ assert.deepEqual(calls,[j.TARGET+180000]);
+ stamp=j.TARGET+1080000;await run();
+ assert.deepEqual(calls,[j.TARGET+180000,j.TARGET+1080000]);
+ assert.equal(rows.get(k).state,'published');
+});

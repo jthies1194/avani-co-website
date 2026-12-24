@@ -45,7 +45,7 @@ async function load(get){
 function install(d){
  const {getSetting:get,setSetting:set,delSetting:del,growthReserve:reserve,siteIsPrivate,youtube}=d;
  const net=d.fetch||global.fetch,env=d.env||process.env,now=d.now||Date.now,buff=d.distribution||B;
- let active=false,last=-Infinity,purged=false;
+ let active=false,last=-Infinity,lastPinProof=-Infinity,purged=false;
  const iso=()=>new Date(now()).toISOString();
  const allowed=async()=>valid(await get(ROOT),now())&&!await siteIsPrivate();
  async function read(url,opts={}){
@@ -198,6 +198,15 @@ function install(d){
       await save(result);return;
      }
      if(!r||!['needsReview','preparing','ready','finalizing','accepted','scheduled'].includes(r.state)||(!r.id&&!r.container))return;
+     if(k==='pinterest'){
+      // A provider-confirmed schedule does not need minute-by-minute Buffer reads.
+      // Let the provider publish, then sample; do not touch the scheduled post.
+      const at=Date.parse(r.at);
+      if(t<TARGET&&(r.state==='scheduled'||!Number.isFinite(at)||t-at>=60*60000))return;
+      if(t>=TARGET&&t<TARGET+3*60000)return;
+      if(t-lastPinProof<15*60000)return;
+      lastPinProof=t;
+     }
      const a=k==='facebook'?await facebookAccount():k==='instagram'?await instagramAccount():k==='pinterest'?await pinAccount():true;
      if(!a)return;
      const p=k==='facebook'?await fbProof(a,r):k==='instagram'?await igProof(a,r,save):k==='pinterest'?await pinProof(a,r):await ytProof(r);
