@@ -3670,7 +3670,8 @@ html,body{overflow-x:hidden;overflow-x:clip}
   </div>
   <div id="agent-switcher"></div>
   <button class="out" onclick="logoutAgent()">Log out</button>
-  <nav class="crm-nav" id="crm-nav"></nav>
+  <button id="workspace-menu" type="button" aria-expanded="false" aria-controls="crm-nav" onclick="workspaceMenu()"><span aria-hidden="true">☰</span> Menu</button>
+  <nav class="crm-nav" id="crm-nav" aria-label="CRM workspace"></nav>
 <div class="idea-row">
     <div class="find-wrap">
       <div id="find-q" role="searchbox" aria-label="Find a screen or lead" contenteditable="plaintext-only" spellcheck="false" data-placeholder="Find a screen or lead…"
@@ -3689,7 +3690,7 @@ html,body{overflow-x:hidden;overflow-x:clip}
 </aside>
 
 <div id="crm-body">
-<div id="crm-top"><a id="crm-chatgpt" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT ↗</a></div>
+<div id="crm-top"><span id="workspace-crumb" class="workspace-crumb">BamaCoast / Workspace</span><a id="crm-chatgpt" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT ↗</a></div>
 <div id="crm-inner">
 <div id="impersonation-banner" style="display:none; background:var(--marsh); color:var(--sand-light); border-radius:4px; padding:10px 14px; margin-bottom:14px; font-size:13px; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
 <span id="impersonation-text"></span>
@@ -3750,6 +3751,7 @@ html,body{overflow-x:hidden;overflow-x:clip}
 <span class="lt-switch">
   <button class="btn-sm" id="lt-v-table" onclick="ltSetView('table')">Table</button>
   <button class="btn-sm" id="lt-v-cards" onclick="ltSetView('cards')">Cards</button>
+  <button class="btn-sm" id="lt-v-board" onclick="ltSetView('board')">Pipeline board</button>
 </span>
 <button class="btn-sm" onclick="document.getElementById('csv-file-input').click()">Import CSV</button>
 <input type="file" id="csv-file-input" accept=".csv" style="display:none;" onchange="handleCSVImport(event)">
@@ -6830,7 +6832,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v474';
+window.BUILD = 'index-v475';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -7609,6 +7611,7 @@ const focusIndex=focusId?shown.findIndex(l=>l.id===focusId):-1;
 const pageSize=10;
 const totalShown=shown.length;
 if(focusIndex>=0){window.__ldExpanded=true;window.__ldPage=Math.floor(focusIndex/pageSize);try{ltSel=focusId;}catch(e){}}
+if(window.__ldExpanded===undefined)window.__ldExpanded=true;
 const expanded=!!(window.__ldExpanded||ltQSafe.trim()||window.__wnFilter||currentFilterStage!=='all');
 const pages=Math.max(1,Math.ceil(totalShown/pageSize));
 window.__ldPage=Math.max(0,Math.min(pages-1,Number(window.__ldPage)||0));
@@ -7619,6 +7622,15 @@ if(count)count.textContent='· '+totalShown;
 document.getElementById('empty-state').style.display=expanded&&totalShown===0?'block':'none';
 if(pager){pager.style.display=expanded&&totalShown>0?'flex':'none';pager.innerHTML=`<button class="btn-sm" ${pagen===0?'disabled':''} onclick="ldPage(-1)">Previous</button><span>${pagen*pageSize+1}–${Math.min(totalShown,(pagen+1)*pageSize)} of ${totalShown}</span><button class="btn-sm" ${pagen>=pages-1?'disabled':''} onclick="ldPage(1)">Next</button>`;}
 if(!expanded){tbody.innerHTML='';return;}
+let boardWanted=false;
+try{boardWanted=(localStorage.getItem('leadView')||ltView)==='board';}catch(e){boardWanted=ltView==='board';}
+if(boardWanted){
+ if(pager)pager.style.display='none';
+ ltView='board';ltCloseSheet();
+ renderWorkspaceBoard(tbody,shown);
+ ltAfterPaint('board');
+ return;
+}
 shown=shown.slice(pagen*pageSize,(pagen+1)*pageSize);
 try{if(ltSel&&!shown.some(l=>l.id===ltSel))ltSel=null;}catch(e){}
 
@@ -7703,6 +7715,7 @@ if(ltWant === 'table' && typeof ltRows === 'function'){
      eleven sections inlined under a row pushed the next person a whole screen away.
      Rendered only when opened, so tapping a name is not a scroll. */
   if(ltSel && !phone) ltPanel(ltSel);
+  else if(wide){const panel=document.getElementById('lt-panel');if(panel)panel.innerHTML='<div class="workspace-empty">Select a contact to see their details, activity and next steps.</div>';}
   if(focusId&&focusIndex>=0&&phone&&!ltSheet)ltPick(focusId);
   if(phone && ltSheet) ltPanel(ltSel);
   try{ if(typeof ltAfterPaint === 'function') ltAfterPaint('table'); }catch(e){}
@@ -7977,7 +7990,7 @@ window.ltTouch = ltTouch;
 
 async function updateStage(id, stage){
 const lead = await storeGet('lead:'+id);
-if(!lead) return;
+if(!lead) return false;
 lead.stage = stage;
 /* \u26a0 Moving somebody off New is the first act that proves a human dealt with them,
    so it is what stops the clock. Recorded once and never overwritten \u2014 the number
@@ -7998,9 +8011,10 @@ if(stage && stage !== 'New' && stage !== 'Closed'){
    control the agent happened to use. */
 const started = (wasFirst && stage !== 'Closed' && typeof ltAutoSequence === 'function')
   ? await ltAutoSequence(lead) : null;
-await storeSet('lead:'+id, lead);
+if(!await storeSet('lead:'+id, lead)){showToast('Stage was not saved. Please retry.');return false;}
 if(started) showToast('Follow-up started \u2014 "' + (started.name || 'sequence') + '" is running now.');
-loadLeads();
+await loadLeads();
+return true;
 }
 async function updateNotes(id, notes){
 const lead = await storeGet('lead:'+id);
@@ -11524,6 +11538,13 @@ function renderHubNav(id){
  el.innerHTML=items.length>1?'<div class="hub-title">'+escapeHtml(hub.name)+'</div><div class="hub-tabs">'+items.map(([key,label])=>'<button type="button" class="'+(key===id?'on':'')+'" aria-current="'+(key===id?'page':'false')+'" onclick="showCrmSection(&quot;'+key+'&quot;)">'+escapeHtml(label)+'</button>').join('')+'</div>':'';
 }
 let crmSection = 'sec-today';
+function workspaceMenu(force){
+ const rail=document.getElementById('crm-rail'), b=document.getElementById('workspace-menu');
+ if(!rail||!b)return;
+ const on=typeof force==='boolean'?force:!rail.classList.contains('workspace-open');
+ rail.classList.toggle('workspace-open',on);b.setAttribute('aria-expanded',String(on));
+}
+
 
 function allowedSections(){
   const staff = isAdminOrOwner();
@@ -12236,7 +12257,10 @@ function renderCrmNav(){
         <span class="ti">${icon(sc.icon)}</span><span class="tl">${escapeHtml(secLabel(sc))}</span>${n?`<span class="pill${flash?' flash':''}">${n}</span>`:''}</button>`;
     };
 
-  nav.innerHTML = navList.map(navHtml).join('')
+  nav.innerHTML = (arrangeMode?navList.map(navHtml).join(''):crmNavGroups(navList).map(group=>
+    '<div class="workspace-group">'+escapeHtml(group.label)+'</div>'+group.items.map(sc=>navHtml(sc,navList.indexOf(sc))).join('')
+  ).join(''))
+    + (!arrangeMode&&canSeeLeads()&&!previewing()?'<div class="workspace-group">Client management</div><a class="workspace-link" href="/client-relationships">Client relationships</a><a class="workspace-link" href="/client-relationships#verification">System checks</a>':'')
     + (previewing()
         ? `<button class="crm-arrange" style="--tab:#8C93AD;opacity:.5;cursor:default"
              onclick="showToast('You’re previewing ' + currentAgent.name + '. Their layout is theirs to change.')"
@@ -12276,6 +12300,9 @@ function showCrmSection(id){
   const allowed = allowedSections().map(sc => sc.id);
   if(!allowed.includes(id)) id = 'sec-today';
   crmSection = id;
+  workspaceMenu(false);
+  const crumb=document.getElementById('workspace-crumb');
+  if(crumb){const section=allowedSections().find(x=>x.id===id);crumb.textContent='BamaCoast / '+(section?secLabel(section):'Workspace');}
   renderHubNav(id);
   const permitted = new Set(allowedSections().map(sc => sc.id));
   document.querySelectorAll('.crm-sec').forEach(el => {
@@ -31102,11 +31129,67 @@ function ltAfterPaint(rendered){
   const v = rendered || ltView;
   const t = document.getElementById('lt-v-table'), c = document.getElementById('lt-v-cards');
   if(t) t.classList.toggle('primary', v === 'table');
-  if(c) c.classList.toggle('primary', v !== 'table');
+  if(c) c.classList.toggle('primary', v === 'cards');
+  const b=document.getElementById('lt-v-board');if(b)b.classList.toggle('primary',v==='board');
+}
+
+
+function renderWorkspaceBoard(host,leads){
+ const colors=['#3d8198','#bf914b','#547d65','#778bb1','#ac7753','#368568'];
+ const hint=document.createElement('p');hint.className='workspace-board-hint';
+ hint.textContent='Open a contact for details. Drag a card or use its stage menu, then confirm the move. Existing follow-up rules still apply.';
+ const board=document.createElement('div');board.className='workspace-board';board.setAttribute('aria-label','Lead pipeline board');
+ const map=new Map(leads.map(l=>[String(l.id),l]));
+ const review=document.createElement('div');review.className='workspace-move-review';review.hidden=true;review.setAttribute('role','status');
+ let busy=false;
+ function move(id,stage){
+  const l=map.get(String(id));if(!l||busy||previewing()||!canSeeLeads()||!STAGES.includes(stage)||l.stage===stage)return;
+  const warning=stage!=='New'&&stage!=='Closed'?' If this is the first recorded contact, it may start an eligible automatic follow-up.':' This uses the existing CRM stage update.';
+  const message=document.createElement('span');message.textContent='Move '+(l.name||'this contact')+' to '+stage+'?'+warning;
+  const yes=document.createElement('button');yes.type='button';yes.className='btn-sm primary';yes.textContent='Confirm stage move';
+  const no=document.createElement('button');no.type='button';no.className='btn-sm';no.textContent='Cancel';
+  no.onclick=()=>{review.hidden=true;review.replaceChildren();};
+  yes.onclick=async()=>{
+   if(busy||previewing()||!canSeeLeads()||crmSection!=='sec-leads')return;
+   busy=true;yes.disabled=no.disabled=true;message.textContent='Saving…';
+   try{if(!await updateStage(l.id,stage)){message.textContent='Stage not saved. Please try again.';yes.disabled=no.disabled=false;}}
+   catch(e){message.textContent='Stage could not be saved.';yes.disabled=no.disabled=false;}
+   finally{busy=false;}
+  };
+  review.replaceChildren(message,yes,no);review.hidden=false;review.scrollIntoView({block:'nearest'});yes.focus();
+ }
+ const stageOf=l=>STAGES.includes(l.stage)?l.stage:'Unspecified';
+ const lanes=STAGES.concat(leads.some(l=>stageOf(l)==='Unspecified')?['Unspecified']:[]);
+ lanes.forEach((stage,i)=>{
+  const lane=document.createElement('section');lane.className='workspace-lane';lane.style.setProperty('--lane',colors[i]||'#81908a');
+  const heading=document.createElement('h3'),count=document.createElement('span'),rows=leads.filter(l=>stageOf(l)===stage);
+  heading.textContent=stage;count.textContent=String(rows.length);heading.append(count);lane.append(heading);
+  if(STAGES.includes(stage)){
+   lane.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('application/x-bc-lead')){e.preventDefault();lane.classList.add('over');}});
+   lane.addEventListener('dragleave',e=>{if(!lane.contains(e.relatedTarget))lane.classList.remove('over');});
+   lane.addEventListener('drop',e=>{e.preventDefault();lane.classList.remove('over');move(e.dataTransfer.getData('application/x-bc-lead'),stage);});
+  }
+  rows.slice(0,25).forEach(l=>{
+   const card=document.createElement('div');card.className='workspace-lead';card.draggable=!previewing();
+   card.addEventListener('dragstart',e=>{e.dataTransfer.setData('application/x-bc-lead',String(l.id));e.dataTransfer.effectAllowed='move';});
+   const name=document.createElement('button');name.className='workspace-name';name.type='button';name.textContent=l.name||'Unnamed contact';
+   name.onclick=()=>{window.__focusLead=l.id;ltSel=l.id;ltSetView('table');};
+   const context=document.createElement('small');context.textContent=[l.source||'Source unknown',ltAgentName(l.assignedAgentId)||'Unassigned',ltWants(l)].filter(Boolean).join(' · ');
+   const select=document.createElement('select');select.setAttribute('aria-label','Move '+(l.name||'contact')+' to stage');
+   lanes.forEach(st=>{const option=document.createElement('option');option.value=st;option.textContent=st;option.disabled=st==='Unspecified';select.append(option);});
+   select.value=stage;select.disabled=previewing();select.onchange=()=>{const next=select.value;select.value=stage;move(String(l.id),next);};
+   card.append(name,context,select);lane.append(card);
+  });
+  if(!rows.length){const empty=document.createElement('small');empty.textContent='No contacts';lane.append(empty);}
+  if(rows.length>25&&STAGES.includes(stage)){const more=document.createElement('button');more.type='button';more.className='btn-sm';more.textContent='View all '+rows.length;more.onclick=()=>{currentFilterStage=stage;window.__ldPage=0;ltSetView('table');};lane.append(more);}
+  board.append(lane);
+ });
+ host.replaceChildren(hint,review,board);
 }
 
 function ltSetView(v){
   ltView = v;
+  window.__ldExpanded=true;
   try{ localStorage.setItem('leadView', v); }catch(e){}
   /* ⚠ reuse: switching views is a repaint, not a reload. */
   loadLeads({ reuse: true });
@@ -31224,7 +31307,7 @@ function ltRows(list, inline){
        table ROW is ignored under border-collapse in Safari and Firefox, which is how
        you ship a status color that only exists on your own machine. */
     const T = (typeof ltTouchTone === 'function') ? ltTouchTone(l) : { color:'#8C93AD', k:'never', text:'' };
-    return `<tr class="lt-row${ltSel===l.id?' on':''}" data-lead-id="${escapeHtml(l.id)}" onclick="ltPick('${l.id}')">
+    return `<tr class="lt-row${ltSel===l.id?' on':''}" data-lead-id="${escapeHtml(l.id)}" tabindex="0" role="button" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}" onclick="ltPick('${l.id}')">
       <td class="lt-flag" style="background:${T.color}"></td>
       <td class="lt-nm">
         <span class="n">${escapeHtml(l.name || '\u2014')}</span> ${ltSrcTag(l.source)}
@@ -35779,5 +35862,64 @@ function mapClearShape(){
   mapRefresh();
 }
 </script>
+<style id="bc-crm-workspace-20261230">
+#crm-main{--workspace-surface:#f3f6f5;--workspace-ink:#183b40;--workspace-teal:#126c6b;--workspace-line:#dce5e2}
+body.in-crm:not(.crm-dark) #crm-main,body.in-crm:not(.crm-dark) #crm-body{background:var(--workspace-surface)}
+#crm-main #crm-rail{background:#12373e;border-right:1px solid #30585b;box-shadow:none;padding:18px 14px 0}
+#crm-main #crm-rail .mk .n{font-family:system-ui,sans-serif;font-size:19px;font-weight:750;letter-spacing:-.035em}
+#crm-main #crm-rail .mk .s{color:#f1cf86}
+#crm-main #crm-rail .me{border:1px solid #527275;border-radius:9px;padding:10px}
+#crm-main .crm-nav button{border-radius:7px;padding:10px 11px;min-height:40px;color:#e5efed;font-weight:600}
+#crm-main .crm-nav button.on{background:#dbeee9;color:#0c4849}
+#crm-main .crm-nav button.on:before{background:#e4bf72}
+#crm-main .crm-nav button.on .ti{color:#fff;background:var(--tab,#126c6b)}
+#crm-main .crm-nav .workspace-group{color:#b2c9c5;font:700 10px/1.3 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.12em;margin:13px 10px 4px;flex:0 0 auto}
+#crm-main .workspace-link{display:flex;align-items:center;gap:8px;padding:10px 11px;color:#e5efed;text-decoration:none;border-radius:7px;min-height:40px;font-size:13px}
+#crm-main .workspace-link:hover{background:#30585b;color:white}
+#crm-main #crm-top{align-items:center;justify-content:space-between;background:white;border-bottom:1px solid #dce5e2;min-height:56px;padding:10px 24px}
+#crm-main #crm-top .workspace-crumb{font-size:13px;font-weight:700;color:#325c5b}
+#crm-main #crm-inner{max-width:1600px;padding:24px 26px 64px}
+#crm-main h1,#crm-main h2,#crm-main h3,#crm-main .sec-header h2{font-family:system-ui,sans-serif;letter-spacing:-.025em;font-weight:700}
+body.in-crm:not(.crm-dark) #crm-main .sec-header h2{color:var(--workspace-ink)}
+#crm-main .sec-header{margin-bottom:18px;padding-bottom:13px}
+#crm-main .sec-header h2{font-size:29px}
+#crm-main .card,#crm-main .setup-panel,#crm-main .panel,#crm-main .bc-panel,#crm-main .stat-box{border-radius:12px}
+body.in-crm:not(.crm-dark) #crm-main .card,body.in-crm:not(.crm-dark) #crm-main .bc-panel,body.in-crm:not(.crm-dark) #crm-main .stat-box{border:1px solid var(--workspace-line);box-shadow:0 2px 7px #13383a08}
+#crm-main .stats-row .stat-box{border-top:3px solid #926a35}
+#crm-main .stats-row .stat-box:nth-child(2){border-top-color:#32778e}
+#crm-main .stats-row .stat-box:nth-child(3){border-top-color:#ab713a}
+#crm-main .stats-row .stat-box:nth-child(4){border-top-color:#2d8a67}
+#crm-main .lt-wrap{border-radius:12px}
+#crm-main .lt-panel{width:clamp(300px,32vw,420px);background:#fff}
+#crm-main .lt-panel.narrow{width:auto}
+#crm-main .lt-panel .workspace-empty{padding:32px 14px;text-align:center;color:#55716f;font-size:14px}
+#crm-main #workspace-menu{display:none}
+#crm-main .workspace-board{display:grid;grid-auto-columns:minmax(170px,1fr);grid-auto-flow:column;gap:12px;overflow-x:auto;overscroll-behavior-x:contain;padding:4px 2px 14px;align-items:start}
+#crm-main .workspace-lane{min-width:0;border:1px solid #d7e2df;border-top:4px solid var(--lane);background:#e8efec;border-radius:10px;padding:10px;min-height:174px}
+#crm-main .workspace-lane h3{display:flex;justify-content:space-between;align-items:center;gap:5px;font-size:13px;color:#183b40;margin:0 0 10px}
+#crm-main .workspace-lane h3 span{background:white;border-radius:20px;padding:3px 8px;font-size:12px;color:#30585b}
+#crm-main .workspace-lane.over{outline:2px dashed #126c6b;outline-offset:-4px}
+#crm-main .workspace-lead{background:white;border:1px solid #d4e0dd;border-radius:8px;padding:10px;margin:0 0 9px;box-shadow:0 2px 4px #14383a0a;color:#173b40}
+#crm-main .lt-row:focus-visible{outline:2px solid #126c6b;outline-offset:-2px}
+#crm-main .workspace-lead .workspace-name{background:none;border:0;font:700 14px system-ui;color:#174d51;text-align:left;text-decoration:underline;padding:0;max-width:100%;overflow-wrap:anywhere;cursor:pointer}
+#crm-main .workspace-lead small{display:block;color:#55716f;font-size:11px;line-height:1.5;margin:5px 0;overflow-wrap:anywhere}
+#crm-main .workspace-lead select{width:100%;min-height:36px;border:1px solid #b7c9c4;border-radius:6px;background:#fff;color:#21474a;font:inherit;font-size:12px}
+#crm-main .workspace-move-review:not([hidden]){display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#fff4d8;color:#4b3817;border:1px solid #c69d50;border-radius:8px;padding:12px;margin:0 0 10px}#crm-main .workspace-move-review span{flex:1 1 235px;font:14px/1.4 system-ui}
+#crm-main .workspace-board-hint{margin:5px 0 12px;font:13px/1.45 system-ui;color:inherit}
+@media(max-width:1000px){
+ #crm-main #crm-rail{position:relative;display:flex;flex-direction:row;align-items:center;flex-wrap:wrap;padding:10px 14px;gap:8px;overflow:visible;width:auto;height:auto}
+ #crm-main #crm-rail .me{padding:6px 8px;margin-left:auto}
+ #crm-main #workspace-menu{display:inline-flex;border:1px solid #8aa6a3;background:#1f4a50;color:white;border-radius:7px;padding:9px 12px;font:600 13px system-ui;align-items:center;gap:6px;cursor:pointer;order:1}
+ #crm-main #crm-rail .out{margin:0;order:2}
+ #crm-main #crm-rail:not(.workspace-open) .crm-nav,#crm-main #crm-rail:not(.workspace-open) .idea-row{display:none!important}
+ #crm-main #crm-rail.workspace-open .crm-nav{display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;max-height:54dvh;overflow-y:auto!important;overflow-x:hidden!important;align-items:stretch;gap:2px;order:9;width:100%}
+ #crm-main #crm-rail.workspace-open .crm-nav button,#crm-main #crm-rail.workspace-open .crm-nav .crm-ext{width:100%;flex:0 0 auto;white-space:normal}
+ #crm-main #crm-rail.workspace-open .idea-row{order:10;width:100%;display:flex}
+ #crm-main #crm-inner{padding:14px 12px 45px}
+ #crm-main #crm-top{min-height:46px;padding:9px 14px}
+ #crm-main .workspace-board{grid-auto-columns:minmax(220px,76vw);max-width:100%}
+ #crm-main .lt-panel.narrow{width:auto}
+}
+</style>
 </body>
 </html>
