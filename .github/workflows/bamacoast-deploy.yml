@@ -63,6 +63,7 @@ jobs:
           node crm-navigation-unit-test.cjs
           node crm-back-navigation-test.cjs
           node transactions-ledger-test.cjs
+          node crm-earnings-progress-test.cjs
           node client-preview-test.cjs
           node client-preview-browser-test.cjs
           node client-preview-browser-test.cjs --selected
