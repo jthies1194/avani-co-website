@@ -48,7 +48,7 @@ assert.equal(duplicates([deal],{...deal,mlsSource:null}),true);
   failLookup=true;await ctx.lookupClosedDeal();assert.equal(el['cd-import-status'].textContent,'Lookup down');
   // Execute the actual registered HTTP handlers with a fake authenticated MLS/DB.
   const server=fs.readFileSync('server.js','utf8');
-  const routeCode=server.slice(server.indexOf("const closedDealImport = require('./closed-deal-import');"),server.indexOf("app.get('/api/listing-lookup'"));
+  const routeCode=server.slice(server.indexOf("const closedDealImport = require('./closed-deal-import');"),server.indexOf("// All official ledger edits"));
   const handlers={};let role='broker', mlsDown=false, dbDown=false, routeWrites=0;
   const db=new Map([['settings:closedYears',{value:[],updated_at:'v0'}],['settings:closedDeals',{value:[],updated_at:'v0'}]]);
   const supabase={from(table){
@@ -59,7 +59,7 @@ assert.equal(duplicates([deal],{...deal,mlsSource:null}),true);
       async insert(row){routeWrites++;db.set(row.key,row);return{};},
       update(v){action='update';write=v;return this;}};return builder;
   }};
-  vm.runInNewContext(routeCode,{require,app:{get:(url,h)=>handlers[url]=h,post:(url,h)=>handlers[url]=h},requireSession:async()=>role?{role}:null,isStaff:s=>['broker','admin'].includes(s.role),requireSupabase:()=>true,mlsQuery:async opts=>({configured:true,sources:[{id:'baldwin',ok:!mlsDown}],value:opts.filter.includes('ListingKey eq')?[row]:candidates}),supabase,KV_TABLE:'kv_store',console:{error(){}}});
+  vm.runInNewContext(routeCode,{nextOfficialStamp:()=>new Date().toISOString(),require,app:{get:(url,h)=>handlers[url]=h,post:(url,h)=>handlers[url]=h},requireSession:async()=>role?{role}:null,isStaff:s=>['broker','admin'].includes(s.role),requireSupabase:()=>true,mlsQuery:async opts=>({configured:true,sources:[{id:'baldwin',ok:!mlsDown}],value:opts.filter.includes('ListingKey eq')?[row]:candidates}),supabase,KV_TABLE:'kv_store',console:{error(){}}});
   const invoke=async(url,req)=>{const response={statusCode:200,status(n){this.statusCode=n;return this;},json(payload){this.payload=payload;return this;}};await handlers[url](req,response);return response;};
   const lookup='/api/crm/closed-listing-lookup', save='/api/crm/closed-deal-import';
   role='agent';assert.equal((await invoke(lookup,{query:{q:'1516 Sandpiper Lane'}})).statusCode,403);

@@ -51,6 +51,9 @@ jobs:
           node client-duplicate-review-test.cjs
           node dotloop-import-test.cjs
           node crm-contact-workspace-test.cjs
+          node closed-deal-edit-test.cjs
+          node closed-deal-audit-safety-test.cjs
+          node crm-navigation-unit-test.cjs
   release:
     needs: tests
     environment: bamacoast-production

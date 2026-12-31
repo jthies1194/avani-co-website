@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v479">
+<meta name="build" content="index-v480">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -3766,7 +3766,7 @@ html,body{overflow-x:hidden;overflow-x:clip}
 .crm-note-status.saved{color:#167248;font-weight:700}.crm-note-status.error{color:#ad2929;font-weight:700}
 .crm-note-editor .btn-sm[disabled]{opacity:.55;cursor:default}
 </style>
-<div id="crm-hub-nav" aria-label="Workspace sections"></div>
+<style>.hub-external{font:inherit;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 11px;text-decoration:none;color:#1b5570;border:1px solid #c9dae0;border-radius:6px;background:#fff}.hub-tabs button{min-height:44px}.hub-tabs{gap:7px;flex-wrap:wrap}.crm-nav button:focus-visible,.hub-tabs button:focus-visible,.hub-external:focus-visible{outline:3px solid #b99035;outline-offset:2px}#sec-maintenance{border:1px solid #e2b9b9;border-radius:8px;padding:12px}#workspace-crumb{overflow-wrap:anywhere}</style><div id="crm-hub-nav" aria-label="Workspace sections"></div>
 
 <div id="sec-today" class="crm-sec"></div>
 <div id="sec-leads" class="crm-sec">
@@ -3829,7 +3829,7 @@ html,body{overflow-x:hidden;overflow-x:clip}
 <div class="lead-list-wrap">
 <div class="bc-panel" id="lead-directory">
   <div class="bc-actions" style="align-items:center;justify-content:space-between;margin:0 0 10px"><h3 style="margin:0">Lead directory <span id="ld-match-count"></span></h3><button class="btn-sm" id="ld-toggle" onclick="ldToggleDirectory()" aria-expanded="false">Expand leads</button></div>
-  <div class="bc-actions" style="align-items:center;margin:0"><input type="search" name="crm_contact_lookup" id="ld-search" autocomplete="off" placeholder="Search name, phone, email or address" aria-label="Search leads" oninput="ltFilter(this.value)" style="flex:1;min-width:120px;padding:9px;border:1px solid #D7DCE8;border-radius:6px"><button class="btn-sm" onclick="showCrmSection('sec-campaign-center')">Lead generation</button><button class="btn-sm" onclick="showCrmSection('sec-growth-campaigns')">Campaigns</button></div>
+  <div class="bc-actions" style="align-items:center;margin:0"><input type="search" name="crm_contact_lookup" id="ld-search" autocomplete="off" placeholder="Search name, phone, email or address" aria-label="Search leads" oninput="ltFilter(this.value)" style="flex:1;min-width:120px;padding:9px;border:1px solid #D7DCE8;border-radius:6px"></div>
 </div>
 <div id="lead-tbody"></div>
 <div id="ld-pagination" class="bc-queue-tools" style="display:none"></div>
@@ -4005,12 +4005,16 @@ body:not(.is-broker) #sec-content .broker-only{display:none}
 </div>
 </div>
 
+<div class="crm-sec" id="sec-website-settings"></div>
+<div class="crm-sec" id="sec-system-checks"></div>
+<div class="crm-sec" id="sec-maintenance"></div>
+<div class="crm-sec" id="sec-publishing"></div>
 <div class="crm-sec" id="sec-setup">
 <style>
 /* Settings is visible to everyone now — agents need to control their own
    notifications without asking the broker. The brokerage-level panels below are
    hidden from agents rather than the whole tab being hidden from them. */
-body:not(.is-staff) #sec-setup .broker-only{display:none}
+body:not(.is-staff) #sec-setup .broker-only,body:not(.is-staff) #sec-website-settings .broker-only,body:not(.is-broker) #sec-system-checks .broker-only,body:not(.is-broker) #sec-maintenance .broker-only{display:none}
 </style>
 <style>
 /* ⚠ `.crm-sec .setup-head{display:none}` and `.setup-body{display:block!important}`
@@ -4317,19 +4321,19 @@ body:not(.is-staff) #sec-setup .broker-only{display:none}
 #sec-content .vid-row .m{font-size:12px;color:var(--mut,#7A8199);margin-top:2px}
 #sec-content .vid-row .acts{display:flex;gap:6px;flex:0 0 auto}
 #sec-content .vid-none{font-size:13px;color:var(--mut,#7A8199);padding:10px 0}
-#sec-setup .rs-row{display:flex;align-items:center;gap:11px;padding:11px 13px;
+#sec-maintenance .rs-row{display:flex;align-items:center;gap:11px;padding:11px 13px;
   background:#fff;border:1px solid rgba(20,26,60,.1);border-radius:5px;margin-bottom:7px;
   cursor:pointer;font-size:14px}
-#sec-setup .rs-row.off{opacity:.45;cursor:default}
-#sec-setup .rs-row .l{flex:1 1 auto}
-#sec-setup .rs-row .n{font-weight:700;color:var(--mut,#7A8199)}
-#sec-setup .rs-warn{background:#FDF2F1;border-left:3px solid #8A2C22;border-radius:4px;
+#sec-maintenance .rs-row.off{opacity:.45;cursor:default}
+#sec-maintenance .rs-row .l{flex:1 1 auto}
+#sec-maintenance .rs-row .n{font-weight:700;color:var(--mut,#7A8199)}
+#sec-maintenance .rs-warn{background:#FDF2F1;border-left:3px solid #8A2C22;border-radius:4px;
   padding:12px 14px;margin:12px 0;font-size:13px;line-height:1.6}
-#sec-setup .rs-go{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-#sec-setup .rs-go input{font:inherit;font-size:13.5px;padding:9px 11px;border-radius:4px;
+#sec-maintenance .rs-go{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#sec-maintenance .rs-go input{font:inherit;font-size:13.5px;padding:9px 11px;border-radius:4px;
   border:1px solid rgba(20,26,60,.14);background:#fff;max-width:170px}
-#sec-setup #rs-btn:not(:disabled){background:#8A2C22;color:#fff;border-color:#8A2C22}
-#sec-setup .rs-none{font-size:13px;color:var(--mut,#7A8199);padding:10px 0}
+#sec-maintenance #rs-btn:not(:disabled){background:#8A2C22;color:#fff;border-color:#8A2C22}
+#sec-maintenance .rs-none{font-size:13px;color:var(--mut,#7A8199);padding:10px 0}
 #sec-setup .ql-row{display:grid;grid-template-columns:1fr 1.6fr auto;gap:8px;margin-bottom:8px}
 @media(max-width:620px){ #sec-setup .ql-row{grid-template-columns:1fr} }
 #sec-setup .ql-row input{font:inherit;font-size:13.5px;padding:9px 11px;border-radius:4px;
@@ -4611,7 +4615,7 @@ body:not(.is-staff) #sec-setup .broker-only{display:none}
   </div>
   <div class="setup-body" id="ss-body" style="display:none">Loading&hellip;</div>
 </div></div>
-<div class="crm-sec" id="sec-lead-import"><div class="setup-panel" id="dl-panel">
+<div class="crm-sec" id="sec-lead-import"><div class="setup-panel"><h3 class="sx-h">Contact files</h3><button class="btn-sm" onclick="document.getElementById('csv-file-input').click()">Import CSV</button> <button class="btn-sm" onclick="exportCSV()">Export contacts</button></div><div class="setup-panel" id="dl-panel">
   <h3 class="sx-h">Paste in a contact list</h3>
   <p class="sx-sub">From Dotloop, or anywhere that gives you names and email addresses.
     Paste the whole thing &mdash; it works out who is who, skips anyone already in your
@@ -5472,6 +5476,7 @@ document.body.classList.toggle('in-crm', v==='crm');
 try{ document.body.classList.toggle('is-staff', v==='crm' && isAdminOrOwner());
      document.body.classList.toggle('is-broker', v==='crm' && isOwner()); }catch(e){}
 document.getElementById('chat-fab').style.display = v==='site' ? 'flex' : 'none';
+if(typeof suppressHistory !== 'undefined' && !suppressHistory){try{if(v==='crm'){crmPendingSection=crmPendingSection||'sec-today';history.pushState({view:v},'','#crm');}else{crmPendingSection=null;history.pushState({view:v},'',location.pathname);}}catch(e){}}
 if(v==='crm'){ document.getElementById('chat-panel').classList.remove('open'); initCRM(); }
 // the workspace tint belongs to the CRM only \u2014 never leave it on the public site
 try{
@@ -5479,9 +5484,7 @@ try{
   else { if(typeof clearCrmBackground === 'function') clearCrmBackground(); }
 }catch(e){}
 // so Back moves between the site and the CRM instead of leaving bamacoast.com
-if(typeof suppressHistory !== 'undefined' && !suppressHistory){
-try{ history.pushState({ view: v }, '', v === 'crm' ? '#crm' : location.pathname); }catch(e){}
-}
+
 }
 
 let ALL_LISTINGS = [];
@@ -6874,7 +6877,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v479';
+window.BUILD = 'index-v480';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -7566,11 +7569,10 @@ try{
     brokerIdentity ? 'Previewing \u00b7 ' + (currentAgent.role || '') : (currentAgent.role || '');
 }catch(e){}
 renderImpersonationBanner();
-try{ sxLiftPanels(); }catch(e){}
+try{ crmMoveSetupPanels();sxLiftPanels(); }catch(e){}
 newContactInboxReset();
 newContactInboxRefresh();
-if(location.hash==='#campaign-center'&&currentAgent?.role==='broker')crmSection='sec-campaign-center';
-if(typeof renderCrmNav === 'function'){ renderCrmNav(); showCrmSection(crmSection); }
+if(typeof renderCrmNav === 'function'){const target=crmPendingSection||crmRouteFromHash(location.hash)||crmSection;crmPendingSection=null;renderCrmNav();const prev=suppressHistory;suppressHistory=true;try{showCrmSection(target);}finally{suppressHistory=prev;}try{history.replaceState({crm:crmSection},'', '#'+crmSection.replace('sec-',''));}catch(e){} }
 if(typeof renderAgentSwitcher === 'function') renderAgentSwitcher();
 if(typeof loadCelebrations === 'function') loadCelebrations();
 if(typeof checkProfileGate === 'function') checkProfileGate();
@@ -9439,7 +9441,7 @@ el.innerHTML = mk('all','All agents')
 function cdSelectTab(id){ cdTab = id; renderCdTabs(); renderCdContent(); }
 
 function renderCdContent(){
-clearCdImport();
+clearCdImport();resetClosedDealPanels();
 const el = document.getElementById('cd-content');
 if(!el) return;
 if(cdTab === 'all') el.innerHTML = viewAllAgents();
@@ -9569,6 +9571,131 @@ function openClosedDealImport(){
   setTimeout(()=>document.getElementById('cd-address')?.focus(),350);
 }
 
+let cdEditRequest=0, cdEditState=null, cdEditSaving=false, cdW9Request=0, cdW9State=null, cdW9Saving=false;
+const cdEditFields=[
+ ['address','Property address','text'],['price','Sale price ($)','number'],['closeDate','Closing date','date'],['gci','Actual gross commission ($)','number'],
+ ['side','Transaction side','select',[['','Unspecified'],['buy','Buy side'],['list','List side'],['both','Both sides']]],
+ ['listSideAmount','Listing side amount ($)','number'],['buySideAmount','Buying side amount ($)','number'],
+ ['coAgent','Other agent','text'],['coBrokerage','Other brokerage','text'],['loanOfficer','Loan officer','text'],['lender','Lender','text'],['titleCompany','Title company / closing attorney','text'],['financing','Financing','text'],
+ ['referralDirection','Referral direction','select',[['','No referral'],['out','Paid'],['in','Received']]],
+ ['referralTo','Referral recipient / sender','text'],['referralType','Referral type','select',[['','Unspecified'],['pct','Percentage'],['flat','Flat fee']]],
+ ['referralPct','Referral percentage','number'],['referralAmount','Actual referral amount ($)','number'],['referralDate','Referral paid/received date','date'],
+ ['referralEin','Referral EIN / Tax ID','text'],['referralW9','Signed W-9 confirmed on file','checkbox'],['referralNotes','Referral notes','textarea'],['notes','Deal notes','textarea']
+];
+function closeClosedDealEditor(){
+ if(cdEditSaving)return;
+ ++cdEditRequest;cdEditState=null;
+ const host=document.getElementById('cd-edit-panel');if(host){host.hidden=true;host.innerHTML='';}
+}
+function closeClosedDealW9(){
+ if(cdW9Saving)return;
+ ++cdW9Request;cdW9State=null;
+ const host=document.getElementById('cd-w9-panel');if(host){host.hidden=true;host.innerHTML='';}
+}
+function resetClosedDealPanels(){
+ ++cdEditRequest;cdEditState=null;
+ ++cdW9Request;cdW9State=null;
+}
+function renderClosedDealEditor(data){
+ const host=document.getElementById('cd-edit-panel');if(!host)return;
+ const deal=data.deal;const safe=v=>escapeHtml(String(v??''));
+ const initial={};
+ const fields=cdEditFields.map(([k,label,type,options])=>{
+   const v=type==='checkbox'?!!deal[k]:String(deal[k]??'');initial[k]=v;
+   const id='cde-'+k;
+   let input=type==='select'?'<select id="'+id+'">'+options.map(([value,text])=>'<option value="'+safe(value)+'" '+(value===v?'selected':'')+'>'+safe(text)+'</option>').join('')+'</select>':
+     type==='textarea'?'<textarea id="'+id+'" rows="3">'+safe(v)+'</textarea>':
+     '<input id="'+id+'" type="'+type+'" '+(type==='checkbox'?(v?'checked':''):'value="'+safe(v)+'"')+(type==='number'?' step="0.01" min="0"':'')+'>';
+   return '<label style="display:grid;gap:4px;'+(type==='textarea'?'grid-column:1/-1;':'')+'"><span>'+safe(label)+'</span>'+input+'</label>';
+ }).join('');
+ const source=deal.mlsSource;
+ const sourceHtml=source?'<p class="notice">Original imported MLS facts (read-only): '+safe(source.address)+' · '+safe(source.sourceLabel)+' · MLS '+safe(source.listingId)+' · '+safe(source.closeDate)+' · '+safe(fmtMoney(source.price))+'. Corrections below change the ledger only, not the original MLS record.</p>':'';
+ cdEditState={id:deal.id,version:data.version,initial};
+ host.innerHTML='<h3>Edit saved closed deal</h3><p>Update the closing figures and notes. This updates the same deal and recalculates commission and tax totals. It does not create a new entry.</p>'+sourceHtml+'<div class="setup-grid">'+fields+'</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;"><button type="button" class="btn-sm primary" id="cde-save" onclick="saveClosedDealEdit()">Save changes</button><button type="button" class="btn-sm" id="cde-cancel" onclick="closeClosedDealEditor()">Cancel</button></div><p id="cde-status" role="status"></p>';
+ host.hidden=false;host.scrollIntoView({block:'start',behavior:'smooth'});
+}
+async function openClosedDealEditor(id){
+ if(!isAdminOrOwner()||cdEditSaving)return;
+ if(cdEditState&&!confirm('Discard unsaved changes and open this deal?'))return;
+ const host=document.getElementById('cd-edit-panel');if(!host)return;
+ const n=++cdEditRequest;cdEditState=null;host.hidden=false;host.textContent='Loading saved closing…';
+ try{
+  const r=await fetch('/api/crm/closed-deal/'+encodeURIComponent(id)+'/edit',{cache:'no-store'}),d=await r.json();
+  if(n!==cdEditRequest||host!==document.getElementById('cd-edit-panel'))return;
+  if(!r.ok||!d.ok)throw Error(d.error||'Could not load the deal.');
+  renderClosedDealEditor(d);
+ }catch(e){if(n===cdEditRequest)host.textContent=e.message;}
+}
+async function saveClosedDealEdit(){
+ const state=cdEditState;if(!state||cdEditSaving)return;
+ const status=document.getElementById('cde-status');const save=document.getElementById('cde-save'),cancel=document.getElementById('cde-cancel');
+ const changes={};
+ for(const [k,,type] of cdEditFields){
+   const el=document.getElementById('cde-'+k),v=type==='checkbox'?el.checked:el.value;
+   if(v!==state.initial[k])changes[k]=v;
+ }
+ if(!Object.keys(changes).length){status.textContent='No changes to save.';return;}
+ if(changes.referralW9===false||(!state.initial.referralW9&&changes.referralW9!==true&&Number(changes.referralAmount||0)>0)){
+   if(!confirm('The signed W-9 is not confirmed. Save these corrections anyway?'))return;
+ }
+ cdEditSaving=true;save.disabled=cancel.disabled=true;status.textContent='Saving corrections…';
+ try{
+  const r=await fetch('/api/crm/closed-deal/'+encodeURIComponent(state.id)+'/edit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:state.version,changes})}),d=await r.json();
+  if(!r.ok||!d.ok||d.deal?.id!==state.id)throw Error(d.error||'Could not confirm the update. Reopen the deal to verify.');
+  cdData.deals=cdData.deals.map(x=>x.id===state.id?d.deal:x);
+  if(cdEditState===state){cdYear=Number(String(d.deal.closeDate).slice(0,4));renderCdContent();}
+  showToast('Saved changes to the existing deal. Commission totals updated.');
+ }catch(e){if(cdEditState===state)status.textContent=e.message;else showToast(e.message);}
+ finally{cdEditSaving=false;save.disabled=cancel.disabled=false;}
+}
+async function openClosedDealW9(id){
+ if(!isAdminOrOwner()||cdW9Saving)return;
+ const host=document.getElementById('cd-w9-panel');if(!host)return;
+ const deal=cdData.deals.find(x=>x.id===id);if(!deal)return;
+ const n=++cdW9Request;cdW9State={id};host.hidden=false;
+ host.innerHTML='<h3>Private closed transaction documents</h3><p>'+escapeHtml(String(deal.address||''))+' · '+escapeHtml(String(deal.closeDate||''))+'</p><p>Only brokers and administrators can access these audit files. Upload up to 40 files / 50 MB per deal. Your current free plan includes 1 GB of file storage; we reserve some space and will stop uploads before that limit. Keep your own audit backup. Uploading paperwork does not change financial figures or confirm a signed W-9.</p><label>Document category <select id="cdw9-category"><option value="w9">W-9</option><option value="closing">Settlement / closing statement</option><option value="contract">Contract</option><option value="addenda">Addenda</option><option value="disclosure">Disclosure</option><option value="other">Other</option></select></label><label>Choose a file (PDF, JPG, PNG or WEBP, max 9 MB) <input type="file" id="cdw9-file" accept="application/pdf,image/jpeg,image/png,image/webp"></label><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;"><button type="button" class="btn-sm primary" id="cdw9-upload" onclick="uploadClosedDealW9()">Upload document privately</button><button type="button" class="btn-sm" id="cdw9-close" onclick="closeClosedDealW9()">Close</button></div><p id="cdw9-status" role="status"></p><div id="cdw9-list"></div>';
+ host.scrollIntoView({block:'start',behavior:'smooth'});await refreshClosedW9(n);
+}
+async function refreshClosedW9(n=cdW9Request){
+ const state=cdW9State;if(!state)return;
+ const list=document.getElementById('cdw9-list');if(!list)return;list.textContent='Loading private files…';
+ try{
+  const r=await fetch('/api/crm/closed-deal/'+encodeURIComponent(state.id)+'/documents',{cache:'no-store'}),d=await r.json();
+  if(n!==cdW9Request)return;
+  if(!r.ok||!d.ok)throw Error(d.error||'Unable to load private files.');
+  list.replaceChildren();
+  const mb=v=>(Number(v)/1048576).toFixed(2)+' MB',labels={w9:'W-9',closing:'Settlement / closing statement',contract:'Contract',addenda:'Addenda',disclosure:'Disclosure',other:'Other'};
+  const usage=document.createElement('p');usage.textContent=mb(d.dealBytes)+' / '+mb(d.dealLimit)+' on this deal · '+mb(d.storageBytes)+' / '+mb(d.storageLimit)+' reserved BamaCoast project storage budget (all buckets).';list.append(usage);
+  if(d.nearBudget){const warn=document.createElement('p');warn.textContent='Storage is approaching the reserved budget. Uploads will stop before the limit; existing files stay in place.';warn.style.color='var(--coral)';list.append(warn);}
+  if(!d.files.length)list.append(document.createTextNode('No transaction documents attached yet.'));
+  for(const f of d.files){
+   const item=document.createElement('p'),button=document.createElement('button');button.type='button';button.className='btn-sm';button.textContent='Download '+(labels[f.category]||'Document')+' ('+f.id.split('.').at(-1).toUpperCase()+', '+mb(f.size)+')';button.onclick=()=>downloadClosedW9(state.id,f.id);const uploader=cdData.agents.find(a=>a.id===f.uploaderId)?.name||f.uploaderId||'Unknown staff';item.append(button,document.createTextNode(' · Uploaded '+String(f.uploadedAt||'').slice(0,10)+' by '+uploader),document.createTextNode(' · SHA-256 '+String(f.checksum||'')));item.style.overflowWrap='anywhere';list.append(item);
+  }
+ }catch(e){if(n===cdW9Request)list.textContent=e.message;}
+}
+async function uploadClosedDealW9(){
+ const state=cdW9State;if(!state||cdW9Saving)return;
+ const fileInput=document.getElementById('cdw9-file'),f=fileInput.files[0],status=document.getElementById('cdw9-status'),button=document.getElementById('cdw9-upload'),close=document.getElementById('cdw9-close');
+ if(!f){status.textContent='Choose a document first.';return;}
+ if(f.size>9*1024*1024){status.textContent='Choose a PDF, JPG, PNG or WEBP of 9 MB or less.';return;}
+ cdW9Saving=true;button.disabled=close.disabled=true;status.textContent='Uploading privately…';
+ try{
+  const dataBase64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Could not read the file.'));reader.readAsDataURL(f);});
+  const r=await fetch('/api/crm/closed-deal/'+encodeURIComponent(state.id)+'/documents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dataBase64,category:document.getElementById('cdw9-category').value})}),d=await r.json();
+  if(!r.ok||!d.ok)throw Error(d.error||'Could not confirm document upload.');
+  fileInput.value='';status.textContent=d.duplicate?'This file was already attached.':'Document uploaded privately.';showToast(status.textContent);
+  if(cdW9State===state)await refreshClosedW9();
+ }catch(e){status.textContent=e.message;}
+ finally{cdW9Saving=false;button.disabled=close.disabled=false;}
+}
+async function downloadClosedW9(dealId,fileId){
+ try{
+  const r=await fetch('/api/crm/closed-deal/'+encodeURIComponent(dealId)+'/documents/'+encodeURIComponent(fileId),{cache:'no-store'});
+  if(!r.ok)throw Error('The private document could not be retrieved.');
+  const url=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=url;a.download='transaction-'+fileId.split('-')[0]+'.'+fileId.split('.').at(-1);a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+ }catch(e){showToast(e.message);}
+}
+
 function viewAgent(agentId){
 const agent = cdData.agents.find(a=>a.id===agentId) || {name:'Agent'};
 const r = computeAgentYear(agentId, cdYear);
@@ -9602,13 +9729,14 @@ ${statBox('Fees paid', fmtMoney(t.fees + t.deskFees))}
 ${statBox('Take-home', fmtMoney(t.agentNet - t.deskFees), 'var(--marsh)')}
 </div>`;
 
+if(isBroker)html+='<section id="cd-edit-panel" hidden style="border:1px solid var(--line);border-radius:8px;background:white;padding:16px;margin:16px 0;"></section><section id="cd-w9-panel" hidden style="border:1px solid var(--line);border-radius:8px;background:white;padding:16px;margin:16px 0;"></section>';
 html += r.rows.length ? `<div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:12.5px;">
 <tr style="text-align:left; color:var(--driftwood); font-size:11px; text-transform:uppercase;">
 <th style="padding:6px 8px;">Property</th><th style="padding:6px 8px;">Closed</th><th style="padding:6px 8px;">Price</th>
 <th style="padding:6px 8px;">GCI</th><th style="padding:6px 8px;">Referral</th><th style="padding:6px 8px;">Team</th><th style="padding:6px 8px;">Brokerage</th>
 <th style="padding:6px 8px;">Fees</th><th style="padding:6px 8px;">Net</th>${isBroker?'<th></th>':''}</tr>
 ${r.rows.map(d=>`<tr style="border-top:1px solid var(--line);">
-<td style="padding:8px;"><span style="cursor:pointer;text-decoration:underline dotted;" onclick="toggleDealDetail('${d.id}')" title="Show the full breakdown">${escapeHtml(d.address)}</span>${d.side==='both'?' <span class="agent-role-tag" style="background:var(--coral);color:#3A2A08;">\u2605 both sides</span>':d.side?` <span class="agent-role-tag">${d.side==='buy'?'buy':'list'} side</span>`:''}${d.coAgent?`<div style="font-size:11px;color:var(--driftwood);">w/ ${escapeHtml(d.coAgent)}${d.coBrokerage?' \u00b7 '+escapeHtml(d.coBrokerage):''}</div>`:''}</td>
+<td style="padding:8px;"><span style="cursor:pointer;text-decoration:underline dotted;" onclick="toggleDealDetail('${d.id}')" title="Show the full breakdown">${escapeHtml(d.address)}</span>${d.side==='both'?' <span class="agent-role-tag" style="background:var(--coral);color:#3A2A08;">\u2605 both sides</span>':d.side?` <span class="agent-role-tag">${d.side==='buy'?'buy':'list'} side</span>`:''}${d.coAgent?`<div style="font-size:11px;color:var(--driftwood);">w/ ${escapeHtml(d.coAgent)}${d.coBrokerage?' \u00b7 '+escapeHtml(d.coBrokerage):''}</div>`:''} ${isBroker?`<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;">${isYearClosed(Number(String(d.closeDate).slice(0,4)))?'':`<button type="button" class="btn-sm" data-deal-id="${escapeHtml(String(d.id))}" onclick="openClosedDealEditor(this.dataset.dealId)">Edit deal</button>`}<button type="button" class="btn-sm" data-deal-id="${escapeHtml(String(d.id))}" onclick="openClosedDealW9(this.dataset.dealId)">Transaction docs / W-9</button></div>`:''}</td>
 <td style="padding:8px;">${d.closeDate}</td>
 <td style="padding:8px;">${fmtMoney(d.price)}</td>
 <td style="padding:8px;">${fmtMoney(d.calc.gci)}</td>
@@ -10039,7 +10167,10 @@ const subs = await storeGet('settings:dealSubmissions') || [];
 const sub = subs.find(x=>x.id===id);
 if(!sub) return;
 const list = await storeGet('settings:closedDeals') || [];
-list.push({ id:'deal_'+Date.now(), address:sub.address, price:sub.price, closeDate:sub.closeDate,
+const officialId='deal_approved_'+String(sub.id);
+const existing=list.find(x=>x.id===officialId||x.approvedSubmissionId===sub.id);
+if(existing&&(existing.agentId!==sub.agentId||existing.address!==sub.address||existing.closeDate!==sub.closeDate)){showToast('Existing submission-linked deal does not match. Review the official ledger.');return;}
+if(!existing)list.push({ id:officialId, approvedSubmissionId:sub.id, address:sub.address, price:sub.price, closeDate:sub.closeDate,
 gci:sub.gci, commission:sub.gci,
 side:sub.side||'', listSideAmount:sub.listSideAmount||'', buySideAmount:sub.buySideAmount||'',
 coAgent:sub.coAgent||'', coBrokerage:sub.coBrokerage||'',
@@ -10050,9 +10181,9 @@ referralType:sub.referralType||'', referralPct:sub.referralPct||'',
 referralAmount:sub.referralAmount||'', referralEin:sub.referralEin||'', referralDate:sub.referralDate||'',
 notes:sub.note||'',
 agentId:sub.agentId, agentName:sub.agentName, source:'agent-approved' });
-await storeSet('settings:closedDeals', list);
+if(!existing&&!await storeSet('settings:closedDeals', list)){showToast('Could not confirm adding this submission. Refresh before retrying.');return;}
 sub.status = 'approved';
-await storeSet('settings:dealSubmissions', subs);
+if(!await storeSet('settings:dealSubmissions', subs)){showToast('Deal added, but submission approval could not be confirmed. Refresh before retrying; do not add a second deal.');loadClosedDeals();return;}
 showToast("Approved and added to the ledger.");
 loadClosedDeals();
 }
@@ -10070,16 +10201,16 @@ loadClosedDeals();
 }
 
 async function removeClosedDeal(id){
-{const list = await storeGet('settings:closedDeals') || [];
- const d = list.find(x => x.id === id);
- const y = d ? new Date(d.closeDate).getFullYear() : 0;
- if(y && isYearClosed(y)){ showToast(`${y} is closed \u2014 reopen the year first.`); return; }}
-if(!confirm("Remove this deal from the official ledger?")) return;
-let list = await storeGet('settings:closedDeals') || [];
-list = list.filter(d => d.id !== id);
-await storeSet('settings:closedDeals', list);
-showToast("Deal removed.");
-loadClosedDeals();
+ if(!isAdminOrOwner())return;
+ try{
+  const r=await fetch('/api/crm/closed-deal/'+encodeURIComponent(id)+'/edit',{cache:'no-store'}),d=await r.json();
+  if(!r.ok||!d.ok){showToast(d.error||'Could not verify the deal.');return;}
+  if(d.deal.auditArchiveLocked){showToast('This deal is retained for audit paperwork and cannot be removed.');return;}
+  if(!confirm("Remove this deal from the official ledger?"))return;
+  const save=await fetch('/api/crm/closed-deal/'+encodeURIComponent(id)+'/remove',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:d.version})}),out=await save.json();
+  if(!save.ok||!out.ok){showToast(out.error||'Could not confirm safe removal.');return;}
+  showToast("Deal removed.");loadClosedDeals();
+ }catch(e){showToast('Could not confirm removal. Refresh before retrying.');}
 }
 
 
@@ -10460,12 +10591,8 @@ document.addEventListener('DOMContentLoaded', () => {
   if(h === 'client-login'){
     setTimeout(() => { try{ openClientAuthOrAccount(); }catch(e){} }, 250);
   }
-  if(h === 'crm' || ['today','leads','commissions','expenses','agents','reviews','setup','password','myprofile','mypage','marketing','resources','taxes','calendar','tracker','pipeline','campaign-center'].includes(h)){
-    try{
-      switchView('crm');
-      if(h && h !== 'crm') setTimeout(() => showCrmSection('sec-' + h), 300);
-    }catch(e){}
-  }
+  const crmTarget=crmRouteFromHash(location.hash);
+  if(crmTarget){try{crmPendingSection=crmTarget;const prev=suppressHistory;suppressHistory=true;try{switchView('crm');}finally{suppressHistory=prev;}}catch(e){} }
 });
 window.addEventListener('load', () => { try{ refreshClientBar(); }catch(e){} });
 
@@ -11958,33 +12085,48 @@ const CRM_SECTIONS = [
     blurb:'Change your password.' },
 ];
 const CRM_HUBS = [
- {root:'sec-today',name:'Dashboard',items:[['sec-today','Overview']]},
- {root:'sec-leads',name:'Leads',items:[['sec-leads','Contacts'],['sec-lead-import','Import contacts'],['sec-assist','AI drafting tools']]},
- {root:'sec-campaign-center',name:'Lead Generation',items:[['sec-campaign-center','Overview'],['sec-growth-campaigns','Campaigns'],['sec-prospect','Prospecting'],['sec-growth-followups','Follow-ups'],['sec-growth-alerts','Listing alerts']]},
- {root:'sec-marketing',name:'Marketing',items:[['sec-marketing','Graphics & QR'],['sec-content','Email & posts'],['sec-reviews','Reviews']]},
- {root:'sec-pipeline',name:'Transactions',items:[['sec-pipeline','Active deals']]},
- {root:'sec-calendar',name:'Calendar',items:[['sec-calendar','Calendar']]},
- {root:'sec-comps',name:'Market Tools',items:[['sec-comps','Comps & CMAs'],['sec-market','Market statistics']]},
- {root:'sec-commissions',name:'Finances',items:[['sec-commissions','Commissions'],['sec-expenses','Expenses'],['sec-taxes','Taxes']]},
- {root:'sec-resources',name:'Office',items:[['sec-resources','Resources'],['sec-agents','Agents'],['sec-storage','Storage']]},
- {root:'sec-setup',name:'Settings',items:[['sec-setup','Site & CRM'],['sec-myprofile','My details'],['sec-mypage','My public page'],['sec-password','Password']]}
+ {root:'sec-today',name:'Dashboard',group:'daily',items:[['sec-today','Overview'],['sec-calendar','Calendar']]},
+ {root:'sec-leads',name:'People',group:'daily',items:[['sec-leads','Lead inbox'],['sec-lead-import','Import contacts'],['sec-growth-followups','Follow-up queue'],['sec-growth-campaigns','Follow-up sequences'],['sec-growth-alerts','Listing alerts']]},
+ {root:'sec-prospect',name:'Properties',group:'daily',items:[['sec-prospect','Prospecting'],['sec-comps','Comps & CMAs'],['sec-market','Market statistics']]},
+ {root:'sec-pipeline',name:'Transactions',group:'money',items:[['sec-pipeline','Active deals']]},
+ {root:'sec-commissions',name:'Finances',group:'money',items:[['sec-commissions','Closed deals & approvals'],['sec-expenses','Expenses & receipts'],['sec-taxes','Tax & year-end reports']]},
+ {root:'sec-campaign-center',name:'Marketing',group:'reach',items:[['sec-campaign-center','Lead sources & performance'],['sec-publishing','Social publishing & drafts'],['sec-marketing','Graphics & QR'],['sec-content','Email, articles & video'],['sec-reviews','Client reviews'],['sec-assist','AI drafting tools'],['sec-mypage','Public profile']]},
+ {root:'sec-setup',name:'Brokerage & settings',group:'office',items:[['sec-setup','Notifications & links'],['sec-website-settings','Website & lead intake'],['sec-agents','Agent management'],['sec-resources','Forms & resources'],['sec-system-checks','System diagnostics'],['sec-storage','Data & storage'],['sec-maintenance','Destructive maintenance'],['sec-myprofile','My details'],['sec-password','Password']]}
 ];
 CRM_SECTIONS.push(
  {id:'sec-lead-import',label:'Import contacts',icon:'leads',group:'daily',noAdmin:true},
- {id:'sec-growth-campaigns',label:'Campaigns',icon:'content',group:'daily',noAdmin:true},
- {id:'sec-growth-followups',label:'Follow-ups',icon:'leads',group:'daily',noAdmin:true},
- {id:'sec-growth-alerts',label:'Listing alerts',icon:'prospect',group:'daily',noAdmin:true}
+ {id:'sec-growth-campaigns',label:'Follow-up sequences',icon:'content',group:'daily',noAdmin:true},
+ {id:'sec-growth-followups',label:'Follow-up queue',icon:'leads',group:'daily',noAdmin:true},
+ {id:'sec-growth-alerts',label:'Listing alerts',icon:'prospect',group:'daily',noAdmin:true},
+ {id:'sec-publishing',label:'Social publishing & drafts',icon:'content',group:'reach',noAdmin:true},
+ {id:'sec-website-settings',label:'Website & lead intake',icon:'settings',group:'office',brokerOnly:true},
+ {id:'sec-system-checks',label:'System diagnostics',icon:'settings',group:'office',ownerOnly:true},
+ {id:'sec-maintenance',label:'Destructive maintenance',icon:'settings',group:'office',ownerOnly:true}
 );
-for(const hub of CRM_HUBS){const sc=CRM_SECTIONS.find(x=>x.id===hub.root);if(sc)sc.label=hub.name;}
+for(const hub of CRM_HUBS){const sc=CRM_SECTIONS.find(x=>x.id===hub.root);if(sc){sc.label=hub.name;sc.group=hub.group;}}
 function crmHubFor(id){return CRM_HUBS.find(h=>h.items.some(x=>x[0]===id));}
 function crmHubRoot(id){return crmHubFor(id)?.root||id;}
-function renderHubNav(id){
- const el=document.getElementById('crm-hub-nav'); if(!el)return;
- const hub=crmHubFor(id), allowed=new Set(allowedSections().map(x=>x.id));
- const items=(hub?.items||[]).filter(x=>allowed.has(x[0]));
- el.innerHTML=items.length>1?'<div class="hub-title">'+escapeHtml(hub.name)+'</div><div class="hub-tabs">'+items.map(([key,label])=>'<button type="button" class="'+(key===id?'on':'')+'" aria-current="'+(key===id?'page':'false')+'" onclick="showCrmSection(&quot;'+key+'&quot;)">'+escapeHtml(label)+'</button>').join('')+'</div>':'';
+function crmHubPage(id){return crmHubFor(id)?.items.find(x=>x[0]===id)?.[1]||CRM_SECTIONS.find(x=>x.id===id)?.label||'Workspace';}
+function crmAllowedTarget(root){
+ const allowed=new Set(allowedSections().map(x=>x.id)),hub=crmHubFor(root);
+ // Old saved pins may name a former root. Keep the shortcut's original destination.
+ const fav=(crmTabFavs||[]).find(id=>allowed.has(id)&&crmHubRoot(id)===root);
+ return fav||hub?.items.find(x=>allowed.has(x[0]))?.[0]||root;
 }
-let crmSection = 'sec-today';
+function crmRouteFromHash(hash){const key=String(hash||'').replace(/^#/,'');if(key==='crm')return 'sec-today';if(key==='tracker')return 'sec-pipeline';const id='sec-'+key;return CRM_SECTIONS.some(x=>x.id===id)?id:null;}
+let crmPendingSection=null;
+function crmMoveSetupPanels(){
+ for(const [id,dest] of [['drip-probe-panel','sec-system-checks'],['probe-panel','sec-system-checks'],['rs-panel','sec-maintenance'],['qe-panel','sec-website-settings'],['sm-panel','sec-website-settings'],['setup-panel','sec-website-settings']]){
+   const panel=document.getElementById(id),host=document.getElementById(dest);if(panel&&host&&panel.parentNode!==host)host.append(panel);
+ }
+ for(const id of ['idea-body','ei-setup-body','reel-setup-body']){const panel=document.getElementById(id)?.closest('.setup-panel'),host=document.getElementById('sec-website-settings');if(panel&&host&&panel.parentNode!==host)host.append(panel);}
+}
+function renderHubNav(id){
+ const el=document.getElementById('crm-hub-nav');if(!el)return;
+ const hub=crmHubFor(id),allowed=new Set(allowedSections().map(x=>x.id)),items=(hub?.items||[]).filter(x=>allowed.has(x[0]));
+ el.innerHTML='<div class="hub-title">'+escapeHtml(hub?.name||'Workspace')+'</div><div class="hub-tabs">'+items.map(([key,label])=>'<button type="button" class="'+(key===id?'on':'')+'" aria-current="'+(key===id?'page':'false')+'" onclick="showCrmSection(&quot;'+key+'&quot;)">'+escapeHtml(label)+'</button>').join('')+(hub?.root==='sec-leads'&&canSeeLeads()&&!previewing()?'<a class="hub-external" href="/client-relationships">Client relationships ↗</a>':'')+(id==='sec-system-checks'&&isOwner()?'<a class="hub-external" href="/client-relationships#verification">Relationship verification ↗</a>':'')+'</div>';
+}
+let crmSection='sec-today';
 function workspaceMenu(force){
  const rail=document.getElementById('crm-rail'), b=document.getElementById('workspace-menu');
  if(!rail||!b)return;
@@ -11997,6 +12139,7 @@ function allowedSections(){
   const staff = isAdminOrOwner();
   return CRM_SECTIONS.filter(sc =>
     (!sc.brokerOnly || staff) &&
+    (!sc.ownerOnly || isOwner()) &&
     (!sc.agentOnly || !staff) &&
     (!sc.noAdmin || canSeeLeads()));
 }
@@ -12141,7 +12284,7 @@ function crmNavGroups(list){
   const out = [], byKey = {};
   const pinned = [];
   (list || []).forEach(sc => {
-    const isFav = (crmTabFavs || []).indexOf(sc.id) >= 0;
+    const isFav = (crmTabFavs || []).some(id=>crmHubRoot(id)===sc.id);
     if(isFav){ pinned.push(sc); return; }
     const key = (sc.group && CRM_GROUPS[sc.group]) ? sc.group : 'me';
     if(!byKey[key]){
@@ -12234,7 +12377,7 @@ function clearCrmBackground(){
    own tab. */
 function visibleOrderedSections(){
   const visible=new Map(allowedSections().map(sc=>[sc.id,sc]));
-  return orderedSections(CRM_HUBS.map(h=>visible.get(h.root)).filter(Boolean));
+  return orderedSections(CRM_HUBS.filter(h=>h.items.some(([id])=>visible.has(id))).map(h=>CRM_SECTIONS.find(x=>x.id===h.root)).filter(Boolean));
 }
 
 /* ==================== TAB NAMES (index 255) ====================
@@ -12259,9 +12402,9 @@ function secLabel(sc){
 
 function orderedSections(list){
   const rank = {};
-  (Array.isArray(crmTabOrder) ? crmTabOrder : []).forEach((id, i) => { rank[id] = i; });
+  (Array.isArray(crmTabOrder) ? crmTabOrder : []).forEach((id, i) => { const root=crmHubRoot(id);if(rank[root]==null)rank[root]=i; });
   const fav = id => {
-    const i = (crmTabFavs || []).indexOf(id);
+    const i = (crmTabFavs || []).findIndex(x=>crmHubRoot(x)===id);
     return i < 0 ? 999 : i;              // pinned ones first, in the order pinned
   };
   return list.slice().sort((a, b) => {
@@ -12357,7 +12500,10 @@ async function saveTabOrder(){
    award tiers under Agents, notifications under Settings, listing alerts under
    Leads. Nobody should have to memorise that. */
 const FIND_INDEX = [
-  ['sec-campaign-center','Lead Generation','conversion funnel tracking sources leads website campaign center'],
+  ['sec-publishing','Social publishing & drafts','social facebook instagram tiktok youtube google draft automation publishing'],
+  ['sec-system-checks','System diagnostics','check verify follow-up email MLS feed'],
+  ['sec-maintenance','Destructive maintenance','clear test data reset'],
+  ['sec-campaign-center','Lead sources & performance','conversion funnel tracking sources leads website campaign center'],
   ['sec-growth-followups','Follow-ups','queue overdue reminders enroll campaign'],
   ['sec-lead-import','Import contacts','paste dotloop list csv contacts'],
   ['sec-today','Today','dashboard home greeting earnings income tier bronze silver gold platinum progress what needs you briefing overdue'],
@@ -12380,10 +12526,10 @@ const FIND_INDEX = [
   ['sec-password','My password','password change login security'],
   ['sec-setup','Settings','settings preferences'],
   ['sec-setup','What reaches you','notifications alerts emails what reaches me notify turn off nudges'],
-  ['sec-setup','Can the world find this site?','site mode private public search engines google index indexed discoverable robots sitemap seo hidden'],
-  ['sec-setup','The questions people are asked','quiz questions edit wording buyer seller funnel form screens ask'],
+  ['sec-website-settings','Can the world find this site?','site mode private public search engines google index indexed discoverable robots sitemap seo hidden'],
+  ['sec-website-settings','The questions people are asked','quiz questions edit wording buyer seller funnel form screens ask'],
   ['sec-setup','Outside tools','showingtime redex paragon gcmls perchwell mls links shortcuts tabs external tools'],
-  ['sec-setup','Clear the test data','reset wipe clear test dummy fake seeded sample start fresh empty delete demo data'],
+  ['sec-maintenance','Clear the test data','reset wipe clear test dummy fake seeded sample start fresh empty delete demo data'],
   ['sec-content','The monthly market letter','market letter monthly newsletter report stats send town inventory reach out touch'],
   ['sec-content','Say hello','welcome intro introduce imported leads first email new list say hello greeting'],
   ['sec-assist','Assistant','assistant ai claude draft write follow up followup listing description copy ask my leads'],
@@ -12696,7 +12842,7 @@ function renderCrmNav(){
       /* ⚠ data-blurb, not title. The browser's own tooltip takes a second to
          appear and cannot be styled or read on a touch screen; this one is
          drawn by crmTip() against <body>, so the scrolling rail cannot clip it. */
-      return `<button class="${crmHubRoot(crmSection)===sc.id?'on':''}" onclick="showCrmSection('${sc.id}')"
+      return `<button class="${crmHubRoot(crmSection)===sc.id?'on':''}" onclick="showCrmSection('${crmAllowedTarget(sc.id)}')"
         style="--tab:${tabColor(sc, idx)}"
         data-tip="${escapeHtml(secLabel(sc))}"
         data-blurb="${escapeHtml(sc.blurb || '')}"
@@ -12707,7 +12853,6 @@ function renderCrmNav(){
   nav.innerHTML = (arrangeMode?navList.map(navHtml).join(''):crmNavGroups(navList).map(group=>
     '<div class="workspace-group">'+escapeHtml(group.label)+'</div>'+group.items.map(sc=>navHtml(sc,navList.indexOf(sc))).join('')
   ).join(''))
-    + (!arrangeMode&&canSeeLeads()&&!previewing()?'<div class="workspace-group">Client management</div><a class="workspace-link" href="/client-relationships">Client relationships</a><a class="workspace-link" href="/client-relationships#verification">System checks</a>':'')
     + (previewing()
         ? `<button class="crm-arrange" style="--tab:#8C93AD;opacity:.5;cursor:default"
              onclick="showToast('You’re previewing ' + currentAgent.name + '. Their layout is theirs to change.')"
@@ -12734,6 +12879,7 @@ function renderCrmNav(){
 }
 
 function showCrmSection(id){
+  if(id==='sec-tracker')id='sec-pipeline';
   try{if(id!=='sec-prospect'&&typeof prRprReset==='function'){prRprReset();if(typeof pmClear==='function')pmClear();}}catch(e){}
   /* ⚠ Leaving Leads with the phone sheet open used to freeze the whole app. The sheet
      lives inside #sec-leads, so hiding the section hid it — but hiding is not closing,
@@ -12750,7 +12896,7 @@ function showCrmSection(id){
   if(id!=='sec-leads')nciDetail=false;
   workspaceMenu(false);
   const crumb=document.getElementById('workspace-crumb');
-  if(crumb){const section=allowedSections().find(x=>x.id===id);crumb.textContent='BamaCoast / '+(section?secLabel(section):'Workspace');}
+  if(crumb){const section=allowedSections().find(x=>x.id===id);crumb.textContent='BamaCoast / '+(crmHubFor(id)?.name||'Workspace')+' / '+crmHubPage(id);}
   renderHubNav(id);
   const permitted = new Set(allowedSections().map(sc => sc.id));
   document.querySelectorAll('.crm-sec').forEach(el => {
@@ -12833,18 +12979,17 @@ function showCrmSection(id){
     if(id === 'sec-content' && typeof renderWelcome === 'function') renderWelcome();
     if(id === 'sec-comps'   && typeof renderComps   === 'function') renderComps();
     if(id === 'sec-assist'  && typeof renderAssist  === 'function') renderAssist();
-    if(id === 'sec-setup'){ if(typeof loadExitIntentCfg === 'function') loadExitIntentCfg();
+    if(id==='sec-maintenance'&&isOwner()&&typeof renderReset==='function')renderReset();
+    if(id === 'sec-website-settings'&&isAdminOrOwner()){ if(typeof loadExitIntentCfg === 'function') loadExitIntentCfg();
       if(typeof loadReelSetup === 'function') loadReelSetup();
       /* ⚠ renderNotify was only ever called from a `.setup-head` click handler,
          and that element is display:none inside a CRM section — so the eight
          notification switches showed "Loading…" and nothing else, forever.
          Panels here are always open, so they must be rendered on section open. */
-      if(typeof renderNotify === 'function') renderNotify();
       if(typeof renderSiteMode === 'function') renderSiteMode();
-      if(typeof renderQuickLinks === 'function') renderQuickLinks();
-      if(typeof renderReset === 'function') renderReset();
       if(typeof renderQuizEdit === 'function') renderQuizEdit();
       if(typeof renderIdeas === 'function') renderIdeas(); }
+    if(id==='sec-setup'){if(typeof renderNotify==='function')renderNotify();if(typeof renderQuickLinks==='function')renderQuickLinks();}
     if(id === 'sec-reviews'){
       // everyone sees their own; the approval queue is the broker's
       const mine = document.getElementById('my-reviews-card');
@@ -12878,7 +13023,7 @@ function showCrmSection(id){
         if(typeof mlLoad === 'function') mlLoad();
       });
     }
-    if(['sec-campaign-center','sec-growth-campaigns','sec-growth-followups'].includes(id)) renderCampaignCenter();
+    if(['sec-campaign-center','sec-publishing','sec-growth-campaigns','sec-growth-followups'].includes(id)) renderCampaignCenter();
     if(id === 'sec-calendar' && typeof renderCalendarSection === 'function') renderCalendarSection();
     if(id === 'sec-tracker' && typeof renderTrackerSection === 'function') renderTrackerSection();
     if(id === 'sec-pipeline' && typeof renderPipelineSection === 'function'){
@@ -13249,8 +13394,9 @@ const SECTION_META = {
   'sec-commissions':{ eyebrow:'Earnings',   title:'Closed deals & commissions', blurb:'Every closing, split out by plan, cap, referrals and fees \u2014 with a calculator to model what more closings would be worth.' },
   'sec-expenses':   { eyebrow:'Your costs', title:'Business expenses', blurb:'Track what you spend running your business, so you know what you actually keep after expenses.' },
   'sec-agents':     { eyebrow:'Your team',  title:'Agents',           blurb:'Add agents, set their commission plans, keep their details on file, and preview the CRM as they see it.' },
-  'sec-reviews':    { eyebrow:'Approvals',  title:'Pending reviews',  blurb:'Deals your agents submitted. Nothing counts toward the official ledger until you approve it.' },
-  'sec-setup':      { eyebrow:'Setup',      title:'Data & notifications', blurb:'MLS connection, lead alerts, and the settings that drive the public site.' },
+  'sec-reviews':    { eyebrow:'Reputation',  title:'Client reviews & testimonials', blurb:'Request client reviews, approve testimonials and manage imported Google reviews.' },
+  'sec-setup':      { eyebrow:'Preferences', title:'Notifications & links', blurb:'Manage personal notifications and external tool shortcuts.' },
+  'sec-website-settings':{eyebrow:'Website',title:'Website & lead intake',blurb:'MLS and lead capture settings, quiz, site visibility and homepage content.'},
   'sec-content':    { eyebrow:'Content',    title:'Articles & newsletters', blurb:'Write once. It becomes a page Google can find and an email you can send \u2014 and every click tells you who is paying attention.' },
   'sec-mypage':     { eyebrow:'Your public page', title:'My page', blurb:'This is what a client sees when you share your link. Keep it current \u2014 it is often the first impression.' },
   'sec-myprofile':  { eyebrow:'Your file',  title:'My details',       blurb:'The information the brokerage is required to hold for you. Only the broker can see it.' },
@@ -13477,7 +13623,7 @@ async function renderDashboard(){
       <div class="bc-metric"><b>${newLeads.length}</b><span>New inquiries</span></div>
       <div class="bc-metric"><b>${mine.reduce((n,l)=>n+(l.drip?.reminders||[]).filter(r=>!r.completedAt).length,0)}</b><span>Campaign reminders</span></div>
       <div class="bc-metric"><b>${mine.filter(l=>l.drip?.campaignId&&!l.drip.stopped&&!l.unsubscribed).length}</b><span>Enrolled leads</span></div>
-      </div><div class="bc-actions"><button class="btn-sm primary" onclick="showCrmSection('sec-campaign-center')">Lead Generation</button>${isOwner()?'<button class="btn-sm primary" onclick="showCrmSection(\'sec-campaign-center\');setTimeout(()=>document.getElementById(\'bc-google\')?.scrollIntoView({behavior:\'smooth\'}),700);">Review YouTube video</button>':''}<button class="btn-sm" onclick="showCrmSection('sec-calendar')">Calendar</button><button class="btn-sm" onclick="showCrmSection('sec-pipeline')">Deal pipeline</button><button class="btn-sm" onclick="showCrmSection('sec-marketing')">Marketing</button></div></div>`:''}
+      </div><div class="bc-actions"><button class="btn-sm primary" onclick="showCrmSection('sec-campaign-center')">Lead Generation</button>${isOwner()?'<button class="btn-sm primary" onclick="showCrmSection(\'sec-publishing\');setTimeout(()=>document.getElementById(\'bc-google\')?.scrollIntoView({behavior:\'smooth\'}),700);">Review YouTube video</button>':''}<button class="btn-sm" onclick="showCrmSection('sec-calendar')">Calendar</button><button class="btn-sm" onclick="showCrmSection('sec-pipeline')">Deal pipeline</button><button class="btn-sm" onclick="showCrmSection('sec-marketing')">Marketing</button></div></div>`:''}
     <div id="ce-nudge-slot"></div>
     <div id="wn-slot"></div>
     <div id="bf-slot"></div>
@@ -13561,7 +13707,7 @@ async function renderDashboard(){
       ${(isBroker && canSeeLeads()) ? card('info', unassigned.length, 'Unassigned', unassigned.length ? 'Needs an agent' : 'All assigned', "goToLeads('all')") : ''}
       ${!canSeeLeads() ? '' : card('calm', thisWeek.length, 'New this week', 'Last 7 days', "goToLeads('all')")}
       ${canSeeLeads() ? '' : card('info', (cdData.agents||[]).length, 'Agents', 'Manage the team', "showCrmSection('sec-agents')")}
-      ${canSeeLeads() ? '' : card('calm', (cdData.subs||[]).filter(x=>x.status==='pending').length, 'Pending deals', 'Awaiting review', "showCrmSection('sec-reviews')")}
+      ${canSeeLeads() ? '' : card('calm', (cdData.subs||[]).filter(x=>x.status==='pending').length, 'Pending deals', 'Awaiting review', "showCrmSection('sec-commissions')")}
     </div>
 
     <div class="dash-actions">
@@ -13945,17 +14091,19 @@ function renderAgentSwitcher(){
 let suppressHistory = false;
 function pushCrmHistory(id){
   if(suppressHistory) return;
-  try{ history.pushState({ crm: id }, '', '#' + id.replace('sec-','')); }catch(e){}
+  try{const hash='#'+id.replace('sec-','');if(location.hash!==hash)history.pushState({crm:id},'',hash);else history.replaceState({crm:id},'',hash);}catch(e){}
 }
 window.addEventListener('popstate', (e) => {
   const st = e.state || {};
   suppressHistory = true;
   try{
     if(st.crm){
-      if(document.getElementById('view-crm').style.display === 'none') switchView('crm');
-      showCrmSection(st.crm);
+      if(!document.getElementById('view-crm').classList.contains('active')){crmPendingSection=st.crm;switchView('crm');}else if(currentAgent)showCrmSection(st.crm);else crmPendingSection=st.crm;
     }else if(st.view === 'site'){
       switchView('site');
+    }else{
+      const target=crmRouteFromHash(location.hash);
+      if(target){if(!document.getElementById('view-crm').classList.contains('active')){crmPendingSection=target;switchView('crm');}else if(currentAgent)showCrmSection(target);else crmPendingSection=target;}
     }
   }finally{ suppressHistory = false; }
 });
@@ -25193,9 +25341,9 @@ async function bcLoadGrowth(d){
 
 async function renderCampaignCenter(){
  const section=crmSection;
- const overview=section==='sec-campaign-center',campaigns=section==='sec-growth-campaigns';
- const el=document.getElementById(overview||campaigns?section:'growth-queue');
- if(!el||!canSeeLeads()||!['sec-campaign-center','sec-growth-campaigns','sec-growth-followups'].includes(section))return;
+ const overview=section==='sec-campaign-center',publishing=section==='sec-publishing',campaigns=section==='sec-growth-campaigns';
+ const el=document.getElementById(overview||publishing||campaigns?section:'growth-queue');
+ if(!el||!canSeeLeads()||!['sec-campaign-center','sec-publishing','sec-growth-campaigns','sec-growth-followups'].includes(section))return;
  const who=currentAgent.id;if(bcQueueOwner!==who){bcQueueOwner=who;bcQueuePage=0;bcQueueFilter='';bcCenterData=null;}el.innerHTML='<p>Loading lead generation…</p>';
  try{
   const res=await fetch('/api/crm/campaign-center');if(!res.ok)throw Error('Could not load');
@@ -25207,16 +25355,16 @@ async function renderCampaignCenter(){
   const funnel=stages.map((_,i)=>`<div class="bc-funnel-row"><span>${labels[i]}</span><div class="bc-funnel-track"><i style="--f:${colors[i]};width:${counts[0]?Math.min(100,100*counts[i]/counts[0]):0}%"></i></div><b>${counts[i]}</b></div>`).join('');
   const status=`<small>${d.system.mailer?'Email sender configured':'Email sender not configured'} · Last sweep: ${bcDate(d.system.lastAt)} · Sent: ${d.system.lastSent} ${bcSafe(d.system.error)}</small>`;
   const links=`<button class="btn-sm" onclick="showCrmSection('sec-growth-campaigns')">Manage campaigns</button>`;
-  if(overview){
-   el.innerHTML=`<div class="bc-center"><div class="bc-head"><h2>Growth Center</h2><p>Find buyers and sellers, share daily campaigns and follow up with priority contacts.</p></div>
-   ${broker?'<div id="bc-social-summary" class="bc-panel" style="border:2px solid #b89243"><h3>Social Media &amp; Alerts</h3><p data-social-status>Checking connections…</p><div class="bc-actions"><button class="btn-sm primary" type="button" data-social-test style="padding:10px 14px;font-weight:700">Send Test Email</button><a class="btn-sm" href="https://business.facebook.com/latest/inbox" target="_blank" rel="noopener noreferrer">Open Facebook Inbox</a></div><small data-social-note role="status">Checking notification email…</small></div>':''}
-   ${bcRadarHtml(d)}
-   ${broker?'<div class="bc-panel" id="bc-discovery"><h3>Search &amp; Discovery</h3><p>Checking search distribution…</p></div><div class="bc-panel" id="bc-google"><h3>Google &amp; YouTube</h3><p>Checking API authorization…</p></div>':''}
-   <div class="bc-metrics">${metric(d.leadCount,'Total leads')}${metric(active,'Running sequences')}${metric(reminders,'Open reminders')}${metric(due,'Steps due')}</div>
-   <div class="bc-columns bc-overview"><div class="bc-panel"><h3>Lead conversion funnel</h3><small>Site-wide page views (30 days): <b>${d.pageViews30==null?'Unavailable':Number(d.pageViews30).toLocaleString()}</b> · not unique visitors</small><div class="bc-funnel" style="margin-top:10px">${funnel}</div><small>Current leads at or beyond each stage, including imported contacts. This is a pipeline snapshot, not a historical conversion rate.</small></div>
+  if(overview||publishing){
+   el.innerHTML=`<div class="bc-center"><div class="bc-head"><h2>${publishing?'Social publishing &amp; drafts':'Lead sources &amp; performance'}</h2><p>${publishing?'Review content, publishing status and distribution connections.':'See lead sources, inquiry activity and conversion performance.'}</p></div>
+   ${broker?'<div id="bc-social-summary" data-crm-area="publishing" class="bc-panel" style="border:2px solid #b89243"><h3>Social Media &amp; Alerts</h3><p data-social-status>Checking connections…</p><div class="bc-actions"><button class="btn-sm primary" type="button" data-social-test style="padding:10px 14px;font-weight:700">Send Test Email</button><a class="btn-sm" href="https://business.facebook.com/latest/inbox" target="_blank" rel="noopener noreferrer">Open Facebook Inbox</a></div><small data-social-note role="status">Checking notification email…</small></div>':''}
+   <div data-crm-area="overview">${bcRadarHtml(d)}</div>
+   ${broker?'<div class="bc-panel" data-crm-area="publishing" id="bc-discovery"><h3>Search &amp; Discovery</h3><p>Checking search distribution…</p></div><div class="bc-panel" data-crm-area="publishing" id="bc-google"><h3>Google &amp; YouTube</h3><p>Checking API authorization…</p></div>':''}
+   <div class="bc-metrics" data-crm-area="overview">${metric(d.leadCount,'Total leads')}${metric(active,'Running sequences')}${metric(reminders,'Open reminders')}${metric(due,'Steps due')}</div>
+   <div class="bc-columns bc-overview" data-crm-area="overview"><div class="bc-panel"><h3>Lead conversion funnel</h3><small>Site-wide page views (30 days): <b>${d.pageViews30==null?'Unavailable':Number(d.pageViews30).toLocaleString()}</b> · not unique visitors</small><div class="bc-funnel" style="margin-top:10px">${funnel}</div><small>Current leads at or beyond each stage, including imported contacts. This is a pipeline snapshot, not a historical conversion rate.</small></div>
    <div class="bc-panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>Campaigns</h3>${links}</div>${d.campaigns.slice(0,5).map(c=>`<div class="bc-row"><b>${bcSafe(c.name)}</b><small>${c.paused?'Paused':c.isDefault?'Built-in':c.trigger==='manual'?'Manual':'Enabled'} · ${c.stats.active} active</small></div>`).join('')||'<p>No campaigns yet.</p>'}</div></div>
-   ${broker?'<div class="bc-panel"><h3>Automated distribution</h3><div id="bc-growth-automation"></div><div id="bc-tiktok"></div></div>':''}<div class="bc-panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>Daily marketing drafts</h3><button class="btn-sm" onclick="bcLoadGrowth(bcCenterData)">Refresh drafts</button></div><div id="bc-growth-drafts"></div><div class="bc-actions"><button class="btn-sm" onclick="showCrmSection('sec-content')">Email, articles &amp; market letters</button><button class="btn-sm" onclick="showCrmSection('sec-growth-campaigns')">Follow-up campaigns</button></div></div>
-   <div class="bc-columns"><div class="bc-panel"><h3>Lead sources</h3>${broker?bcGrowthPerformance(d):''}${Object.keys(d.growthAttribution||{}).length?'<details><summary>Growth campaign inquiries</summary>'+Object.entries(d.growthAttribution).map(([k,v])=>'<div class="bc-row">'+bcSafe(k.replace('bamacoast_growth_',''))+' <b>'+Number(v)+'</b></div>').join('')+'</details>':''}${Object.entries(d.sources).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([k,v])=>`<div class="bc-row">${bcSafe(k)} <b style="float:right">${v}</b></div>`).join('')||'No leads yet.'}<button class="btn-sm" onclick="showCrmSection('sec-prospect')">Find prospects & share links</button></div>
+   ${broker?'<div class="bc-panel" data-crm-area="publishing"><h3>Automated distribution</h3><div id="bc-growth-automation"></div><div id="bc-tiktok"></div></div>':''}<div class="bc-panel" data-crm-area="publishing"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>Daily marketing drafts</h3><button class="btn-sm" onclick="bcLoadGrowth(bcCenterData)">Refresh drafts</button></div><div id="bc-growth-drafts"></div><div class="bc-actions"><button class="btn-sm" onclick="showCrmSection('sec-content')">Email, articles &amp; market letters</button><button class="btn-sm" onclick="showCrmSection('sec-growth-campaigns')">Follow-up campaigns</button></div></div>
+   <div class="bc-columns" data-crm-area="overview"><div class="bc-panel"><h3>Lead sources</h3>${broker?bcGrowthPerformance(d):''}${Object.keys(d.growthAttribution||{}).length?'<details><summary>Growth campaign inquiries</summary>'+Object.entries(d.growthAttribution).map(([k,v])=>'<div class="bc-row">'+bcSafe(k.replace('bamacoast_growth_',''))+' <b>'+Number(v)+'</b></div>').join('')+'</details>':''}${Object.entries(d.sources).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([k,v])=>`<div class="bc-row">${bcSafe(k)} <b style="float:right">${v}</b></div>`).join('')||'No leads yet.'}<button class="btn-sm" onclick="showCrmSection('sec-prospect')">Find prospects & share links</button></div>
    <div class="bc-panel"><h3>Upcoming follow-ups</h3>${bcQueueRows(d,true)}<button class="btn-sm" onclick="showCrmSection('sec-growth-followups')">All follow-ups</button></div></div>
    <div class="bc-panel">${status} <button class="btn-sm" onclick="renderCampaignCenter()">Refresh</button></div></div>`;
   }else if(campaigns){
@@ -25229,8 +25377,9 @@ async function renderCampaignCenter(){
    el.innerHTML=`<div class="bc-center"><h2>Follow-ups</h2><div class="bc-panel"><h3>Lead follow-up queue</h3><div class="bc-queue-tools"><input id="bc-queue-search" type="text" autocomplete="off" aria-label="Filter follow-ups" placeholder="Filter by name, status or campaign"><button class="btn-sm" onclick="renderCampaignCenter()">Refresh</button></div><div id="bc-queue-rows"></div></div></div>`;
    const q=el.querySelector('#bc-queue-search');q.value=bcQueueFilter;q.oninput=()=>{bcQueueFilter=q.value.toLowerCase().trim();bcQueuePage=0;bcPaintQueue();};bcPaintQueue();return;
   }
+  if(overview||publishing){el.querySelectorAll('[data-crm-area]').forEach(node=>{if(node.dataset.crmArea!==(publishing?'publishing':'overview'))node.remove();});const other=document.getElementById(publishing?'sec-campaign-center':'sec-publishing');if(other)other.replaceChildren();}
   bcBindActions(el,d);
-  if(overview){el.querySelectorAll("[data-growth-lead]").forEach(btn=>btn.onclick=()=>{const l=d.priority?.[Number(btn.dataset.growthLead)];if(l)bfOpenLead(l.id);});bcBindRadar(d);void bcLoadSocialSummary();void bcLoadDiscovery();void bcLoadGoogle();void bcLoadGrowth(d);void bcLoadAutomation();void bcLoadTikTok();}
+  if(overview||publishing){el.querySelectorAll("[data-growth-lead]").forEach(btn=>btn.onclick=()=>{const l=d.priority?.[Number(btn.dataset.growthLead)];if(l)bfOpenLead(l.id);});if(overview)bcBindRadar(d);if(publishing){void bcLoadSocialSummary();void bcLoadDiscovery();void bcLoadGoogle();void bcLoadGrowth(d);void bcLoadAutomation();void bcLoadTikTok();}}
  }catch(e){el.innerHTML='<p>Lead generation could not be loaded.</p><button class="btn-sm" onclick="renderCampaignCenter()">Retry</button>';}
 }
 async function bcCreateDraft(kind){

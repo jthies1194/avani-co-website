@@ -107,7 +107,11 @@ function fileKeyFor(kind, id, ext) {
   return `${k}/${safeId}.${fileSafeExt(ext)}`;
 }
 
+// Ordinary file helpers never address the dedicated tax-documents namespace.
+// Strict generated-path allowlist also rejects traversal/encoded aliases.
+function ordinaryFilePath(path){return typeof path==='string'&&/^(?:docs|cma|receipts)\/[A-Za-z0-9_-]+\.[a-z0-9]{1,8}$/.test(path);}
 async function filePut(path, buf, mime) {
+  if(!ordinaryFilePath(path))return {ok:false,error:'Restricted file path'};
   if (!fileStore.ready) return { ok: false, error: fileStore.error || 'bucket not ready' };
   try {
     const { error } = await supabase.storage.from(FILE_BUCKET)
@@ -123,6 +127,7 @@ async function filePut(path, buf, mime) {
 }
 
 async function fileGet(path) {
+  if(!ordinaryFilePath(path))return null;
   if (!path || !fileStore.ready) return null;
   try {
     const { data, error } = await supabase.storage.from(FILE_BUCKET).download(path);
@@ -138,6 +143,7 @@ async function fileGet(path) {
 }
 
 async function fileDel(path) {
+  if(!ordinaryFilePath(path))return false;
   if (!path || !fileStore.ready) return false;
   try {
     const { error } = await supabase.storage.from(FILE_BUCKET).remove([path]);
@@ -185,19 +191,11 @@ async function fileStoreUsage() {
   if (!fileStore.ready) return { ready: false, bytes: 0, count: 0, error: fileStore.error };
   let bytes = 0, count = 0;
   try {
-    for (const folder of ['docs', 'cma', 'receipts']) {
-      for (let from = 0; from < 10000; from += 100) {
-        const { data, error } = await supabase.storage.from(FILE_BUCKET)
-          .list(folder, { limit: 100, offset: from });
-        if (error) throw new Error(error.message);
-        const rows = data || [];
-        for (const o of rows) {
-          count++;
-          bytes += Number((o.metadata && o.metadata.size) || 0);
-        }
-        if (rows.length < 100) break;
-      }
-    }
+    const usage=await require('./closed-deal-documents').bucketUsage(async(path,offset)=>{
+      const {data,error}=await supabase.storage.from(FILE_BUCKET).list(path,{limit:100,offset});
+      if(error)throw error;return data||[];
+    });
+    bytes=usage.bytes;count=usage.count;
   } catch (e) {
     return { ready: true, bytes, count, error: e.message };
   }
@@ -225,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v280';
+const SERVER_VERSION = 'v281';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -799,7 +797,7 @@ app.post('/api/kv', async (req, res) => {
   }
   try {
     const { key, value, quizSubmission } = req.body || {};
-    if (!key) return res.status(400).json({ error: 'key is required' });
+    if(typeof key!=='string'||!key) return res.status(400).json({ error: 'A string key is required.' });
     if (!sess && (!value || typeof value !== 'object' || key !== 'lead:' + String(value.id || ''))) return res.status(400).json({error:'Invalid inquiry.'});
     if(sess && String(key).startsWith('lead:')){
       const {data:existing,error:readError}=await supabase.from(KV_TABLE).select('value').eq('key',key).maybeSingle();
@@ -813,6 +811,14 @@ app.post('/api/kv', async (req, res) => {
         !['quiz-buyer','quiz-seller','cash-offer'].includes(value.source) ||
         typeof value.consentAt !== 'string' || !Number.isFinite(Date.parse(value.consentAt)))) {
       return res.status(400).json({error:'Invalid inquiry.'});
+    }
+    // Legacy clients submit a full array. It can append new deals only;
+    // stale versions, edits and removals are rejected before any write.
+    if(sess&&isStaff(sess)&&key==='settings:closedDeals'){
+      try{
+        const out=await require('./closed-deal-edit').appendOnly({readLedger:readOfficialLedger,readYears:readOfficialYears,insertLedger:insertOfficialLedger,compareAndSwap:compareOfficialLedger,next:value});
+        return res.status(out.status).json(out.ok?{ok:true}:{error:out.error});
+      }catch{return res.status(503).json({error:'Could not confirm an official ledger add. Refresh before trying again.'});}
     }
     const safeValue = sess && !quiz ? value : {...value};
     if (!sess || quiz) { delete safeValue._quizReceipt; delete safeValue.relationship; delete safeValue.drip; delete safeValue.unsubscribed; delete safeValue.laneLocked; delete safeValue.laneLog; delete safeValue.stageHistory; safeValue.stage='New'; }
@@ -849,6 +855,7 @@ app.delete('/api/kv/:key', async (req, res) => {
   if (!requireSupabase(res)) return;
   const sess = await requireSession(req, res); if (!sess) return;
   if (protectedKvKey(req.params.key)) return res.status(403).json({ error: 'Not permitted.' });
+  if(req.params.key==='settings:closedDeals')return res.status(409).json({error:'Official ledger is protected. Use the per-deal Remove action or the protected reset.'});
   if (!isStaff(sess) && String(req.params.key).startsWith('lead:')) {
     const { data, error } = await supabase.from(KV_TABLE).select('value').eq('key', req.params.key).maybeSingle();
     if (error || !data || data.value?.assignedAgentId !== sess.agentId) return res.status(403).json({error:'Not your lead.'});
@@ -4503,12 +4510,79 @@ app.post('/api/crm/closed-deal-import', async (req,res)=>{
      if(error)throw error;return true;
    };
    const compareAndSwap=async (key,old,value)=>{
-     const {data,error}=await supabase.from(KV_TABLE).update({value,updated_at:new Date().toISOString()}).eq('key',key).eq('updated_at',versions.get(key)).select('key');
+     const {data,error}=await supabase.from(KV_TABLE).update({value,updated_at:nextOfficialStamp(versions.get(key))}).eq('key',key).eq('updated_at',versions.get(key)).select('key');
      if(error)throw error;return !!data?.length;
    };
    const out=await closedDealImport.appendVerifiedDeal({read,insert,compareAndSwap,deal});
    res.status(out.status).json(out.ok?{ok:true,id:deal.id}:{error:out.error});
  }catch(e){console.error('[closed-deal-import]',e.message);res.status(503).json({error:'Could not confirm the ledger save. Refresh the ledger before retrying.'});}
+});
+
+// All official ledger edits, appends, removals and audit reservations use
+// the same row-version condition. A strictly advancing timestamp avoids
+// same-millisecond writes accidentally sharing a token.
+function nextOfficialStamp(token){return new Date(Math.max(Date.now(),(Date.parse(token)||0)+1)).toISOString();}
+async function readOfficialLedger(){
+ const {data,error}=await supabase.from(KV_TABLE).select('value,updated_at').eq('key','settings:closedDeals').maybeSingle();
+ if(error)throw error;if(!data)return {value:[],token:null};
+ if(!Array.isArray(data.value)||!data.updated_at)throw Error('Ledger unavailable');
+ return {value:data.value,token:data.updated_at};
+}
+async function readOfficialYears(){
+ const {data,error}=await supabase.from(KV_TABLE).select('value').eq('key','settings:closedYears').maybeSingle();
+ if(error)throw error;return data?data.value:null;
+}
+async function insertOfficialLedger(value){
+ const {error}=await supabase.from(KV_TABLE).insert({key:'settings:closedDeals',value,updated_at:nextOfficialStamp(null)});
+ if(error?.code==='23505')return false;if(error)throw error;return true;
+}
+async function compareOfficialLedger(token,value){
+ if(!token)return false;
+ const {data,error}=await supabase.from(KV_TABLE).update({value,updated_at:nextOfficialStamp(token)}).eq('key','settings:closedDeals').eq('updated_at',token).select('key');
+ if(error)throw error;return data?.length===1;
+}
+async function hasTaxObjects(prefix){
+ const {data:bucket,error:bucketError}=await supabase.storage.getBucket(FILE_BUCKET);
+ if(bucketError||bucket?.public!==false)throw Error('Private document storage unavailable');
+ const {data,error}=await supabase.storage.from(FILE_BUCKET).list(prefix,{limit:1});
+ if(error)throw error;return !!data?.length;
+}
+require('./closed-deal-edit').install({app,requireSession,isStaff,requireSupabase,
+ readLedger:readOfficialLedger,readYears:readOfficialYears,compareAndSwap:compareOfficialLedger,
+ hasAuditFiles:id=>hasTaxObjects(require('./closed-deal-documents').prefix(id))
+});
+
+// W-9s are sensitive tax documents. Never use the ordinary file pass URL or
+// base64 database fallback here; private bucket only, always session checked.
+const closedDealDocuments=require('./closed-deal-documents');
+closedDealDocuments.install({app,requireSession,isStaff,requireSupabase,
+ reserveAudit:id=>require('./closed-deal-edit').reserveAudit({readLedger:readOfficialLedger,compareAndSwap:compareOfficialLedger,id}),
+ storageLimit:Math.min(FILE_LIMIT_BYTES,1000000000)-50*1024*1024,
+ storageUsage:async()=>{
+  const {data:buckets,error}=await supabase.storage.listBuckets();if(error)throw error;let bytes=0;
+  for(const b of buckets||[]){const usage=await closedDealDocuments.bucketUsage(async(path,offset)=>{const {data,error}=await supabase.storage.from(b.name).list(path,{limit:100,offset});if(error)throw error;return data||[];});bytes+=usage.bytes;}
+  return bytes;
+ },
+ readLedger:async()=>{
+  const {data,error}=await supabase.from(KV_TABLE).select('value').eq('key','settings:closedDeals').maybeSingle();
+  if(error)throw error;return {value:data?.value};
+ },
+ privateBucket:async()=>{
+  const {data,error}=await supabase.storage.getBucket(FILE_BUCKET);
+  return !error&&data?.public===false;
+ },
+ list:async(prefix)=>{
+  const {data,error}=await supabase.storage.from(FILE_BUCKET).list(prefix,{limit:100,sortBy:{column:'created_at',order:'desc'}});
+  if(error)throw error;return data||[];
+ },
+ upload:async(path,bytes,mime)=>{
+  const {error}=await supabase.storage.from(FILE_BUCKET).upload(path,bytes,{contentType:mime,upsert:false});
+  if(error)throw error;
+ },
+ download:async(path)=>{
+  const {data,error}=await supabase.storage.from(FILE_BUCKET).download(path);
+  if(error||!data)return null;return Buffer.from(await data.arrayBuffer());
+ }
 });
 
 app.get('/api/listing-lookup', async (req, res) => {
@@ -8543,6 +8617,7 @@ async function getSetting(key, timeoutMs) {
 }
 
 async function setSetting(key, value, timeoutMs) {
+  if(key==='settings:closedDeals')return false; // use the versioned ledger helpers
   if (!supabase) {
     console.error(`[kv] WRITE SKIPPED for "${key}" — no database configured`);
     return false;
@@ -8576,6 +8651,7 @@ async function mustSet(res, key, value) {
 }
 
 async function delSetting(key) {
+  if(key==='settings:closedDeals')return false; // protected reset/removal only
   if (!supabase) return false;
   try {
     const { error } = await supabase.from(KV_TABLE).delete().eq('key', key);
@@ -13023,8 +13099,22 @@ app.post('/api/reset', async (req, res) => {
     console.error('[reset]', e.message);
     return res.status(500).json({ error: 'Could not read the database.' });
   }
+  let ledgerDeleted=0;
+  if(groups.includes('deals')){
+    try{
+      const out=await require('./closed-deal-edit').resetLedger({
+        readLedger:readOfficialLedger,hasAnyAuditFiles:()=>hasTaxObjects('tax-documents'),
+        deleteCAS:async token=>{
+          const {data,error}=await supabase.from(KV_TABLE).delete().eq('key','settings:closedDeals').eq('updated_at',token).select('key');
+          if(error)throw error;return data?.length===1;
+        }
+      });
+      if(!out.ok)return res.status(out.status).json({error:out.error});
+      ledgerDeleted=out.deleted;rows=rows.filter(k=>k!=='settings:closedDeals');
+    }catch{return res.status(503).json({error:'Could not verify retained audit documents. No reset was started.'});}
+  }
   if (!rows.length) {
-    return res.json({ ok: true, deleted: 0, note: 'There was nothing there to remove.' });
+    return res.json({ ok: true, deleted: ledgerDeleted, note: ledgerDeleted?'Official ledger reset.':'There was nothing there to remove.' });
   }
 
   /* ⚠ Logged BEFORE the delete and in full. If this ever removes something it should
@@ -13032,7 +13122,7 @@ app.post('/api/reset', async (req, res) => {
   console.warn(`[reset] ${sess.name || sess.agentId} is deleting ${rows.length} record(s) `
     + `across [${groups.join(', ')}]`);
 
-  let deleted = 0;
+  let deleted = ledgerDeleted;
   for (let i = 0; i < rows.length; i += 100) {
     const chunk = rows.slice(i, i + 100);
     const { error } = await supabase.from(KV_TABLE).delete().in('key', chunk);
