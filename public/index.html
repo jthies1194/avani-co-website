@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v496">
+<meta name="build" content="index-v497">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -4979,7 +4979,7 @@ body:not(.is-staff) #sec-setup .broker-only,body:not(.is-staff) #sec-website-set
 <div class="field"><label>Name</label><input required id="su-name" name="fullname" type="text" autocomplete="name" placeholder="First and last name"></div>
 <div class="field"><label>Email</label><input type="email" required id="su-email" name="email" autocomplete="email" placeholder="you@email.com"></div>
 <div class="field"><label>Password</label><input type="password" required minlength="6" id="su-password" name="new-password" autocomplete="new-password" placeholder="At least 6 characters"></div>
-<div class="field"><div id="su-call-block"><label for="su-call-choice">Would you like a real estate agent to call and discuss your options? (optional)</label><select id="su-call-choice" onchange="accountCallbackChanged('su')" style="width:100%;padding:10px"><option value="">Choose an answer</option><option value="yes">Yes, please call me</option><option value="no">No, thanks</option></select><div id="su-call-phone-wrap" hidden><label for="su-call-phone">Best phone number for your requested call</label><input id="su-call-phone" type="tel" inputmode="tel" autocomplete="tel" disabled></div><small>Your answer is optional and does not affect your account.</small></div></div>
+<div class="field"><div id="su-call-block"><div id="su-call-phone-wrap"><label for="su-call-phone">Phone number (required)</label><input id="su-call-phone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="Your phone number"></div><small>Providing your number does not authorize calls or texts.</small><label for="su-call-choice">Would you like a real estate agent to call and discuss your options? (optional)</label><select id="su-call-choice" onchange="accountCallbackChanged('su')" style="width:100%;padding:10px"><option value="">Choose an answer</option><option value="yes">Yes, please call me</option><option value="no">No, thanks</option></select><small>Your callback choice does not affect your account.</small><label style="display:flex;gap:7px;align-items:flex-start;margin-top:10px"><input id="su-share-viewed" type="checkbox" style="width:auto;margin-top:3px"> Share up to 20 recent homes I view with the BamaCoast broker, for up to 14 days, to help my search. (Optional; change in My Account.)</label><small><a href="/privacy.html" target="_blank" rel="noopener">Privacy information</a></small></div></div>
 <button class="submit-btn" type="submit">Create free account</button>
 </form>
 <form id="login-form" class="auth-form" onsubmit="submitClientLogin(event)">
@@ -5029,6 +5029,7 @@ body:not(.is-staff) #sec-setup .broker-only,body:not(.is-staff) #sec-website-set
 <div id="my-saved-searches"></div>
 <div class="account-section-title">Favorites</div>
 <div id="my-favorites"></div>
+<div class="account-section-title">Recent home-view sharing</div><div id="my-view-sharing" role="status"></div>
 <button class="btn-sm" style="width:100%; margin-top:12px;" onclick="logoutClient()">Log out</button>
 </div>
 </div>
@@ -5732,7 +5733,7 @@ function openSaveListDialog(){
               + '<label class="sl-f"><span>Password</span>'
               + '<input id="sl-pass" type="password" autocomplete="new-password" '
               + 'minlength="6" required></label>'
-              + "<div class=\"sl-f\"><div id=\"sl-call-block\"><label for=\"sl-call-choice\">Would you like a real estate agent to call and discuss your options? (optional)</label><select id=\"sl-call-choice\" onchange=\"accountCallbackChanged('sl')\" style=\"width:100%;padding:10px\"><option value=\"\">Choose an answer</option><option value=\"yes\">Yes, please call me</option><option value=\"no\">No, thanks</option></select><div id=\"sl-call-phone-wrap\" hidden><label for=\"sl-call-phone\">Best phone number for your requested call</label><input id=\"sl-call-phone\" type=\"tel\" inputmode=\"tel\" autocomplete=\"tel\" disabled></div><small>Your answer is optional and does not affect your account.</small></div></div>"
+              + "<div class=\"sl-f\"><div id=\"sl-call-block\"><div id=\"sl-call-phone-wrap\"><label for=\"sl-call-phone\">Phone number (required)</label><input id=\"sl-call-phone\" type=\"tel\" inputmode=\"tel\" autocomplete=\"tel\" required placeholder=\"Your phone number\"></div><small>Providing your number does not authorize calls or texts.</small><label for=\"sl-call-choice\">Would you like a real estate agent to call and discuss your options? (optional)</label><select id=\"sl-call-choice\" onchange=\"accountCallbackChanged('sl')\" style=\"width:100%;padding:10px\"><option value=\"\">Choose an answer</option><option value=\"yes\">Yes, please call me</option><option value=\"no\">No, thanks</option></select><small>Your callback choice does not affect your account.</small><label style=\"display:flex;gap:7px;align-items:flex-start;margin-top:10px\"><input id=\"sl-share-viewed\" type=\"checkbox\" style=\"width:auto;margin-top:3px\"> Share up to 20 recent homes I view with the BamaCoast broker, for up to 14 days, to help my search. (Optional; change in My Account.)</label><small><a href=\"/privacy.html\" target=\"_blank\" rel=\"noopener\">Privacy information</a></small></div></div>"
               + '<div class="sl-row"><button type="submit" class="sl-go" id="sl-submit">'
               + 'Create account &amp; keep these</button></div>'
               + '<p class="sl-say" aria-live="polite"></p>'
@@ -5815,13 +5816,13 @@ async function slAccount(ev){
   const email = ((document.getElementById('sl-email') || {}).value || '').trim();
   const password = (document.getElementById('sl-pass') || {}).value || '';
   const making = (SL_MODE === 'new'),callback=making?accountCallback('sl'):null;
-  if(making&&callback.choice==='yes'&&!callbackPhoneValid(callback.phone)){if(say)say.textContent='Enter a valid phone number for the requested call.';return;}
+  if(making&&!callbackPhoneValid(callback.phone)){if(say)say.textContent='Enter a valid phone number to create your account.';return;}
   if(making && !name.trim()){ if(say) say.textContent = 'Please tell us your name.'; return; }
   if(go){ go.disabled = true; go.textContent = making ? 'Creating…' : 'Signing in…'; }
   try{
     const r = await fetch(making ? '/api/client/signup' : '/api/client/login', {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify(making ? { name: name.trim(), email, password, campaign:typeof getCampaign==='function'?getCampaign():null } : { email, password }) });
+      body: JSON.stringify(making ? { name: name.trim(), email, password, phone:callback.phone, callback:callback.choice, shareViewed:callback.shareViewed, campaign:typeof getCampaign==='function'?getCampaign():null } : { email, password }) });
     const j = await r.json();
     if(!r.ok) throw new Error(j.error || (making ? "Couldn't create the account." : "Couldn't sign in."));
     currentClient = j.client;
@@ -5853,7 +5854,7 @@ async function slNoteLead(name, email,callback){
   const n = (LAST_LIST && LAST_LIST.count) || 0;
   const lead = {
     id: 'lead_' + Date.now() + '_' + Math.floor(Math.random()*1000),
-    name, email, phone: callback?.choice==='yes'?callback.phone:'',callbackRequest:{choice:callback?.choice||'unanswered'},
+    name, email, accountPhone:callback?.phone||'',phone: callback?.choice==='yes'?callback.phone:'',callbackRequest:{choice:callback?.choice||'unanswered'},
     message: 'Created an account to keep a list of ' + n + (n === 1 ? ' home.' : ' homes.')+callbackMessage(callback?.choice),
     source: 'saved-list', mlsKey: '', listingLabel: '', stage: 'New', notes: '',
     assignedAgentId: '', clientId: currentClient ? currentClient.id : '',
@@ -6358,7 +6359,7 @@ if(!savedId) return;
 try{
 const res = await fetch('/api/client/' + encodeURIComponent(savedId));
 const data = await res.json();
-if(res.ok && data.client){ currentClient = data.client; updateClientLoginLabel(); }
+if(res.ok && data.client){ currentClient = data.client; updateClientLoginLabel(); if(document.getElementById('detail-modal-overlay')?.classList.contains('active')&&currentDetailListing?.ListingKey)bcSignedInActivity('view',currentDetailListing.ListingKey); }
 else localStorage.removeItem('clientId');
 }catch(e){}
 }
@@ -6493,23 +6494,24 @@ async function submitClientReset(e){
   }
 }
 function accountCallbackChanged(prefix,enabled=true){
- const choice=document.getElementById(prefix+'-call-choice'),wrap=document.getElementById(prefix+'-call-phone-wrap'),phone=document.getElementById(prefix+'-call-phone');
- const show=enabled&&choice?.value==='yes';
- if(wrap)wrap.hidden=!show;
- if(phone){phone.disabled=!show;phone.required=show;}
+ const choice=document.getElementById(prefix+'-call-choice'),wrap=document.getElementById(prefix+'-call-phone-wrap'),phone=document.getElementById(prefix+'-call-phone'),share=document.getElementById(prefix+'-share-viewed');
+ if(wrap)wrap.hidden=!enabled;
+ if(phone){phone.disabled=!enabled;phone.required=enabled;}
+ if(choice)choice.disabled=!enabled;
+ if(share)share.disabled=!enabled;
 }
 function accountCallback(prefix){
  const choice=document.getElementById(prefix+'-call-choice')?.value||'';
- return {choice:['yes','no'].includes(choice)?choice:'unanswered',phone:choice==='yes'?String(document.getElementById(prefix+'-call-phone')?.value||'').trim():''};
+ return {choice:['yes','no'].includes(choice)?choice:'unanswered',phone:String(document.getElementById(prefix+'-call-phone')?.value||'').trim(),shareViewed:document.getElementById(prefix+'-share-viewed')?.checked===true};
 }
 async function submitClientSignup(e){
 e.preventDefault();
 const name = document.getElementById('su-name').value.trim();
 const email = document.getElementById('su-email').value.trim();
 const password = document.getElementById('su-password').value;
-const callback=accountCallback('su');if(callback.choice==='yes'&&!callbackPhoneValid(callback.phone)){showToast('Enter a valid phone number for the requested call.');return;}
+const callback=accountCallback('su');if(!callbackPhoneValid(callback.phone)){showToast('Enter a valid phone number to create your account.');return;}
 try{
-const res = await fetch('/api/client/signup', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name,email,password,campaign:typeof getCampaign==='function'?getCampaign():null})});
+const res = await fetch('/api/client/signup', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name,email,password,phone:callback.phone,callback:callback.choice,shareViewed:callback.shareViewed,campaign:typeof getCampaign==='function'?getCampaign():null})});
 const data = await res.json();
 if(!res.ok){ showToast(data.error || "Couldn't create account."); return; }
 currentClient = data.client;
@@ -6518,7 +6520,7 @@ window.setClientToken(data.token || '');
 updateClientLoginLabel();
 const lead = {
 id: 'lead_' + Date.now() + '_' + Math.floor(Math.random()*1000),
-name, email, phone:callback.phone,callbackRequest:{choice:callback.choice}, message: 'Created a free account to browse listings.'+callbackMessage(callback.choice),
+name, email, accountPhone:callback.phone,phone:callback.choice==='yes'?callback.phone:'',callbackRequest:{choice:callback.choice}, message: 'Created a free account to browse listings.'+callbackMessage(callback.choice),
 source: 'account-signup', mlsKey: '', listingLabel: '', stage: 'New', notes: '', assignedAgentId: '',
 clientId: currentClient.id,
 createdAt: new Date().toISOString(),
@@ -6528,7 +6530,7 @@ try{lead.assignedAgentId = lead.assignedAgentId || await defaultAssigneeId();}ca
  if(_r && _r.id){ lead.referredBy = _r.name; lead.referredById = _r.id; }}
 const intakeSaved=await storeSet('lead:'+lead.id, stampLead(lead));
 if(intakeSaved)sendLeadNotification(lead);
-const callChoice=document.getElementById('su-call-choice'),callPhone=document.getElementById('su-call-phone');if(callChoice)callChoice.value='';if(callPhone)callPhone.value='';accountCallbackChanged('su');
+const callChoice=document.getElementById('su-call-choice'),callPhone=document.getElementById('su-call-phone');if(callChoice)callChoice.value='';if(callPhone)callPhone.value='';const share=document.getElementById('su-share-viewed');if(share)share.checked=false;accountCallbackChanged('su');
 closeAccountGate();
 showToast(!intakeSaved&&callback.choice==='yes'?'Account created, but we could not confirm your callback request. Call 251-229-3216 to discuss your options.':`Welcome, ${name.split(' ')[0]}! Browse and save as many homes as you'd like.`);
 renderListings();
@@ -6560,23 +6562,6 @@ updateClientLoginLabel();
 closeMyAccount();
 showToast("Logged out.");
 renderListings();
-}
-// Keeps the client's linked CRM lead updated with a quick summary of their
-// live activity, so the assigned agent can see interest at a glance without
-// needing to open the full activity view.
-async function syncActivityToLead(summary){
-if(!currentClient) return;
-try{
-const keys = await storeListKeys('lead:');
-for(const k of keys){
-const lead = await storeGet(k);
-if(lead && lead.clientId === currentClient.id){
-lead.notes = summary;
-await storeSet(k, lead);
-break;
-}
-}
-}catch(e){}
 }
 // Signed-in account signals only; no new anonymous tracking or marketing opt-in.
 function bcSignedInActivity(kind,key){
@@ -6613,7 +6598,7 @@ currentClient.favorites = favs.includes(key) ? favs.filter(k=>k!==key) : [...fav
 await fetch(`/api/client/${currentClient.id}/favorites`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({favorites: currentClient.favorites})});
 renderListings();
 if(currentClient.favorites.includes(key))bcSignedInActivity('favorite');
-syncActivityToLead(`${currentClient.favorites.length} favorite(s) saved.`);
+
 }
 async function saveCurrentSearch(){
 if(clientOnlyAction('Saving a search')) return;
@@ -6628,7 +6613,18 @@ savedAt: new Date().toISOString(),
 currentClient.savedSearches = [...(currentClient.savedSearches||[]), search];
 if((await fetch(`/api/client/${currentClient.id}/saved-searches`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({savedSearches: currentClient.savedSearches})})).ok)bcSignedInActivity('search');
 showToast("Search saved — find it under My Account.");
-syncActivityToLead(`Latest saved search: ${search.label}`);
+
+}
+async function renderClientViewSharing(){
+ const host=document.getElementById('my-view-sharing'),id=currentClient?.id;if(!host||!id)return;
+ host.textContent='Loading sharing preference…';
+ try{
+  const response=await fetch('/api/client/'+encodeURIComponent(id)+'/view-sharing',{cache:'no-store'}),d=await response.json();if(!response.ok)throw Error();
+  if(currentClient?.id!==id)return;
+  host.innerHTML='<p style="font-size:13px;color:var(--driftwood)">Share up to 20 recent homes you view for up to 14 days with the BamaCoast broker to help your search. This is optional, not permission to call or text. Turning it off clears shared home views.</p><label style="display:flex;gap:8px"><input type="checkbox" style="width:auto" id="my-share-viewed"> Share recently viewed homes</label><p id="my-share-status" aria-live="polite" style="font-size:13px"></p>';
+  const box=document.getElementById('my-share-viewed'),status=document.getElementById('my-share-status');box.checked=d.enabled===true;currentClient.shareViewed=box.checked;
+  box.onchange=async()=>{const enabled=box.checked;box.disabled=true;status.textContent='Saving…';try{const r=await fetch('/api/client/'+encodeURIComponent(id)+'/view-sharing',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled})});const x=await r.json();if(!r.ok||x.enabled!==enabled)throw Error();if(currentClient?.id!==id)return;currentClient.shareViewed=enabled;status.textContent='Saved.';}catch{box.checked=!enabled;status.textContent='Not saved. Please retry.';}finally{box.disabled=false;}};
+ }catch{if(currentClient?.id===id)host.textContent='Sharing preference unavailable. Open My Account again to retry.';}
 }
 function openMyAccount(){
 document.getElementById('my-account-name').textContent = `Hi, ${currentClient.name.split(' ')[0]}`;
@@ -6641,7 +6637,7 @@ const favs = (currentClient.favorites||[]).map(key => ALL_LISTINGS.find(l=>l.Lis
 favsEl.innerHTML = favs.length
 ? favs.map(l=>`<div class="fav-mini-card" onclick="closeMyAccount(); openListingDetail('${l.ListingKey}')"><span>${escapeHtml(l.UnparsedAddress)} — $${l.ListPrice.toLocaleString()}</span></div>`).join('')
 : '<p style="font-size:13px; color:var(--driftwood);">No favorites yet — tap the heart on any listing.</p>';
-document.getElementById('my-account-overlay').classList.add('active');
+document.getElementById('my-account-overlay').classList.add('active');renderClientViewSharing();
 }
 function closeMyAccount(){ document.getElementById('my-account-overlay').classList.remove('active'); }
 function applySavedSearch(i){
@@ -6916,7 +6912,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v496';
+window.BUILD = 'index-v497';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -7695,6 +7691,34 @@ async function crmPreviewLeadOptions(host,id,searchId,button){
  }catch(err){if(same()){request.state='error';paint();}}
 }
 
+async function crmLoadBrowsing(host,id){
+ if(!host||!host.isConnected)return;
+ if(!nciWho()||previewing()||currentAgent?.role!=='broker'){host.textContent='Website activity is only available in the authorized broker workspace.';return;}
+ const identity=nciWho(),epoch=nciEpoch,valid=()=>host.isConnected&&identity===nciWho()&&epoch===nciEpoch;
+ host.replaceChildren(nciText('p','Loading website activity…','ca-meta'));
+ try{
+  const r=await fetch('/api/crm/lead/'+encodeURIComponent(id)+'/browsing',{cache:'no-store'}),d=await r.json();if(!r.ok||d.ok!==true)throw Error();
+  if(!valid())return;
+  host.replaceChildren(nciText('h4','Website browsing activity','ca-title'));
+  const refresh=nciText('button','Refresh website activity','btn-sm');refresh.type='button';refresh.onclick=()=>crmLoadBrowsing(host,id);host.append(refresh);
+  if(!d.linked){host.append(nciText('p','No verified linked website account on this contact.','ca-meta'));return;}
+  if(d.phoneProvided)host.append(nciText('p','Account phone: '+d.phoneProvided+' · provided number, not verified or automatic permission to call/text.','ca-meta'));
+  host.append(nciText('p','Account last sign-in: '+(d.lastLogin?crmAlertDate(d.lastLogin):'Not recorded'),'ca-meta'),nciText('p',(d.recentViewCount||0)+' distinct homes viewed in recent activity (last 14 days, up to 20).'+(d.lastViewAt?' Last view '+crmAlertDate(new Date(d.lastViewAt).toISOString())+'.':''),'ca-meta'));
+  function listing(key,at){
+   const li=document.createElement('li'),l=d.listings?.[key],anchor=nciText('a',l?l.address+(l.currentPrice?' · $'+Number(l.currentPrice).toLocaleString():''):'Listing reference (current details unavailable)');
+   anchor.href='/listing/'+encodeURIComponent(key);anchor.target='_blank';anchor.rel='noopener noreferrer';li.append(anchor);
+   if(at)li.append(document.createTextNode(' · '+crmAlertDate(new Date(at).toISOString())));return li;
+  }
+  function rows(title,items,empty,make){
+   host.append(nciText('h4',title,'ca-title'));if(!items.length){host.append(nciText('p',empty,'ca-meta'));return;}
+   const ul=document.createElement('ul');ul.className='ca-history';for(const x of items)ul.append(make(x));host.append(ul);
+  }
+  rows('Recently viewed homes',d.views||[],d.shared?'No shared views recorded yet.':'They have not enabled optional home-view sharing. Older activity does not identify properties.',x=>listing(x.key,x.at));
+  rows('Saved favorites',d.favorites||[],'No favorites saved yet.',x=>listing(x));
+  rows('Saved searches',d.searches||[],'No saved searches yet.',x=>nciText('li',x.label+(x.city&&!x.label.includes(x.city)?' · '+x.city:'')+(x.beds&&!x.label.includes(x.beds+'+ bd')?' · '+x.beds+'+ beds':'')+(x.minPrice?' · From $'+Number(x.minPrice).toLocaleString():'')+(x.maxPrice?' · Up to $'+Number(x.maxPrice).toLocaleString():'')+(x.savedAt?' · '+crmAlertDate(x.savedAt):'')));
+  if(d.lookupState==='unavailable')host.append(nciText('p','Current listing details unavailable; recorded references are preserved.','ca-meta'));
+ }catch{if(valid()){host.replaceChildren(nciText('p','Website activity unavailable. Please refresh.','ca-meta'));const retry=nciText('button','Retry','btn-sm');retry.type='button';retry.onclick=()=>crmLoadBrowsing(host,id);host.append(retry);}}
+}
 async function crmLoadCommunications(host,id){
  if(!host||!host.isConnected)return;
  if(!nciWho()||previewing()){host.textContent='Exit preview to view actual communications.';return;}
@@ -32616,7 +32640,7 @@ async function ltPanelInner(id){
       <div class="sc" style="color:${B.color}">${l.score||0} · ${escapeHtml(B.label)}</div>
       <button class="lt-x" onclick="ltDeselect()" aria-label="Close">&times;</button>
      </div>
-     <div class="lt-contact">${escapeHtml(l.email||'')}${l.phone?'<br>'+escapeHtml(l.phone):''}</div>
+     <div class="lt-contact">${escapeHtml(l.email||'')}${l.phone?'<br>'+escapeHtml(l.phone):''}${l.accountPhone&&l.accountPhone!==l.phone?'<br>'+escapeHtml(l.accountPhone)+' · provided for account; no callback permission':''}</div>
      <div style="margin:7px 0 0">${typeof ltTouchBadge === 'function' ? ltTouchBadge(l) : ''}${
        l.lastTouchHow ? `<span style="font-size:11px;color:var(--driftwood);margin-left:7px">${escapeHtml(l.lastTouchHow)}</span>` : ''}</div>
      <div class="lt-btns" style="margin:8px 0;"><button type="button" class="btn-sm" onclick="ltDeselect()">Close for now</button></div><div class="nci-sheet-snooze"></div>
@@ -32624,6 +32648,7 @@ async function ltPanelInner(id){
      ${crmContactButtons(l)}
      ${crmPublicProfileHtml(l)}
      ${crmInteractionHtml(l)}
+     ${currentAgent?.role==='broker'?'<section class="crm-contact-alerts" aria-label="Website browsing activity"><div class="ca-browsing"></div></section>':''}
      <section class="crm-contact-alerts" aria-label="Communication timeline"><div class="ca-communications"></div></section>
      ${wait ? `<div class="lt-alert">Nobody has spoken to them · ${wait.replace(/<[^>]*>/g,'')}</div>` : ''}
      ${l.doNotContact||l.unsubscribed ? `<div class="lt-alert" role="status"><b>${l.doNotContact?'Do not contact':'Email unsubscribed'}</b>${l.unsubscribedAt?' · '+escapeHtml(crmAlertDate(l.unsubscribedAt)):''}<br>${l.doNotContact?'Outreach is restricted.':'Automated marketing and listing emails are suppressed. Do not reset without renewed consent.'}</div>` : ''}
@@ -32702,6 +32727,7 @@ async function ltPanelInner(id){
          onclick="deleteLead('${l.id}')">Delete this lead</button>
      </div>`;
 
+  crmLoadBrowsing(host.querySelector(".ca-browsing"),String(l.id));
   crmLoadCommunications(host.querySelector(".ca-communications"),String(l.id));
   const profileHost=host.querySelector(".ca-public-profiles");if(profileHost)crmLoadPublicProfiles(profileHost,String(l.id));
   const snoozeHost=host.querySelector(".nci-sheet-snooze");if(snoozeHost&&nciWho()&&(!l.stage||l.stage==="New")&&!l.firstTouchAt&&!l.relationship?.mergeInto)snoozeHost.append(nciSnoozeControl(l,true));

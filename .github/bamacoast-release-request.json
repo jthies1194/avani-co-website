@@ -1,1 +1,1 @@
-{"mode":"publish","release":"bc-release-20261231-shared-callback-safeguards","requestedAt":"2026-12-31T16:43:00.683454+00:00","reason":"Fix the already-approved Coast Compass callback hold on both CRM calling surfaces. No change to public intake or existing consent records."}
+{"mode":"publish","release":"bc-release-20261231-buyer-browsing-phone","requestedAt":"2026-12-31T19:35:28.397469+00:00","reason":"Requested browsing-account phone requirement and broker contact activity panel; voluntary recent home sharing; retain existing welcome email and consent safeguards."}

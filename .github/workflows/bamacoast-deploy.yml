@@ -51,6 +51,7 @@ jobs:
           node search-recommendations-test.cjs
           node coast-compass-server-test.cjs
           node crm-phone-safeguards-test.cjs
+          node client-browsing-test.cjs
           node closed-deal-import-test.cjs
           node quiz-origin-review-test.cjs
           node client-relationships-test.cjs

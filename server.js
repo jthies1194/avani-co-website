@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v296';
+const SERVER_VERSION = 'v297';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -4995,9 +4995,27 @@ function clientPublic(row) {
   return { id: row.id, name: row.name, email: row.email, favorites: row.favorites || [], savedSearches: row.saved_searches || [], createdAt: row.created_at || null, lastLogin: row.last_login || null };
 }
 
+const clientBrowsingModule=require('./client-browsing');
+const clientBrowsing=clientBrowsingModule.make({
+ read:searchRecRead,cas:searchRecCAS,insert:async(key,value)=>{const {error}=await supabase.from(KV_TABLE).insert({key,value,updated_at:new Date().toISOString()});return !error;},
+ account:async id=>{const {data,error}=await supabase.from('clients').select('id,email,favorites,saved_searches,created_at,last_login').eq('id',id).maybeSingle();if(error)throw Error('Account unavailable.');return data;},
+ contact:crmContactRecord,
+ resolve:async keys=>{
+  const listings=Object.create(null),src=mlsSourceById('baldwin');if(!src)return {listings,lookupState:'unavailable'};
+  const filter=keys.map(k=>'ListingKey eq '+bboQuote(k)).join(' or ');
+  try{const result=await mlsFetchOne(src,{$filter:mlsWithCounty(STATUS_CLAUSE+' and ('+filter+')'),$top:keys.length});
+   if(!result.ok)return {listings,lookupState:'unavailable'};
+   for(const r of result.rows||[]){const k=String(r.ListingKey||'');if(!keys.includes(k)||!PUBLIC_STATUSES.includes(r.StandardStatus)||!mlsCovered(r)||!mlsDisplayable(r)||r.IDXParticipationYN===false)continue;
+    const dto=publicListingDTO(r);listings[k]={address:dto._addressWithheld?'Address withheld':String(dto.UnparsedAddress||'Address on request'),city:String(dto.City||''),currentPrice:Number(dto.ListPrice)||null};}
+   return {listings,lookupState:'ready'};
+  }catch{return {listings,lookupState:'unavailable'};}
+ }
+});
 app.post('/api/client/signup', async (req, res) => {
   if (!requireSupabase(res)) return;
   const { name, email, password } = req.body || {};
+  const registration=clientBrowsingModule.intake(req.body);
+  if(!registration)return res.status(400).json({error:'A valid phone number is required to create an account.'});
   if (!name || !email || !password) return res.status(400).json({ error: 'Name, email, and password are required.' });
   if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters.' });
   const normalizedEmail = email.trim().toLowerCase();
@@ -5009,8 +5027,13 @@ app.post('/api/client/signup', async (req, res) => {
     const { error } = await supabase.from('clients').insert({ id, name, email: normalizedEmail, password_hash, favorites: [], saved_searches: [] });
     if (error) return res.status(500).json({ error: error.message });
     const token = await createClientSession(id);
+    // Store the supplied number separately from outreach permission; generic KV routes cannot read this.
+    let shareViewed=false;
+    try{await setSetting(clientBrowsingModule.intakeKey(id),{accountHash:clientBrowsingModule.accountHash(id,normalizedEmail),phone:registration.phone,callbackChoice:registration.choice,at:Date.now()});}catch{}
+    if(registration.share)try{shareViewed=(await clientBrowsing.preference(id,normalizedEmail,true)).enabled;}catch{}
+
     try{const c=cleanCampaign(req.body?.campaign),tag=[c?.first,c?.last].find(x=>growthTag(x?.utm_campaign));if(tag){const day=pvToday(),bucket=PV_BUFFER[day]||(PV_BUFFER[day]={paths:{},refs:{},agents:{},total:0});bucket.registrations=bucket.registrations||Object.create(null);const src=growthChannel(tag.utm_source);bucket.registrations[src]=(bucket.registrations[src]||0)+1;const ck=src+':'+tag.utm_campaign;bucket.registrationCampaigns=bucket.registrationCampaigns||Object.create(null);if(src!=='unknown'&&(Object.keys(bucket.registrationCampaigns).length<100||Object.hasOwn(bucket.registrationCampaigns,ck)))bucket.registrationCampaigns[ck]=(bucket.registrationCampaigns[ck]||0)+1;}}catch{}
-    res.json({ ok: true, token, client: { id, name, email: normalizedEmail, favorites: [], savedSearches: [] } });
+    res.json({ ok: true, token, client: { id, name, email: normalizedEmail, favorites: [], savedSearches: [], shareViewed } });
 
     // Welcome email — sent after responding so a mail hiccup can never block signup.
     if (mailer) {
@@ -8303,6 +8326,25 @@ app.get('/api/client/:id', async (req, res) => {
   res.json({ ok: true, client: clientPublic(data) });
 });
 
+// Optional home-view sharing: controlled by the signed-in buyer, never by staff.
+async function clientViewPreference(req,res,write){
+ const sess=await getClientSession(req);if(!sess||sess.clientId!==req.params.id)return res.status(403).json({error:'Not permitted.'});
+ if(write&&typeof req.body?.enabled!=='boolean')return res.status(400).json({error:'Choose whether to share views.'});
+ try{const {data,error}=await supabase.from('clients').select('email').eq('id',sess.clientId).maybeSingle();if(error||!data?.email)throw Error();
+  res.set('Cache-Control','no-store').json({ok:true,...await clientBrowsing.preference(sess.clientId,data.email,write?req.body.enabled:undefined)});
+ }catch{return res.status(503).json({error:'Could not update activity sharing.'});}
+}
+app.get('/api/client/:id/view-sharing',(req,res)=>clientViewPreference(req,res,false));
+app.post('/api/client/:id/view-sharing',(req,res)=>clientViewPreference(req,res,true));
+let clientViewCleanupRunning=false;
+async function cleanClientViewDetails(){
+ if(clientViewCleanupRunning||!supabase)return;clientViewCleanupRunning=true;
+ try{for(let offset=0;;offset+=100){const {data,error}=await supabase.from(KV_TABLE).select('key,value').like('key','growthControl:clientViewShare:%').order('key').range(offset,offset+99);
+  if(error)break;for(const row of data||[])await clientBrowsing.expire(row.key,row.value).catch(()=>{});
+  if(!data||data.length<100)break;
+ }}finally{clientViewCleanupRunning=false;}
+}
+setInterval(()=>{cleanClientViewDetails().catch(()=>{});},3600000).unref?.();
 // Minimal signed-in activity signals for existing CRM-linked client accounts.
 const growthClientActivityKey=id=>'growthControl:clientActivity:'+crypto.createHash('sha256').update(String(id)).digest('hex');
 app.post('/api/client/:id/activity',async(req,res)=>{
@@ -8310,6 +8352,7 @@ app.post('/api/client/:id/activity',async(req,res)=>{
  const kind=req.body?.kind,key=String(req.body?.key||'');
  if(!['view','favorite','search'].includes(kind)||(kind==='view'&&!/^[a-zA-Z0-9_-]{1,64}$/.test(key)))return res.status(400).json({error:'Invalid activity.'});
  try{const {data:client,error}=await supabase.from('clients').select('email').eq('id',sess.clientId).maybeSingle();if(error||!client?.email)return res.status(503).json({error:'Activity unavailable.'});const accountHash=crypto.createHash('sha256').update(sess.clientId+':'+String(client.email).trim().toLowerCase()).digest('hex');const now=Date.now(),storeKey=growthClientActivityKey(sess.clientId),old=await getSetting(storeKey)||{},cutoff=now-14*86400000;
+ if(kind==='view')try{await clientBrowsing.recordView(sess.clientId,client.email,key);}catch{}
  const recent=Object.fromEntries(Object.entries(old.views||{}).filter(([,v])=>Number(v?.at)>=cutoff).slice(-20));
  const rec={accountHash,views:recent,repeatAt:Number(old.repeatAt)>=cutoff?old.repeatAt:null,favoriteAt:Number(old.favoriteAt)>=cutoff?old.favoriteAt:null,searchAt:Number(old.searchAt)>=cutoff?old.searchAt:null,lastAt:now};
  if(kind==='view'){
@@ -10525,6 +10568,11 @@ async function crmContactRecord(sess,id){
  if(error)throw Error('Could not verify contact.');
  return data&&data.value&&String(data.value.id)===id&&crmContactAlerts.mayAccess(sess,data.value)?data:null;
 }
+app.get('/api/crm/lead/:id/browsing',async(req,res)=>{
+ const sess=await requireSession(req,res);if(!sess)return;
+ try{const {status,...dto}=await clientBrowsing.snapshot(sess,req.params.id);res.set('Cache-Control','no-store');if(status!==200)return res.status(status).json({error:'Contact browsing history not available.'});res.json({ok:true,...dto});}
+ catch{res.status(503).json({error:'Could not load contact browsing history.'});}
+});
 app.get('/api/crm/lead/:id/alerts',async(req,res)=>{
  const sess=await requireSession(req,res);if(!sess)return;
  if(!['broker','agent'].includes(sess.role))return res.status(403).json({error:'Not permitted.'});
