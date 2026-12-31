@@ -1,0 +1,273 @@
+[
+  {
+    "id": "spanish",
+    "name": "Spanish Fort",
+    "group": "east",
+    "lat": 30.7229675,
+    "lon": -87.8659165,
+    "traits": [
+      "bay",
+      "parks",
+      "dining"
+    ],
+    "desc": "Eastern Shore at the head of Mobile Bay."
+  },
+  {
+    "id": "daphne",
+    "name": "Daphne",
+    "group": "east",
+    "lat": 30.6239224,
+    "lon": -87.878482,
+    "traits": [
+      "bay",
+      "parks",
+      "dining"
+    ],
+    "desc": "Eastern Shore and convenient interstate access."
+  },
+  {
+    "id": "fairhope",
+    "name": "Fairhope",
+    "group": "east",
+    "lat": 30.5189728,
+    "lon": -87.8791766,
+    "traits": [
+      "bay",
+      "walk",
+      "dining",
+      "parks"
+    ],
+    "desc": "Downtown and bay access."
+  },
+  {
+    "id": "point",
+    "name": "Point Clear",
+    "group": "east",
+    "lat": 30.4861237,
+    "lon": -87.911153,
+    "traits": [
+      "bay",
+      "boating",
+      "golf"
+    ],
+    "desc": "Mobile Bay shoreline and recreation."
+  },
+  {
+    "id": "loxley",
+    "name": "Loxley",
+    "group": "central",
+    "lat": 30.678931,
+    "lon": -87.7408727,
+    "traits": [
+      "space",
+      "parks"
+    ],
+    "desc": "Central Baldwin and Interstate 10 access."
+  },
+  {
+    "id": "stapleton",
+    "name": "Stapleton",
+    "group": "north",
+    "lat": 30.7355582,
+    "lon": -87.7977268,
+    "traits": [
+      "space"
+    ],
+    "desc": "Inland community near Highway 31."
+  },
+  {
+    "id": "bayminette",
+    "name": "Bay Minette",
+    "group": "north",
+    "lat": 30.8905657,
+    "lon": -87.7935447,
+    "traits": [
+      "space",
+      "parks",
+      "dining"
+    ],
+    "desc": "Northern Baldwin County seat."
+  },
+  {
+    "id": "stockton",
+    "name": "Stockton",
+    "group": "north",
+    "lat": 31.0007937,
+    "lon": -87.8738,
+    "traits": [
+      "space",
+      "parks",
+      "boating"
+    ],
+    "desc": "Northern Baldwin and Tensaw River area."
+  },
+  {
+    "id": "perdido",
+    "name": "Perdido",
+    "group": "north",
+    "lat": 31.0056341,
+    "lon": -87.6302722,
+    "traits": [
+      "space"
+    ],
+    "desc": "Northern Baldwin inland surroundings."
+  },
+  {
+    "id": "robertsdale",
+    "name": "Robertsdale",
+    "group": "central",
+    "lat": 30.5574021,
+    "lon": -87.7049663,
+    "traits": [
+      "space",
+      "dining",
+      "parks"
+    ],
+    "desc": "Central Baldwin near Highway 59."
+  },
+  {
+    "id": "silverhill",
+    "name": "Silverhill",
+    "group": "central",
+    "lat": 30.5453595,
+    "lon": -87.7505567,
+    "traits": [
+      "space",
+      "parks"
+    ],
+    "desc": "Inland community west of Robertsdale."
+  },
+  {
+    "id": "summerdale",
+    "name": "Summerdale",
+    "group": "central",
+    "lat": 30.4767413,
+    "lon": -87.6875613,
+    "traits": [
+      "space",
+      "parks"
+    ],
+    "desc": "Central Baldwin between Robertsdale and Foley."
+  },
+  {
+    "id": "foley",
+    "name": "Foley",
+    "group": "central",
+    "lat": 30.3970714,
+    "lon": -87.6684582,
+    "traits": [
+      "space",
+      "dining",
+      "golf",
+      "parks"
+    ],
+    "desc": "Shopping, downtown and inland home options."
+  },
+  {
+    "id": "magnolia",
+    "name": "Magnolia Springs",
+    "group": "central",
+    "lat": 30.4034097,
+    "lon": -87.775895,
+    "traits": [
+      "space",
+      "boating",
+      "parks"
+    ],
+    "desc": "Magnolia River and inland surroundings."
+  },
+  {
+    "id": "elberta",
+    "name": "Elberta",
+    "group": "rural",
+    "lat": 30.373644,
+    "lon": -87.5958727,
+    "traits": [
+      "space",
+      "boating",
+      "parks"
+    ],
+    "desc": "Eastern Baldwin inland and waterways."
+  },
+  {
+    "id": "lillian",
+    "name": "Lillian",
+    "group": "rural",
+    "lat": 30.4189038,
+    "lon": -87.420751,
+    "traits": [
+      "space",
+      "boating",
+      "bay"
+    ],
+    "desc": "Eastern shore of Baldwin near Perdido Bay."
+  },
+  {
+    "id": "perdidobeach",
+    "name": "Perdido Beach",
+    "group": "rural",
+    "lat": 30.3538787,
+    "lon": -87.5048001,
+    "traits": [
+      "space",
+      "boating",
+      "bay"
+    ],
+    "desc": "Perdido Bay shoreline."
+  },
+  {
+    "id": "bonsecour",
+    "name": "Bon Secour",
+    "group": "coast",
+    "lat": 30.3182457,
+    "lon": -87.7243898,
+    "traits": [
+      "boating",
+      "space",
+      "parks"
+    ],
+    "desc": "Bon Secour River near the coastal peninsula."
+  },
+  {
+    "id": "gulf",
+    "name": "Gulf Shores",
+    "group": "coast",
+    "lat": 30.2771719,
+    "lon": -87.7023551,
+    "traits": [
+      "beach",
+      "lagoon",
+      "walk",
+      "golf",
+      "parks"
+    ],
+    "desc": "Beaches, Little Lagoon and Gulf State Park."
+  },
+  {
+    "id": "orange",
+    "name": "Orange Beach",
+    "group": "coast",
+    "lat": 30.2939536,
+    "lon": -87.5953838,
+    "traits": [
+      "beach",
+      "boating",
+      "dining",
+      "walk"
+    ],
+    "desc": "Beaches and waterfront recreation."
+  },
+  {
+    "id": "fort",
+    "name": "Fort Morgan",
+    "group": "coast",
+    "lat": 30.229,
+    "lon": -88.004,
+    "traits": [
+      "beach",
+      "space",
+      "boating"
+    ],
+    "desc": "Fort Morgan peninsula and historic coastal area."
+  }
+]

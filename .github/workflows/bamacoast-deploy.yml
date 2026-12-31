@@ -49,6 +49,7 @@ jobs:
           node --check server.js
           node crm-contact-alerts-test.cjs
           node search-recommendations-test.cjs
+          node coast-compass-server-test.cjs
           node closed-deal-import-test.cjs
           node quiz-origin-review-test.cjs
           node client-relationships-test.cjs

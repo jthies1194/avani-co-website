@@ -86,6 +86,11 @@ const mismatchLabel=(k,c,rec)=>({
  pool:'No private pool indicated by listing',newConstruction:'Not new construction',garage:'Fewer than '+bound(c,'garage')+' requested garage space(s)'
 })[k];
 function classify(c,rec,r){
+ if(c?.coastCompassV1){
+  if(!r||!keyOK(r.ListingKey)||r.StandardStatus!=='Active'||r.InternetEntireListingDisplayYN===false||r.IDXParticipationYN===false||!String(r.CountyOrParish||'').trim())return null;
+  const M=require('./public/coast-compass/compass-match.js'),areas=require('./coast-compass-areas.json'),h=M.fromListing(r,areas),m=M.evaluate(h,c.coastCompassV1);
+  return m&&m.exact?{kind:'exact',score:100,misses:[]}:m&&m.score>=80&&closeEnabled(rec)?{kind:'close',score:m.score,misses:m.missing}:null;
+ }
  if(!r||!keyOK(r.ListingKey)||r.StandardStatus!=='Active'||r.InternetEntireListingDisplayYN===false||r.IDXParticipationYN===false)return null;
  // New starter and close matching are restricted to verified coverage, not the
  // existing public fallback for blank counties. Caller also applies MLS guards.

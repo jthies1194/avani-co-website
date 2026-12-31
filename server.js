@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v294';
+const SERVER_VERSION = 'v295';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -592,7 +592,7 @@ function publicReadAllowed(key) {
 }
 
 function protectedKvKey(key) {
-  return /^(session|clientSession|clientReset|agentHR|trackerTok|ohTok|ssTok|doc|dripDispatch|prospectPrefs|growthSub|growthDispatch|growthControl|growthGuide|contactMail|contactProfile|contactSnooze|contactDuplicateArchive):/i.test(String(key || ''));
+  return /^(session|clientSession|clientReset|agentHR|trackerTok|ohTok|ssTok|doc|dripDispatch|prospectPrefs|growthSub|growthDispatch|growthControl|growthGuide|contactMail|contactProfile|contactSnooze|contactDuplicateArchive|coastCompass):/i.test(String(key || ''));
 }
 function adminBlocked(key) {
   const k = String(key || '');
@@ -5999,7 +5999,21 @@ function listingCredit(r) {
   return 'Listed by: ' + office;
 }
 
+function coastCompassFilter(c) {
+  const allowed=require('./coast-compass-areas.json').filter(a=>Array.isArray(c.areas)&&c.areas.includes(a.id)).map(a=>a.name);
+  if(!allowed.length)throw Error('No permitted Coast Compass locations.');
+  // Exact cities and mandatory price/bed/bath bounds; no county-wide fallback.
+  const parts=[ACTIVE_ONLY,"PropertyType eq 'Residential'",'('+allowed.map(n=>'City eq '+bboQuote(n)).join(' or ')+')'];
+  for(const [key,field] of [['budget','ListPrice'],['beds','BedroomsTotal'],['baths','BathroomsTotalInteger']]){
+    const v=Number(c[key]);if(Number.isFinite(v)&&v>0)parts.push(field+(key==='budget'?' le ':' ge ')+v);
+  }
+  return parts.join(' and ');
+}
 function searchFilter(c){
+  if(c?.coastCompassV1){
+    const clause=coastCompassFilter(c.coastCompassV1);
+    return c.since?clause+' and OnMarketDate gt '+c.since:clause;
+  }
   const parts = [ACTIVE_ONLY];
   const esc = v => String(v).replace(/'/g, "''");
   // several towns reads as "any of these", not "all of these"
@@ -6076,6 +6090,7 @@ async function searchRun(criteria, sinceISO){
        them. */
     let rows = r.value || [];
     if (!isLeaseType(c.type)) rows = rows.filter(x => !isLeaseType(x.PropertyType));
+    if(c.coastCompassV1)rows=rows.filter(x=>searchRecommendations.classify(c,{},x)?.kind==='exact');
     return rows.slice().sort((a, b) =>
       new Date(b.OnMarketDate || 0) - new Date(a.OnMarketDate || 0)).slice(0, 12);
   } catch (e) { console.error('[search] failed:', e.message); return []; }
@@ -7287,7 +7302,7 @@ function listingCardHtml(r, origin, agentSlug) {
 }
 
 /* The whole email: greeting, cards, sign-off, address, unsubscribe. */
-function listingEmailHtml({ first, intro, rows, origin, agentName, agentSlug, unsub, more, alertLabels }) {
+function listingEmailHtml({ first, intro, rows, origin, agentName, agentSlug, unsub, more, alertLabels, globalUnsub }) {
   const esc = t => String(t == null ? '' : t)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return `<!DOCTYPE html><html><body style="margin:0;padding:0;background:#FBFAF7">
@@ -7310,7 +7325,7 @@ function listingEmailHtml({ first, intro, rows, origin, agentName, agentSlug, un
     ${esc(BROKERAGE_ADDRESS)}</td></tr>
   <tr><td style="padding:14px 0 0;font:400 11.5px/1.5 Arial,Helvetica,sans-serif;color:#9aa0b0">
     Listing information is deemed reliable but not guaranteed.
-    <a href="${unsub}" style="color:#9aa0b0">Unsubscribe</a></td></tr>
+    <a href="${unsub}" style="color:#9aa0b0">Unsubscribe</a>${globalUnsub?' · <a href="'+globalUnsub+'" style="color:#506478">Stop all brokerage marketing email</a>':''}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
@@ -7443,7 +7458,7 @@ async function searchRecProceed(row,rec,day,dropDay){
   const current=await searchRecRead(row.key);if(!searchRecSame(current,rec)||current.pace==='paused'||!S.hasConsent(current))return false;
   const leads=await crmLeadRows({role:'broker'});
   if(leads.some(l=>(String(l.email||'').trim().toLowerCase()===email||l.id===rec.leadId)&&(l.unsubscribed||l.doNotContact)))return false;
-  if(rec.leadId){const l=await searchRecRead('lead:'+rec.leadId);if(!l||l.unsubscribed||l.doNotContact)return false;}
+  if(rec.leadId){const l=await searchRecRead('lead:'+rec.leadId);if(!l||l.unsubscribed||l.doNotContact||(rec.criteria?.coastCompassV1&&quizRepresentationHold(l)))return false;}
   return true;
  };
  const checkpoint=async(meta)=>{
@@ -7524,13 +7539,14 @@ async function searchRecProceed(row,rec,day,dropDay){
   await checkpoint({...meta,at:Number.isFinite(Date.parse(legacy.at))?legacy.at:meta.at});return 0;
  }
  const link=PUBLIC_ORIGIN+'/?feed='+searchToken(rec.id),agent=String(rec.agentName||BROKERAGE_NAME);
+ const globalUnsub=rec.criteria?.coastCompassV1&&rec.leadId?PUBLIC_ORIGIN+'/api/unsub/'+encodeURIComponent(rec.leadId)+'.'+unsubToken(rec.leadId):'';
  const someClose=current.some(x=>x.match.kind==='close'),someExact=current.some(x=>x.match.kind==='exact');
  const heading=someClose?(someExact?'Exact matches and clearly labeled close alternatives for your search.':'Close alternatives for your search, with the differing feature labeled. These are not exact matches.'):initial?'Available homes matching your saved preferences.':'New or recently reduced homes matching your saved preferences.';
  const lines=current.map(x=>{const r=x.row;return S.recommendationLabel(x.match,x.row)+'\n$'+Number(r.ListPrice).toLocaleString('en-US')+' — '+(r.UnparsedAddress||'Address on request')+(r.City?', '+r.City:'')+'\n'+listingCredit(r)+'\n'+PUBLIC_ORIGIN+'/?listing='+encodeURIComponent(r.ListingKey);}).join('\n\n');
- const text='Hi '+(String(rec.name||'').split(' ')[0]||'there')+',\n\n'+heading+'\n\n'+lines+'\n\nReply if you would like help.\n'+agent+'\n'+BROKERAGE_NAME+'\n'+BROKERAGE_PHONE+'\n'+BROKERAGE_ADDRESS+'\n\n'+GROWTH_IDX_CREDIT+'\n'+GROWTH_ACCURACY+'\n\nManage or stop these alerts: '+link;
+ const text='Hi '+(String(rec.name||'').split(' ')[0]||'there')+',\n\n'+heading+'\n\n'+lines+'\n\nReply if you would like help.\n'+agent+'\n'+BROKERAGE_NAME+'\n'+BROKERAGE_PHONE+'\n'+BROKERAGE_ADDRESS+'\n\n'+GROWTH_IDX_CREDIT+'\n'+GROWTH_ACCURACY+'\n\nManage or stop these alerts: '+link+(globalUnsub?'\nStop all brokerage marketing email: '+globalUnsub:'');
  if(!growthCheckTemplate(heading)||!text.includes(GROWTH_ACCURACY)||!text.includes(BROKERAGE_ADDRESS)||!text.includes(link))throw Error('Alert preflight failed.');
  const labels=Object.fromEntries(current.map(x=>[x.row.ListingKey,S.recommendationLabel(x.match,x.row)]));
- const html=listingEmailHtml({first:String(rec.name||'').split(' ')[0]||'there',intro:heading+' '+GROWTH_IDX_CREDIT+' '+GROWTH_ACCURACY,rows:current.map(x=>x.row),origin:PUBLIC_ORIGIN,agentName:agent,agentSlug:slugify(agent),unsub:link,more:'',alertLabels:labels});
+ const html=listingEmailHtml({first:String(rec.name||'').split(' ')[0]||'there',intro:heading+' '+GROWTH_IDX_CREDIT+' '+GROWTH_ACCURACY,rows:current.map(x=>x.row),origin:PUBLIC_ORIGIN,agentName:agent,agentSlug:slugify(agent),unsub:link,more:'',alertLabels:labels,globalUnsub});
  // Recheck consent, suppression, pace and configuration immediately before claim.
  if(!await stillAllowed())return 0;
  if(!await growthReserve(claim,meta))throw Error('Alert dispatch already reserved.');
@@ -7557,6 +7573,7 @@ async function searchAlertPass({keyFilter,origin,why}){
   const allLeads=await crmLeadRows({role:'broker'}),blocked=new Set(allLeads.filter(l=>l.unsubscribed||l.doNotContact).map(l=>String(l.email||'').trim().toLowerCase()).filter(Boolean));
   for(const row of rows){
    const rec=row.value;if(!rec||rec.pace==='paused'||!rec.email||blocked.has(String(rec.email).trim().toLowerCase()))continue;
+   if(rec.criteria?.coastCompassV1&&(!searchRecommendations.hasConsent(rec)||allLeads.some(l=>l.id===rec.leadId&&quizRepresentationHold(l))))continue;
    checked++;
    const raw=Date.parse(rec.lastSent||rec.createdAt);if(!Number.isFinite(raw)){skipped++;continue;}
    const since=Math.max(raw,Date.now()-30*DAY);
@@ -18664,6 +18681,95 @@ clientRelationships.install({app,requireSession,bboAuthorized,crmLeadRows,getSet
  const {data,error}=await supabase.from(KV_TABLE).update({value:next}).eq('key',key).eq('value',JSON.stringify(old)).select('key');
  return !error&&data?.length===1;
 }});
+// Coast Compass email verification and gated live inventory. No SMS provider,
+// public access token in a static file, or client-supplied recipient.
+require('./coast-compass-server').install({
+ app,secret:SUPABASE_SERVICE_KEY,
+ db:{read:searchRecRead,cas:searchRecCAS,insert:async(key,value)=>{
+   const {error}=await supabase.from(KV_TABLE).insert({key,value,updated_at:new Date().toISOString()});
+   if(error&&error.code!=='23505')throw Error('Could not save verification.');
+   return !error;
+ }},
+ ipOf:req=>String(req.ip||req.socket.remoteAddress||'unknown').slice(0,80),
+ sendCode:async(email,code)=>{
+   if(!mailer)throw Error('Email unavailable.');
+   await mailer.sendMail({to:email,subject:'Your BamaCoast verification code',text:'Your Coast Compass verification code is '+code+'. It expires in 10 minutes. If you did not request it, you may ignore this email. This is not a marketing subscription.'});
+ },
+ query:async(c)=>{
+   const rows=[];let partial=false;const ids=c.areas;
+   // Four selected communities per query preserves breadth without a huge feed request.
+   for(let i=0;i<ids.length;i+=4){
+    const filter=coastCompassFilter({...c,areas:ids.slice(i,i+4)});
+    const r=await mlsQuery({filter,top:100,skip:0,count:true});
+    if(!r.configured||!r.sources.some(v=>v.ok))throw Error('Current listing search unavailable.');
+    partial ||= r.partial || r.total==null || r.total>r.value.length;
+    // Minimize returned listing fields; publicListingDTO strips withheld addresses and coordinates.
+    rows.push(...r.value.filter(x=>mlsCovered(x)&&mlsDisplayable(x)&&x.IDXParticipationYN!==false).map(publicListingDTO));
+   }
+   return {rows:[...new Map(rows.map(r=>[String(r.ListingKey),r])).values()],partial};
+ },
+ recordSearch:async(email,c,contact)=>{
+   const owner=await growthBroker();if(!owner)throw Error('No broker available.');
+   const original=(await crmLeadRows({role:'broker'})).filter(l=>String(l.email||'').trim().toLowerCase()===email&&!l.relationship?.mergeInto);
+   // Do not alter another agent's contact or ambiguously matched contact.
+   if(original.length>1||original.length&&String(original[0].assignedAgentId||'')!==String(owner.id))return;
+   const id=original[0]?.id||'lead_cc_'+crypto.createHash('sha256').update(JSON.stringify([owner.id,email])).digest('hex');
+   const now=new Date().toISOString(),existing=await searchRecRead('lead:'+id);
+   const detail={criteria:c,verifiedEmailAt:now,updatedAt:now,phoneProvided:!!contact.phone,phoneUnverified:contact.phone||''};
+   if(existing){
+    if(String(existing.assignedAgentId||'')!==String(owner.id)||String(existing.email||'').trim().toLowerCase()!==email)return;
+    // Retain existing consent, phone, source, and prior callback requests.
+    const next={...existing,coastCompass:{...existing.coastCompass,...detail},...(contact.name&&!existing.name?{name:contact.name}:{})};
+    if(!await searchRecCAS('lead:'+id,existing,next))throw Error('Could not record search. Try again.');
+   }else{
+    const lead={id,name:contact.name||'Verified home search',email,phone:'',callbackRequest:{choice:'no',at:now},source:'coast-compass',message:'Verified Coast Compass home search. No callback or listing alerts requested yet.',stage:'New',createdAt:now,assignedAgentId:owner.id,notes:'',coastCompass:detail};
+    const {error}=await supabase.from(KV_TABLE).insert({key:'lead:'+id,value:lead,updated_at:now});
+    if(error&&error.code!=='23505')throw Error('Could not record search.');
+   }
+ },
+ savePreferences:async(email,c,prefs)=>{
+   const owner=await growthBroker();if(!owner)throw Error('No broker available.');
+   const original=(await crmLeadRows({role:'broker'})).filter(l=>String(l.email||'').trim().toLowerCase()===email&&!l.relationship?.mergeInto);
+   if(original.length>1)throw Object.assign(Error('This email has more than one contact record. Please contact the brokerage to update your saved search.'),{status:409});
+   if(original.length&&String(original[0].assignedAgentId||'')!==String(owner.id))throw Object.assign(Error('Please contact your assigned agent to update your saved search.'),{status:409});
+   const leadId=original[0]?.id||'lead_cc_'+crypto.createHash('sha256').update(JSON.stringify([owner.id,email])).digest('hex');
+   const now=new Date().toISOString(),guarded=original.some(l=>l.unsubscribed||l.doNotContact||quizRepresentationHold(l));
+   const dnc=original.some(l=>l.doNotCall===true||l.dnc===true||l.phoneOptOut===true);
+   const representation={yes:'working',no:'not-working',unsure:'unsure'}[prefs.represented];
+   const callbackAllowed=!guarded&&!dnc&&representation==='not-working'&&prefs.callback==='yes';
+   const details={criteria:c,representation,callback:callbackAllowed,requestedAlerts:prefs.frequency,verifiedEmailAt:now,updatedAt:now,callbackConsent:callbackAllowed?{text:prefs.callbackText,phone:prefs.phone,at:now,source:'coast-compass',phoneVerified:false,registryChecked:false}:null};
+   const existing=await searchRecRead('lead:'+leadId);
+   if(existing){
+     if(String(existing.assignedAgentId||'')!==String(owner.id)||String(existing.email||'').toLowerCase()!==email)throw Error('Contact ownership changed.');
+     const next={...existing,coastCompass:{...existing.coastCompass,...details},...(prefs.name&&(!existing.name||existing.name==='Verified home search')?{name:prefs.name}:{}),...(representation!=='not-working'?{quiz:{...existing.quiz,representation}}:{}),
+      ...(callbackAllowed?{phone:prefs.phone,callbackRequest:{choice:'yes',at:now}}:existing.source==='coast-compass'?{callbackRequest:{choice:'no',at:now}}:{})};
+     if(!await searchRecCAS('lead:'+leadId,existing,next))throw Error('Contact changed; please try again.');
+   }else{
+     const lead={id:leadId,name:prefs.name||'Verified home search',email,phone:callbackAllowed?prefs.phone:'',
+       source:'coast-compass',message:'Verified Coast Compass search. '+(callbackAllowed?'Requested callback. ':'')+'See saved search preferences.',stage:'New',createdAt:now,assignedAgentId:owner.id,notes:'',
+       quiz:{representation},callbackRequest:{choice:callbackAllowed?'yes':'no',at:now},coastCompass:details};
+     const {error}=await supabase.from(KV_TABLE).insert({key:'lead:'+leadId,value:lead,updated_at:now});
+     if(error)throw Error('Could not save verified contact. Please try again.');
+   }
+   // One deterministic search per verified contact. Never enroll represented/blocked contacts.
+   const sid='ss_cc_'+crypto.createHash('sha256').update(JSON.stringify([owner.id,email])).digest('hex').slice(0,32);
+   const key='savedSearch:'+owner.id+':'+sid,prior=await searchRecRead(key);
+   const criteria={cities:c.areas.map(id=>require('./coast-compass-areas.json').find(a=>a.id===id)?.name).filter(Boolean),
+      type:'Residential',maxPrice:c.budget||'',beds:c.beds||'',baths:c.baths||'',garage:c.garage||'',acres:c.lot||'',noHoa:c.hoa==='no',coastCompassV1:c};
+   const allow=!guarded&&representation==='not-working'&&prefs.frequency!=='none'&&prefs.alertConsent===true;
+   const alert={id:sid,agentId:owner.id,agentName:owner.name||'',agentEmail:owner.email||'',leadId,name:existing?.name||prefs.name||'',email,pace:allow?prefs.frequency:'paused',criteria,source:'coast-compass',consentAt:allow?now:null,closeMatches:false,closeMatchesConsentAt:null,lastSent:now,createdAt:prior?.createdAt||now,
+      sentKeys:prior?.sentKeys||[],sentDrops:prior?.sentDrops||[],sentRecommendedKeys:prior?.sentRecommendedKeys||[],...(prior?.initialInventoryDoneAt?{initialInventoryDoneAt:prior.initialInventoryDoneAt}:{})};
+   if(prior){if(!await searchRecCAS(key,prior,alert))throw Error('Saved search changed. Please try again.');}
+   else{const {error}=await supabase.from(KV_TABLE).insert({key,value:alert,updated_at:now});if(error)throw Error('Could not save search. Please try again.');}
+   if(!await setSetting('ssTok:'+searchToken(sid),{key}))throw Error('Could not register saved search link.');
+   return {ok:true,alertsActive:allow,callbackRequested:callbackAllowed};
+ }
+});
+// Verification keys expire in at most two hours; bound retained email/nonce records.
+if(supabase){
+ const cleanCompass=async()=>{try{await supabase.from(KV_TABLE).delete().like('key','coastCompass:%').lt('updated_at',new Date(Date.now()-3*3600000).toISOString());}catch{}};
+ setInterval(cleanCompass,3600000).unref?.();
+}
 app.use(express.static(path.join(__dirname, 'public'), {
   etag: true,
   lastModified: true,
@@ -18740,7 +18846,7 @@ const STORAGE_KINDS = {
 /* Deleting one of these to free space would destroy the thing itself, not a copy of
    it. Each has its own panel that knows how to take a record apart properly. */
 const STORAGE_PROTECTED = ['settings:', 'lead:', 'agent:', 'agentHR:', 'agentDeals:',
-                           'contactDuplicateArchive:', 'agentProfile:', 'agentPublic:', 'agentAlerts:', 'contactMail:'];
+                           'coastCompass:', 'contactDuplicateArchive:', 'agentProfile:', 'agentPublic:', 'agentAlerts:', 'contactMail:'];
 
 /* The longest known prefix wins, so 'cmafile:' is never read as 'cma'. An unknown key
    is grouped by whatever sits before its first colon, which is how a prefix added

@@ -10,6 +10,7 @@ const guarded=l=>!!(l?.doNotContact||l?.unsubscribed||l?.relationship?.mergeInto
 const matching=(lead,row)=>!!row&&(!row.value.leadId||row.value.leadId===lead.id)&&validMail(lead.email)&&email(lead.email)===email(row.value.email);
 const seen=r=>new Set([...(Array.isArray(r.sentKeys)?r.sentKeys:[]),...(Array.isArray(r.sentRecommendedKeys)?r.sentRecommendedKeys:[]),...(Array.isArray(r.sentDrops)?r.sentDrops.map(x=>typeof x==='string'?x.slice(0,x.lastIndexOf(':')):''):[])]);
 function basePreferences(l){
+ if(l?.source==='coast-compass'&&l.coastCompass?.criteria){const c=l.coastCompass.criteria;const areas=require('./coast-compass-areas.json');return {cities:areas.filter(a=>c.areas?.includes(a.id)).map(a=>a.name),type:'Residential',maxPrice:c.budget||'',beds:c.beds||'',baths:c.baths||'',garage:c.garage||'',acres:c.lot||'',noHoa:c.hoa==='no',coastCompassV1:c};}
  if(l?.searchPreferences?.criteria)return l.searchPreferences.criteria;
  if(l?.criteria&&typeof l.criteria==='object')return l.criteria;
  const q=l?.quiz||{},c={};for(const k of ['cities','city','type','minPrice','maxPrice','beds','baths','garage','acres'])if(q[k]!=null)c[k]=q[k];
@@ -114,6 +115,7 @@ function install(d){
   const b=req.body||{},own=await searches(sess,l.value),selected=own.filter(x=>x.value.id===b.searchId&&matching(l.value,x));
   if(b.searchId&&selected.length!==1)throw err(404,'Saved alert is not available.');
   const row=selected[0],previous=row?.value?.criteria||basePreferences(l.value);
+  if(previous.coastCompassV1)throw err(409,'This verified Coast Compass search uses its original quiz filters. Have the buyer update the search through Coast Compass.');
   const next=patchCriteria(previous,b.criteria);
   if(b.expected!==digest(previous))throw err(409,'Search preferences changed; refresh before saving.');
   if(b.activate===true&&row){

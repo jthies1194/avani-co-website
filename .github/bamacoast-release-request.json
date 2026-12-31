@@ -1,1 +1,1 @@
-{"mode":"publish","release":"bc-release-20261231-dotloop-dedup","requestedAt":"2026-12-31T11:53:09.622682+00:00","reason":"Correct duplicate legacy Dotloop import copies; protect recoverable archives and prevent stale writes."}
+{"mode":"publish","release":"bc-release-20261231-coast-compass-verified","requestedAt":"2026-12-31T13:20:30.410795+00:00","reason":"Approved Coast Compass live property pins, strict area matching, verified email intake and consent-scoped alerts."}
