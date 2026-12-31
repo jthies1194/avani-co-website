@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v504">
+<meta name="build" content="index-v505">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -3804,7 +3804,7 @@ html,body{overflow-x:hidden;overflow-x:clip}
 <style>.hub-more-tools{margin-top:8px;background:#fff;border:1px solid #d7e2e8;border-radius:8px;padding:8px 11px;color:#173d48}.hub-more-tools summary{cursor:pointer;font-weight:700;padding:5px 2px}.hub-tool-group{margin:8px 0;font-size:12px}.hub-tool-group b{display:block;margin-bottom:3px}.lt-secondary-tools{margin:12px 0;padding:9px;border:1px solid #d7e2e8;border-radius:7px}.lt-secondary-tools summary{font-weight:700;cursor:pointer}.hub-external{font:inherit;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 11px;text-decoration:none;color:#1b5570;border:1px solid #c9dae0;border-radius:6px;background:#fff}.hub-tabs button{min-height:44px}.hub-tabs{gap:7px;flex-wrap:wrap}.crm-nav button:focus-visible,.hub-tabs button:focus-visible,.hub-external:focus-visible{outline:3px solid #b99035;outline-offset:2px}#sec-maintenance{border:1px solid #e2b9b9;border-radius:8px;padding:12px}#workspace-crumb{overflow-wrap:anywhere}</style><div id="crm-hub-nav" aria-label="Workspace sections"></div>
 
 <style>
-#crm-inner:not(:has(#sec-today.on)) #new-contact-inbox,#crm-inner:not(:has(#sec-today.on)) #crm-followup-score{display:none!important}
+#crm-inner:not(:has(#sec-today.on)) #new-contact-inbox,#crm-inner:not(:has(#sec-today.on,#sec-leads.on,#sec-pipeline.on,#sec-growth-followups.on)) #crm-followup-score{display:none!important}
 #crm-main .workspace-home{margin:0 0 20px}
 #crm-main .wh-intro{margin:12px 0 15px}
 #crm-main .wh-intro h2{font-size:25px;margin:0 0 4px;color:inherit}
@@ -3879,7 +3879,7 @@ html,body{overflow-x:hidden;overflow-x:clip}
 <div class="lead-list-wrap">
 <div class="bc-panel" id="lead-directory">
   <div class="bc-actions" style="align-items:center;justify-content:space-between;margin:0 0 10px"><h3 style="margin:0">Lead directory <span id="ld-match-count"></span></h3><button class="btn-sm" id="ld-toggle" onclick="ldToggleDirectory()" aria-expanded="false">Expand leads</button></div>
-  <div class="bc-actions" style="align-items:center;margin:0"><input type="search" name="crm_contact_lookup" id="ld-search" autocomplete="off" placeholder="Search name, phone, email or address" aria-label="Search leads" oninput="ltFilter(this.value)" style="flex:1;min-width:120px;padding:9px;border:1px solid #D7DCE8;border-radius:6px"></div>
+  <div class="bc-actions" style="align-items:center;margin:0"><input type="search" id="ld-search" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="Search name, phone, email or address" aria-label="Search leads" oninput="crmContactSearchInput(event)" onfocus="crmGuardContactSearch(this)" style="flex:1;min-width:120px;padding:9px;border:1px solid #D7DCE8;border-radius:6px"></div>
 </div>
 <div id="lead-tbody"></div>
 <div id="ld-pagination" class="bc-queue-tools" style="display:none"></div>
@@ -5966,7 +5966,8 @@ if(typeof visibleCount === 'undefined') window.visibleCount = 12;
 const source = serverMode ? SEARCH_RESULTS : filtered;
 const pageItems = serverMode ? source : source.slice(0, window.visibleCount);
 grid.innerHTML = pageItems.map((l,i)=>{
-const qrImg = 'https://api.qrserver.com/v1/create-qr-code/?size=192x192&margin=0&color=1B3670&bgcolor=FFFFFF&qzone=4&data=' + encodeURIComponent(location.origin + '/listing/' + encodeURIComponent(l.ListingKey) + (()=>{const r=typeof getAgentReferral==='function'?getAgentReferral():null;return r&&r.slug?'?agent='+encodeURIComponent(r.slug):'';})());
+const qrTarget=typeof window.bcPreviewListingUrl==='function'?window.bcPreviewListingUrl(l.ListingKey):location.origin + '/listing/' + encodeURIComponent(l.ListingKey) + (()=>{const r=typeof getAgentReferral==='function'?getAgentReferral():null;return r&&r.slug?'?agent='+encodeURIComponent(r.slug):'';})();
+const qrImg=qrTarget?'https://api.qrserver.com/v1/create-qr-code/?size=192x192&margin=0&color=1B3670&bgcolor=FFFFFF&qzone=4&data='+encodeURIComponent(qrTarget):'';
 return `
 <div class="card">
 <div class="card-photo" style="background:${PHOTO_TONES[i%PHOTO_TONES.length]}; cursor:pointer;" onclick="openListingDetail('${l.ListingKey}')">
@@ -5980,7 +5981,7 @@ ${l.photo ? `<img class="card-img" src="${escapeHtml(l.photo)}" data-photos="${e
         title="Add to a list" onclick="togglePick('${l.ListingKey}', event)">
 <svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>
 <span>Add</span></button>
-<div class="card-qr" title="Scan with your phone to open this listing" onclick="event.stopPropagation()"><img src="${qrImg}" alt="QR code for this listing" loading="lazy" width="72" height="72"><span>Scan listing</span></div>
+${qrImg?`<div class="card-qr" title="Scan with your phone to open this listing" onclick="event.stopPropagation()"><img src="${qrImg}" alt="QR code for this listing" loading="lazy" width="72" height="72"><span>Scan listing</span></div>`:''}
 <button class="fav-btn ${isFavorited(l.ListingKey)?'active':''}" onclick="event.stopPropagation(); toggleFavorite('${l.ListingKey}')" title="Save favorite">
 <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>
 </button>
@@ -6251,6 +6252,7 @@ function closeDetailModal(){
 
 function shareListing(platform){
 if(!currentDetailListing) return;
+if(typeof window.bcPreviewListingUrl==='function'){return openSharePop(null,window.bcPreviewListingUrl(currentDetailListing.ListingKey),listingShareText(currentDetailListing.ListingKey));}
 /* \u26a0 /listing/<key>, not /?listing=<key>. The second is the app shell: a social
    crawler does not run JavaScript, so Facebook read the site's generic tags and
    posted a grey box saying "bamacoast.com" with no address, price or photo. The
@@ -6938,7 +6940,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v504';
+window.BUILD = 'index-v505';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -7316,11 +7318,11 @@ function newContactInboxReset(){
 }
 /* Follow-up support, not a consumer lead score or an automatic outreach rule.
    Use actual logged outcomes only; never credit opening a record or changing its stage. */
-function crmFollowUpScore(rows,scope,now=Date.now(),callable=()=>false){
+function crmFollowUpScore(rows,scope,now=Date.now(),callable=()=>false,handled=new Map()){
   const day=86400000,start=now-30*day,seen=new Set();
-  const totals=[{label:'First response within 24h',weight:40,done:0,total:0},{label:'Follow-up tasks within 48h',weight:40,done:0,total:0},{label:'Interactions with a note',weight:20,done:0,total:0}];
+  const totals=[{label:'New requests handled within 24h',weight:40,done:0,total:0},{label:'Follow-up tasks within 48h',weight:40,done:0,total:0},{label:'Interactions with a note',weight:20,done:0,total:0}];
   const validAt=v=>{const n=Date.parse(v);return Number.isFinite(n)&&n<=now?n:null;};
-  const permitted=l=>l&&l.id&&l.assignedAgentId&&!l.relationship?.mergeInto&&!l.doNotContact&&!l.unsubscribed&&!l.doNotCall&&!l.dnc&&!l.phoneOptOut&&!l.newsletterOnly&&!['working','unsure','prefer-not'].includes(l.quiz?.representation)&&!['working','unsure','prefer-not'].includes(l.coastCompass?.representation)&&l.callbackRequest?.choice!=='no'&&!['closed','lost','dead','archived'].includes(String(l.stage||'').toLowerCase())&&(scope.team||String(l.assignedAgentId)===String(scope.agentId));
+  const permitted=l=>l&&l.id&&l.assignedAgentId&&!l.relationship?.mergeInto&&!l.doNotContact&&!l.unsubscribed&&!l.doNotCall&&!l.dnc&&!l.phoneOptOut&&!l.newsletterOnly&&!['working','unsure','prefer-not'].includes(l.quiz?.representation)&&!['working','unsure','prefer-not'].includes(l.coastCompass?.representation)&&!['closed','lost','dead','archived'].includes(String(l.stage||'').toLowerCase())&&(scope.team||String(l.assignedAgentId)===String(scope.agentId));
   const known={call:['connected','voicemail','no-answer'],email:['sent','received'],text:['sent','received','no-answer'],meeting:['connected','no-show']};
   const record=(metric,opened,deadline,completed)=>{
     if(opened===null||opened<start||opened>now)return;
@@ -7330,12 +7332,15 @@ function crmFollowUpScore(rows,scope,now=Date.now(),callable=()=>false){
   for(const l of Array.isArray(rows)?rows:[]){
     if(!permitted(l)||seen.has(String(l.id)))continue;seen.add(String(l.id));
     const events=(Array.isArray(l.events)?l.events:[]).filter(e=>e?.interactionId&&Object.hasOwn(known,e.k)&&known[e.k].includes(e.outcome)&&validAt(e.at)!==null&&(scope.team||String(e.by)===String(scope.agentId))).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
-    if(l.callbackRequest?.choice==='yes'&&callable(l)){
-      const requested=validAt(l.callbackRequest.requestedAt||l.callbackRequest.at||l.createdAt);
-      if(requested!==null){const first=events.find(e=>e.k==='call'&&Date.parse(e.at)>=requested);record(totals[0],requested,requested+day,first?validAt(first.at):null);}
+    const served=handled.get(String(l.id)),asked=l.callbackRequest?.choice==='yes'&&callable(l);
+    if(asked||served){
+      const requested=validAt(l.callbackRequest?.requestedAt||l.callbackRequest?.at||l.createdAt);
+      if(requested!==null){const first=asked?events.find(e=>e.k==='call'&&Date.parse(e.at)>=requested):null;
+        const times=[first?validAt(first.at):null,served?validAt(served.at):null].filter(t=>t!==null&&t>=requested);
+        record(totals[0],requested,requested+day,times.length?Math.min(...times):null);}
     }
     const reminderSeen=new Set();
-    if(l.drip&&!l.drip.stopped)for(const r of Array.isArray(l.drip.reminders)?l.drip.reminders:[]){
+    if(l.callbackRequest?.choice!=='no'&&l.drip&&!l.drip.stopped)for(const r of Array.isArray(l.drip.reminders)?l.drip.reminders:[]){
       if(!r?.id||reminderSeen.has(String(r.id)))continue;reminderSeen.add(String(r.id));
       const opened=validAt(r?.createdAt);if(opened!==null)record(totals[1],opened,opened+2*day,validAt(r.completedAt));
     }
@@ -7349,7 +7354,7 @@ function renderCrmFollowUpScore(rows,identity,epoch){
   if(!identity||identity!==nciWho()||identity!==nciIdentity||epoch!==nciEpoch)return;
   const host=document.getElementById('crm-followup-score');if(!host)return;
   const wasOpen=!!host.querySelector('details')?.open,team=currentAgent.role==='broker'&&followUpScoreScope==='team';
-  const d=crmFollowUpScore(rows,{agentId:currentAgent.id,team},Date.now(),l=>crmPhoneDecision(l).ok);
+  const d=crmFollowUpScore(rows,{agentId:currentAgent.id,team},Date.now(),l=>crmPhoneDecision(l).ok,nciHandled);
   host.hidden=false;host.replaceChildren();const head=nciText('div','','fs-head'),left=nciText('div',''),right=nciText('div','');
   left.append(nciText('h2',team?'Brokerage Follow-Up Score':'Your Follow-Up Score'),nciText('p','Last 30 days · based on recorded work','fs-note'));
   if(currentAgent.role==='broker'){const sel=document.createElement('select');sel.setAttribute('aria-label','Follow-up score scope');for(const [v,t] of [['mine','My contacts'],['team','Brokerage']]){const o=nciText('option',t);o.value=v;sel.append(o);}sel.value=followUpScoreScope;sel.onchange=()=>{if(identity===nciWho()&&epoch===nciEpoch){followUpScoreScope=sel.value==='team'?'team':'mine';renderCrmFollowUpScore(nciRowsCache,identity,epoch);}};left.append(sel);}
@@ -7357,7 +7362,7 @@ function renderCrmFollowUpScore(rows,identity,epoch){
   if(d.score!==null){const bar=document.createElement('progress');bar.max=100;bar.value=d.score;bar.setAttribute('aria-label','Follow-up score '+d.score+' percent');host.append(bar);}
   const details=document.createElement('details');details.open=wasOpen;details.append(nciText('summary','How to improve your score'));
   for(const m of d.metrics){const line=nciText('div','','fs-metric');line.append(nciText('b',m.label),nciText('span',m.total?m.done+' of '+m.total+' · '+Math.round(100*m.done/m.total)+'%':'No eligible activity yet'));details.append(line);}
-  details.append(nciText('p','Weights: 40% timely requested callbacks, 40% follow-up tasks, 20% notes on logged interactions. Available categories are reweighted when others have no data. A call attempt counts only when recorded; a draft or stage change does not. Keep notes brief and relevant. Never contact someone without permission or required registry checks. Restricted contacts are excluded.','fs-note'));
+  details.append(nciText('p','Weights: 40% timely handling of requested callbacks or verified CRM emails/agent-set alerts, 40% follow-up tasks, 20% notes on logged interactions. A delivered-to-provider email or saved alert counts as handled, not a personal conversation. Available categories are reweighted when others have no data. A call attempt counts only when recorded; a draft or stage change does not. Keep notes brief and relevant. Never contact someone without permission or required registry checks. Restricted contacts are excluded.','fs-note'));
   const actions=nciText('div','','fs-actions');for(const [title,section] of [['Open contacts','sec-leads'],['Open follow-ups','sec-growth-followups']]){const b=nciText('button',title,'btn-sm');b.type='button';b.onclick=()=>showCrmSection(section);actions.append(b);}details.append(actions);host.append(details);
 }
 function nciDate(value){
@@ -7407,8 +7412,8 @@ function newContactInboxRender(rows,identity,epoch,snoozes,handled){
   const el=document.getElementById('new-contact-inbox');if(!el)return;
   const now=Date.now(),windowMs=24*60*60*1000,rangeMs=nciRangeDays*windowMs,seen=new Set();
   nciRowsCache=Array.isArray(rows)?rows:[];
-  if(typeof renderCrmFollowUpScore==='function')try{renderCrmFollowUpScore(nciRowsCache,identity,epoch);}catch(e){const h=document.getElementById('crm-followup-score');if(h){h.hidden=false;h.textContent='Follow-up score unavailable. Refresh contacts to retry.';}}
   if(handled!==undefined){nciHandled=new Map((Array.isArray(handled)?handled:[]).filter(x=>x?.id&&['email-accepted','alert-configured'].includes(x.kind)).map(x=>[String(x.id),x]));nciHandledUnavailable=handled===null;}
+  if(typeof renderCrmFollowUpScore==='function')try{renderCrmFollowUpScore(nciRowsCache,identity,epoch);}catch(e){const h=document.getElementById('crm-followup-score');if(h){h.hidden=false;h.textContent='Follow-up score unavailable. Refresh contacts to retry.';}}
   if(Array.isArray(snoozes)){
     nciSnoozed=new Map();nciDue=new Map();
     for(const e of snoozes){if(!e||typeof e.id!=='string'||!Number.isFinite(Date.parse(e.until)))continue;
@@ -7739,7 +7744,7 @@ async function crmLoadPublicProfiles(host,id){
 }
 function crmCopyContact(btn){const v=btn.dataset.copyContact;if(navigator.clipboard?.writeText)navigator.clipboard.writeText(v).then(()=>showToast('Copied.')).catch(()=>prompt('Copy contact information:',v));else prompt('Copy contact information:',v);}
 function crmInteractionHtml(l){
- return '<div class="crm-interaction" data-interaction-lead="'+escapeHtml(l.id)+'"><details><summary>Log Interaction · call, email, text or meeting</summary><label class="ca-edit-field">Method<select data-field="method" onchange="crmInteractionOutcomes(this)"><option value="call">Call</option><option value="email">Email</option><option value="text">Text</option><option value="meeting">Meeting</option></select></label><label class="ca-edit-field">Outcome<select data-field="outcome"><option value="connected">Spoke to them</option><option value="voicemail">Left voicemail</option><option value="no-answer">No answer</option></select></label><label class="ca-edit-field">Date/time (your device time; blank = now)<input type="datetime-local" data-field="at"></label><label class="ca-edit-field">Interaction note<textarea data-field="note" rows="2" maxlength="2000" placeholder="What happened?"></textarea></label><label class="ca-edit-check"><input type="checkbox" data-field="stage"> Move New to Contacted if actual contact occurred</label><button type="button" class="btn-sm primary" onclick="crmLogInteraction(this)">Record interaction</button><p role="status" class="ca-meta">This records what you did. It does not send a message or start a campaign.</p></details></div>';
+ return '<div class="crm-interaction" data-interaction-lead="'+escapeHtml(l.id)+'"><details><summary aria-label="Log an interaction">Log Interaction · call, email, text or meeting</summary><label class="ca-edit-field">Method<select data-field="method" onchange="crmInteractionOutcomes(this)"><option value="call">Call</option><option value="email">Email</option><option value="text">Text</option><option value="meeting">Meeting</option></select></label><label class="ca-edit-field">Outcome<select data-field="outcome"><option value="connected">Spoke to them</option><option value="voicemail">Left voicemail</option><option value="no-answer">No answer</option></select></label><label class="ca-edit-field">Date/time (your device time; blank = now)<input type="datetime-local" data-field="at"></label><label class="ca-edit-field">Interaction note<textarea data-field="note" rows="2" maxlength="2000" placeholder="What happened?"></textarea></label><label class="ca-edit-check"><input type="checkbox" data-field="stage"> Move New to Contacted if actual contact occurred</label><button type="button" class="btn-sm primary" onclick="crmLogInteraction(this)">Record interaction</button><p role="status" class="ca-meta">This records what you did. It does not send a message or start a campaign.</p></details></div>';
 }
 function crmOpenInteraction(button){
  const host=button?.closest('#lt-sheet')?.querySelector('#lt-sheet-body'),form=host?.querySelector('.crm-interaction details');
@@ -7972,6 +7977,7 @@ try{
 renderImpersonationBanner();
 try{ crmMoveSetupPanels();sxLiftPanels(); }catch(e){}
 newContactInboxReset();
+try{ltQuery='';const lookup=document.getElementById('ld-search');if(lookup){lookup.value='';delete lookup.dataset.userSearch;}}catch(e){}
 newContactInboxRefresh();
 if(typeof renderCrmNav === 'function'){const target=crmPendingSection||crmRouteFromHash(location.hash)||crmSection;crmPendingSection=null;renderCrmNav();const prev=suppressHistory;suppressHistory=true;try{showCrmSection(target);}finally{suppressHistory=prev;}try{history.replaceState({crm:crmSection},'', '#'+crmSection.replace('sec-',''));}catch(e){} }
 if(typeof renderAgentSwitcher === 'function') renderAgentSwitcher();
@@ -32653,6 +32659,22 @@ function ldToggleDirectory(){
  loadLeads({reuse:true});
 }
 function ldPage(delta){window.__focusLead=null;window.__ldPage=Math.max(0,(window.__ldPage||0)+delta);ltSel=null;ltCloseSheet();loadLeads({reuse:true});}
+function crmGuardContactSearch(input,e){
+ if(!input||input.dataset.userSearch==='yes')return false;
+ const value=String(input.value||'').trim().toLowerCase(),login=String(currentAgent?.email||document.getElementById('gate-email')?.value||'').trim().toLowerCase();
+ let auto=false;try{auto=input.matches(':-webkit-autofill')||input.matches(':autofill');}catch{}
+ const explicit=e?.inputType==='insertText'||e?.inputType==='insertFromPaste'||e?.inputType==='deleteContentBackward'||e?.inputType==='deleteContentForward';
+ if(explicit){input.dataset.userSearch='yes';return false;}
+ if(auto||(value&&login&&value===login&&(!e||e.inputType==='insertReplacementText'||!e.inputType||document.activeElement!==input))){
+  input.value='';if(ltQuery)ltFilter('');return true;
+ }
+ return false;
+}
+function crmContactSearchInput(e){
+ const input=e.currentTarget;if(crmGuardContactSearch(input,e))return;
+ if(e.isTrusted&&document.activeElement===input)input.dataset.userSearch='yes';
+ ltFilter(input.value);
+}
 function ltFilter(v){window.__focusLead=null;ltQuery=v;window.__ldPage=0;window.__ldExpanded=true;ltSel=null;loadLeads({reuse:true});}
 
 /* ⚠ Closes whichever form the detail is in. There was no way out of the inline panel
@@ -36988,6 +37010,7 @@ function mapClearShapeLayers(){
    a small menu with Facebook, X and Copy link, because a desktop has no sheet
    and silently copying gives no clue that anything happened. */
 function listingShareUrl(key){
+  if(typeof window.bcPreviewListingUrl==='function')return window.bcPreviewListingUrl(key);
   const ref = (typeof getAgentReferral === 'function') ? getAgentReferral() : null;
   /* The agent slug rides along so a share still attributes the lead, exactly as
      the detail-modal share does. */
@@ -37060,6 +37083,7 @@ function shareTargets(url, text){
 }
 
 function openSharePop(btn, url, text){
+  if(!url){if(typeof showToast==='function')showToast('This demo listing has no live link or scannable QR code.');return;}
   closeSharePop();
   const pop = document.createElement('div');
   pop.className = 'share-pop';
@@ -37229,7 +37253,7 @@ body.in-crm:not(.crm-dark) #crm-main .card,body.in-crm:not(.crm-dark) #crm-main 
 #su-call-phone-wrap[hidden],#sl-call-phone-wrap[hidden],#sl-call-block[hidden]{display:none!important}
 #crm-main .nci-callback{font-weight:700;color:#14543e}
 </style>
-<script src="/client-preview.js" defer></script>
+<script src="/client-preview.js?v=505" defer></script>
 <script src="/year-end-package.js" defer></script>
 </body>
 </html>

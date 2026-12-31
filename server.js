@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v300';
+const SERVER_VERSION = 'v301';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -10596,6 +10596,22 @@ crmContactSnooze.install({app,requireSession,contact:crmContactRecord,read:searc
 // Private manual profile links. Never query third-party sites or alter lead scoring.
 require('./contact-profiles').install({app,requireSession,contact:crmContactRecord,read:searchRecRead,cas:searchRecCAS,
  insert:async(key,value)=>{const {error}=await supabase.from(KV_TABLE).insert({key,value,updated_at:new Date().toISOString()});return !error;}});
+
+require('./client-preview-server').install({
+ app,requireSession,leads:crmLeadRows,contact:async(s,id)=>(await crmContactRecord(s,id))?.value,
+ accounts:async ids=>{const {data,error}=await supabase.from('clients').select('id,name,email').in('id',ids);if(error)throw Error('Account choices unavailable.');return data||[];},
+ account:async id=>{const {data,error}=await supabase.from('clients').select('id,name,email,favorites,saved_searches').eq('id',id).maybeSingle();if(error)throw Error('Account unavailable.');return data;},
+ inventory:async keys=>{
+  if(!keys.length)return [];
+  const src=mlsSourceById('baldwin'),out=[];if(!src)return out;
+  for(let i=0;i<keys.length;i+=20){
+   const subset=keys.slice(i,i+20),f=subset.map(k=>'ListingKey eq '+bboQuote(k)).join(' or ');
+   const r=await mlsFetchOne(src,{$filter:mlsWithCounty("StandardStatus eq 'Active' and ("+f+")"),$top:subset.length});
+   if(!r.ok)continue;for(const l of r.rows||[])if(subset.includes(l.ListingKey)&&l.StandardStatus==='Active'&&mlsCovered(l)&&mlsDisplayable(l)&&l.IDXParticipationYN!==false){mlsApplyAddressOptOut(l);out.push(publicListingDTO(l));}
+  }
+  return out;
+ }
+});
 
 /* Per-contact alert history and explicit note saving. This endpoint is private,
    verifies the lead owner, and returns a redacted DTO rather than saved search tokens,

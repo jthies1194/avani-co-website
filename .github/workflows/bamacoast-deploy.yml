@@ -64,6 +64,8 @@ jobs:
           node transactions-ledger-test.cjs
           node client-preview-test.cjs
           node client-preview-browser-test.cjs
+          node client-preview-browser-test.cjs --selected
+          node client-preview-specific-test.cjs
           node crm-contact-actions-test.cjs
           node closed-new-documents-test.cjs
           node tax-year-review-test.cjs

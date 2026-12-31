@@ -19,4 +19,11 @@ assert.match(html,/\?roster=1/);assert.match(server,/if\(req.query\?\.roster==='
 const ss=html.slice(html.indexOf('async function renderSearches(){'),html.indexOf('async function ssDelete('));
 assert.match(ss,/deliveryStatus/);assert.match(ss,/emails blocked/);assert.doesNotMatch(ss,/fetch\('\/api\/search',/);
 assert.match(server,/crmContactAlerts.deliveryState\(rec,leads/);
+assert.match(html,/data-lpignore="true" data-1p-ignore="true" data-bwignore="true"/);
+const searchCtx={currentAgent:{email:'broker@example.invalid'},ltQuery:'',document:{activeElement:null,getElementById:()=>null},ltFilter:v=>{searchCtx.ltQuery=v;}};
+vm.createContext(searchCtx);vm.runInContext(html.slice(html.indexOf('function crmGuardContactSearch('),html.indexOf('function ltFilter(')),searchCtx);
+const field={value:'broker@example.invalid',dataset:{},matches:()=>false};
+assert.equal(searchCtx.crmGuardContactSearch(field,{inputType:'insertReplacementText'}),true);assert.equal(field.value,'');
+field.value='broker@example.invalid';searchCtx.document.activeElement=field;searchCtx.crmContactSearchInput({currentTarget:field,isTrusted:true,inputType:'insertFromPaste'});assert.equal(searchCtx.ltQuery,'broker@example.invalid');
+assert.match(html,/#sec-today.on,#sec-leads.on,#sec-pipeline.on,#sec-growth-followups.on/);
 console.log('PASS listing-alert truthful status, no duplicate-creating pace action, sticky interaction button, compact contact hub and lightweight enrolled-contact roster.');

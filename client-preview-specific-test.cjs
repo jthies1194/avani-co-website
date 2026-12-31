@@ -1,0 +1,41 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const S=require('./client-preview-server'),P=require('./public/client-preview');
+const lead={id:'lead-a',name:'Example Buyer',email:'a@example.invalid',clientId:'client_1234567890123'};
+const account={id:lead.clientId,name:'Exact Client',email:lead.email,password_hash:'DO NOT SEND',favorites:['real-key','bad<script>'],saved_searches:[{label:'Bay view',city:'Daphne',beds:2,price:350000,secret:'DO NOT SEND'}]};
+const foreign={id:'client_1234567890124',name:'Other account',email:'b@example.invalid'},ls=[lead,{...lead,id:'dup'},{...lead,id:'mismatch',clientId:foreign.id}, {id:'unlinked',email:'b@example.invalid'}];
+assert.deepEqual(S.choices(ls,[account,foreign]),[{id:lead.id,name:account.name}]);
+assert.equal(S.validPair({...lead,email:'wrong@example.invalid'},account),false);
+assert.doesNotMatch(JSON.stringify(S.project(account)),/DO NOT SEND|password_hash|a@example/);
+const publicData=[{ListingKey:'real-key',StandardStatus:'Active',City:'Daphne',UnparsedAddress:'100 Synthetic Lane',ListPrice:300000},{ListingKey:'hidden',StandardStatus:'Active',UnparsedAddress:'No public display',InternetEntireListingDisplayYN:false}];
+const routes={},app={get:(p,f)=>routes[p]=f};let reads=0,writes=0;
+S.install({app,requireSession:async(req,res)=>{if(!req.role){res.status(401).json({error:'sign in'});return null;}return {role:req.role};},leads:async()=>{reads++;return ls;},accounts:async ids=>{reads++;return [account,foreign].filter(x=>ids.includes(x.id));},contact:async(s,id)=>{reads++;return ls.find(l=>l.id===id);},account:async id=>{reads++;return [account,foreign].find(x=>x.id===id);},inventory:async()=>{reads++;return publicData;}});
+async function call(route,role,id){let status=200,data;const res={set:()=>res,status:c=>{status=c;return res;},json:x=>{data=x;return res;}};await routes[route]({role,params:{id}},res);return {status,data};}
+(async()=>{
+ const endpoint='/api/crm/client-preview';assert.equal((await call(endpoint,null)).status,401);assert.equal((await call(endpoint,'agent')).status,403);assert.equal((await call(endpoint+'/:id','admin',lead.id)).status,403);assert.equal(reads,0);assert.equal((await call(endpoint,'broker')).data.choices.length,1);
+ assert.equal((await call(endpoint+'/:id','broker','mismatch')).status,404);
+ assert.equal((await call(endpoint+'/:id','broker','unlinked')).status,404);
+ const result=await call(endpoint+'/:id','broker',lead.id);assert.equal(result.status,200);assert.equal(result.data.account.name,account.name);assert.deepEqual(result.data.account.favorites,['real-key']);assert.doesNotMatch(JSON.stringify(result.data),/password|secret|DO NOT SEND|a@example.invalid/);
+ const rows=P.publicPreviewListings(publicData);assert.equal(rows.length,1);assert.equal(rows[0].ListingKey,'preview-0');assert.equal(rows[0].publicKey,'real-key');
+ const html=fs.readFileSync('public/index.html','utf8'),doc=P.makePreviewDocument(html,'https://bamacoast.com',rows,result.data.account);
+ assert.match(doc,/https:\/\/api.qrserver.com/);assert.match(doc,/referrer" content="no-referrer"/);assert.match(doc,/connect-src 'none'/);assert.match(doc,/CLIENT SNAPSHOT/);
+ assert.doesNotMatch(doc,/DO NOT SEND|password_hash.*DO NOT SEND|a@example.invalid/);
+ const win={addEventListener(){}},document={addEventListener(){}},ctx=vm.createContext({window:win,document,navigator:{},URL,Response,Map,encodeURIComponent,decodeURIComponent,console});
+ const accountData={name:'Exact Client',favorites:['preview-0'],savedSearches:result.data.account.savedSearches};
+ vm.runInContext('('+P.previewBootstrap.toString()+')('+JSON.stringify({origin:'https://bamacoast.com',listings:rows,account:accountData})+')',ctx);
+ assert.equal(win.bcPreviewListingUrl('preview-0'),'https://bamacoast.com/listing/real-key');assert.equal(win.bcPreviewListingUrl('preview-demo-1'),'');
+ assert.equal(win.localStorage.getItem('clientId'),'bc-preview-client');assert.equal(win.localStorage.getItem('clientToken'),'preview-only-not-a-credential');
+ const f=win.fetch,a=(await (await f('/api/client/bc-preview-client')).json()).client;assert.equal(a.name,'Exact Client');assert.deepEqual(a.favorites,['preview-0']);
+ assert.equal((await f('/api/client/bc-preview-client/favorites',{method:'POST',body:'{"favorites":[]}'})).status,403);
+ assert.equal((await f('/api/client/bc-preview-client/saved-searches',{method:'POST',body:'{"savedSearches":[]}'})).status,403);
+ assert.equal((await f('/api/client/'+lead.clientId)).status,404);assert.equal((await f('/api/client/'+lead.clientId+'/activity',{method:'POST'})).status,403);
+ assert.deepEqual((await (await f('/api/client/bc-preview-client')).json()).client,a);
+ assert.equal(writes,0);
+ const dto={ok:true,linked:true,shared:true,recentViewCount:3,phoneProvided:'PRIVATE',views:[{key:'private-listing-key',at:Date.now()}],listings:{'private-listing-key':{address:'Synthetic address',currentPrice:425000}}};
+ const activity=P.previewBrowsingSummary(dto);assert.equal(activity.rows.length,1);assert.match(activity.rows[0],/Synthetic address · \$425,000/);assert.match(activity.message,/3 distinct homes/);assert.doesNotMatch(JSON.stringify(activity),/private-listing-key|PRIVATE/);
+ const optedOut=P.previewBrowsingSummary({...dto,shared:false});assert.equal(optedOut.rows.length,0);assert.match(optedOut.message,/cannot be recovered/);
+ assert.equal(P.previewBrowsingSummary(null).rows.length,0);
+ assert.match(fs.readFileSync('public/client-preview.js','utf8'),/fetch\('\/api\/crm\/lead\/'\+encodeURIComponent\(id\)\+'\/browsing'/);
+
+ console.log('PASS broker-only exact linked account selection, private field projection, read-only saved homes/searches, dummy session, live public QR mapping and no real writes.');
+})().catch(e=>{console.error(e);process.exitCode=1;});
