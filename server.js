@@ -4453,6 +4453,59 @@ function pickPhoto(r) {
   return r.PhotoURL || r.ThumbnailURL || '';
 }
 
+// Authenticated official-ledger import: never serve private sold records publicly.
+const closedDealImport = require('./closed-deal-import');
+app.get('/api/crm/closed-listing-lookup', async (req,res) => {
+ const sess=await requireSession(req,res); if(!sess)return;
+ if(!isStaff(sess))return res.status(403).json({error:'Not permitted.'});
+ const parsed=closedDealImport.queryFilter(req.query.q);
+ if(!parsed)return res.status(400).json({error:'Enter a street number and street name.'});
+ try {
+   const result=await mlsQuery({filter:parsed.filter,top:40,count:false,dedupe:false,orderby:'CloseDate desc'});
+   if(!result.configured || !result.sources.some(s=>s.ok))return res.status(503).json({error:'Closed MLS records are temporarily unavailable. Manual entry is still available.'});
+   res.json({ok:true,matches:closedDealImport.matchingCandidates(result.value,parsed),partial:result.partial});
+ }catch(e){res.status(503).json({error:'Closed MLS records are temporarily unavailable.'});}
+});
+app.post('/api/crm/closed-deal-import', async (req,res)=>{
+ const sess=await requireSession(req,res); if(!sess)return;
+ if(!isStaff(sess))return res.status(403).json({error:'Not permitted.'});
+ if(!requireSupabase(res))return;
+ const input=req.body?.deal||{}, selected=req.body?.selected||{};
+ const key=String(selected.key||''), source=String(selected.source||'');
+ if(!key||key.length>128||!source||source.length>100||!input.agentId)return res.status(400).json({error:'Select a closed listing and an agent.'});
+ try {
+   const result=await mlsQuery({filter:"StandardStatus eq 'Closed' and ListingKey eq '"+closedDealImport.esc(key)+"'",top:10,count:false,dedupe:false});
+   if(!result.configured||!result.sources.some(s=>s.id===source&&s.ok))return res.status(503).json({error:'The original MLS source could not be verified. Nothing was added.'});
+   const verified=result.value.map(closedDealImport.candidate).find(x=>x&&x.key===key&&x.source===source);
+   if(!verified)return res.status(409).json({error:'The selected listing is no longer available as a verified closing. Search again.'});
+   if(verified.closeDate!==selected.closeDate||verified.price!==selected.price||verified.address!==selected.address)return res.status(409).json({error:'The source record changed. Search again and review the closing.'});
+   const {data:agent,error:agentError}=await supabase.from('agents').select('id,name').eq('id',input.agentId).maybeSingle();
+   if(agentError)throw agentError;
+   if(!agent)return res.status(400).json({error:'Agent not found.'});
+   let deal;
+   try{deal=closedDealImport.makeDeal(input,verified,agent);}catch(e){return res.status(400).json({error:e.message});}
+   const versions=new Map();
+   const read=async key=>{
+     const {data,error}=await supabase.from(KV_TABLE).select('value,updated_at').eq('key',key).maybeSingle();
+     if(error)throw error;
+     if(data&&(data.value===null||!data.updated_at))throw Error('Invalid ledger record');
+     versions.set(key,data?.updated_at);
+     return data?data.value:null;
+   };
+   const insert=async (key,value)=>{
+     const {error}=await supabase.from(KV_TABLE).insert({key,value,updated_at:new Date().toISOString()});
+     if(error&&error.code==='23505')return false;
+     if(error)throw error;return true;
+   };
+   const compareAndSwap=async (key,old,value)=>{
+     const {data,error}=await supabase.from(KV_TABLE).update({value,updated_at:new Date().toISOString()}).eq('key',key).eq('updated_at',versions.get(key)).select('key');
+     if(error)throw error;return !!data?.length;
+   };
+   const out=await closedDealImport.appendVerifiedDeal({read,insert,compareAndSwap,deal});
+   res.status(out.status).json(out.ok?{ok:true,id:deal.id}:{error:out.error});
+ }catch(e){console.error('[closed-deal-import]',e.message);res.status(503).json({error:'Could not confirm the ledger save. Refresh the ledger before retrying.'});}
+});
+
 app.get('/api/listing-lookup', async (req, res) => {
   const sess = await requireSession(req, res); if (!sess) return;
   const q = String(req.query.q || '').trim();
@@ -6157,6 +6210,8 @@ app.post('/api/alert-signup', async (req, res) => {
     criteria,
     source: 'quiz',
     consentAt: new Date().toISOString(),
+    closeMatches: b.closeMatches === true,
+    closeMatchesConsentAt: b.closeMatches === true ? new Date().toISOString() : null,
     consentIp: ip.slice(0, 45),
     lastSent: new Date().toISOString(),
     sentKeys: [],
@@ -6285,7 +6340,7 @@ app.get('/api/feed/:token', async (req, res) => {
   const rec = await getSetting(ptr.key);
   if (!rec) return res.status(404).json({ error: 'Not found.' });
   res.json({ ok: true, name: rec.name, pace: rec.pace,
-    label: searchLabel(rec.criteria), agentName: rec.agentName, brokerage: BROKERAGE_NAME });
+    label: searchLabel(rec.criteria), agentName: rec.agentName, brokerage: BROKERAGE_NAME, closeMatches: searchRecommendations.closeEnabled(rec), canChooseCloseMatches: searchRecommendations.hasConsent(rec) });
 });
 
 app.post('/api/feed/:token', async (req, res) => {
@@ -6293,14 +6348,16 @@ app.post('/api/feed/:token', async (req, res) => {
   if (!ptr || !ptr.key) return res.status(404).json({ error: 'Not found.' });
   const rec = await getSetting(ptr.key);
   if (!rec) return res.status(404).json({ error: 'Not found.' });
-  const pace = String((req.body || {}).pace || '');
-  if (!['instant','daily','weekly','paused'].includes(pace)) {
-    return res.status(400).json({ error: 'Unknown setting.' });
-  }
-  rec.pace = pace;
-  await setSetting(ptr.key, rec);
-  console.log(`[search] ${rec.email} set their own pace to ${pace}`);
-  res.json({ ok: true, pace });
+  const b=req.body||{}, changingPace=Object.hasOwn(b,'pace'), changingClose=Object.hasOwn(b,'closeMatches');
+  if(!changingPace&&!changingClose)return res.status(400).json({error:'Unknown setting.'});
+  if(changingPace&&!['instant','daily','weekly','paused'].includes(String(b.pace)))return res.status(400).json({error:'Unknown setting.'});
+  if(changingClose&&(typeof b.closeMatches!=='boolean'||!searchRecommendations.hasConsent(rec)))return res.status(400).json({error:'Close-match choice is unavailable for this search.'});
+  const updated={...rec};
+  if(changingPace)updated.pace=String(b.pace);
+  if(changingClose){updated.closeMatches=b.closeMatches;updated.closeMatchesConsentAt=b.closeMatches?new Date().toISOString():null;}
+  // Compare the exact previous record to avoid overwriting a simultaneous delivery checkpoint.
+  if(!await searchRecCAS(ptr.key,rec,updated))return res.status(409).json({error:'Your preferences changed. Refresh and try again.'});
+  res.json({ok:true,pace:updated.pace,closeMatches:searchRecommendations.closeEnabled(updated)});
 });
 
 /* ---------- follow-up sequences ----------
@@ -7079,7 +7136,7 @@ function listingCardHtml(r, origin, agentSlug) {
 }
 
 /* The whole email: greeting, cards, sign-off, address, unsubscribe. */
-function listingEmailHtml({ first, intro, rows, origin, agentName, agentSlug, unsub, more }) {
+function listingEmailHtml({ first, intro, rows, origin, agentName, agentSlug, unsub, more, alertLabels }) {
   const esc = t => String(t == null ? '' : t)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return `<!DOCTYPE html><html><body style="margin:0;padding:0;background:#FBFAF7">
@@ -7091,7 +7148,7 @@ function listingEmailHtml({ first, intro, rows, origin, agentName, agentSlug, un
     Hi ${esc(first)},</td></tr>
   ${intro ? `<tr><td style="font:400 15px/1.6 Arial,Helvetica,sans-serif;color:#141A3C;
     padding:0 0 20px">${esc(intro)}</td></tr>` : '<tr><td style="height:14px"></td></tr>'}
-  <tr><td>${rows.map(r => listingCardHtml(r, origin, agentSlug)).join('')}</td></tr>
+  <tr><td>${rows.map(r => (alertLabels&&Object.hasOwn(alertLabels,r.ListingKey)?'<div style="font:700 13px/1.5 Arial,Helvetica,sans-serif;color:#315464;padding:0 0 6px">'+esc(alertLabels[r.ListingKey])+'</div>':'')+listingCardHtml(r, origin, agentSlug)).join('')}</td></tr>
   ${more ? `<tr><td style="font:400 14px/1.6 Arial,Helvetica,sans-serif;color:#3D456B;
     padding:2px 0 16px">${esc(more)}</td></tr>` : ''}
   <tr><td style="font:400 14px/1.6 Arial,Helvetica,sans-serif;color:#141A3C;padding:6px 0 0">
@@ -7186,6 +7243,156 @@ function validPriceDrop(r,day){
  const at=Date.parse(r.PriceChangeTimestamp),since=Date.parse(day+'T00:00:00Z');
  return Number(r.ListPrice)>0&&Number(r.PreviousListPrice)>Number(r.ListPrice)&&Number.isFinite(at)&&at>=since&&at<=Date.now()+60000;
 }
+/* Consent-scoped first inventory and near-match alerts. Existing exact-only route
+   remains unchanged except for cross-history deduplication. */
+const searchRecommendations=require('./search-recommendations');
+async function searchRecRead(key){
+ const {data,error}=await supabase.from(KV_TABLE).select('value').eq('key',key).maybeSingle();
+ if(error)throw Error('Saved-search verification unavailable.');
+ return data?.value||null;
+}
+async function searchRecCAS(key,before,after){
+ // Avoid serializing up to hundreds of sent keys into the PostgREST query URL.
+ // Compare the read-back value, then use the row version for the conditional write.
+ const {data:prior,error:readError}=await supabase.from(KV_TABLE).select('value,updated_at').eq('key',key).maybeSingle();
+ if(readError||!prior||JSON.stringify(prior.value)!==JSON.stringify(before))return false;
+ const previous=Date.parse(prior.updated_at||'');
+ const updated_at=new Date(Math.max(Date.now(),Number.isFinite(previous)?previous+1:0)).toISOString();
+ let q=supabase.from(KV_TABLE).update({value:after,updated_at}).eq('key',key);
+ q=prior.updated_at==null?q.is('updated_at',null):q.eq('updated_at',prior.updated_at);
+ const {data,error}=await q.select('key').maybeSingle();
+ return !error&&!!data;
+}
+const searchRecFingerprint=rec=>JSON.stringify([rec.id,rec.leadId,rec.agentId,rec.email,rec.pace,rec.criteria||{},rec.consentAt||null,rec.closeMatches===true,rec.closeMatchesConsentAt||null]);
+const searchRecSame=(a,b)=>!!a&&!!b&&searchRecFingerprint(a)===searchRecFingerprint(b)&&
+ a.lastSent===b.lastSent&&a.lastCheckedAt===b.lastCheckedAt&&a.dropCheckedAt===b.dropCheckedAt&&a.initialInventoryDoneAt===b.initialInventoryDoneAt&&a.firstCloseInventoryCheckedAt===b.firstCloseInventoryCheckedAt&&JSON.stringify([a.sentKeys||[],a.sentDrops||[],a.sentRecommendedKeys||[]])===JSON.stringify([b.sentKeys||[],b.sentDrops||[],b.sentRecommendedKeys||[]]);
+async function searchRecRows(rec,kind,day){
+ const src=mlsSourceById('baldwin');if(!src)throw Error('Baldwin feed unavailable.');
+ const c=searchRecommendations.queryCriteria(rec.criteria||{},rec,true);
+ const time=kind==='current'?'':kind==='drop'?' and PriceChangeTimestamp ge '+day+'T00:00:00Z':' and OnMarketDate ge '+day;
+ const order=kind==='drop'?'PriceChangeTimestamp desc,ListingKey asc':'OnMarketDate desc,ListingKey asc';
+ const out=[];
+ for(let page=0;page<3;page++){
+  const q=await mlsFetchOne(src,{$filter:mlsWithCounty(searchFilter(c)+time),$orderby:order,$top:36,$skip:page*36});
+  if(!q.ok)throw Error('Baldwin listing check unavailable.');
+  if(!Array.isArray(q.rows))throw Error('Invalid listing response.');
+  out.push(...q.rows);
+  if(q.rows.length<36)break;
+ }
+ return out.filter(r=>r.StandardStatus==='Active'&&mlsCovered(r)&&mlsDisplayable(r)&&r.IDXParticipationYN!==false&&(kind!=='drop'||validPriceDrop(r,day))&&(kind!=='new'||Number.isFinite(Date.parse(r.OnMarketDate))&&Date.parse(r.OnMarketDate)>=Date.parse(day+'T00:00:00Z')));
+}
+async function searchRecProceed(row,rec,day,dropDay){
+ const S=searchRecommendations,now=Date.now(),initial=S.starterEligible(rec,now),close=S.closeEnabled(rec,now);
+ const firstClose=close&&!rec.firstCloseInventoryCheckedAt;
+ const slot=crypto.createHash('sha256').update(JSON.stringify([row.key,rec.lastSent||rec.createdAt,rec.lastCheckedAt||null,rec.dropCheckedAt||null])).digest('hex');
+ const claim='growthDispatch:search-v2:'+slot;
+ const cfg=crypto.createHash('sha256').update(searchRecFingerprint(rec)).digest('hex'),prior=await searchRecRead(claim);
+ const email=String(rec.email||'').trim().toLowerCase();
+ const stillAllowed=async()=>{
+  const current=await searchRecRead(row.key);if(!searchRecSame(current,rec)||current.pace==='paused'||!S.hasConsent(current))return false;
+  const leads=await crmLeadRows({role:'broker'});
+  if(leads.some(l=>(String(l.email||'').trim().toLowerCase()===email||l.id===rec.leadId)&&(l.unsubscribed||l.doNotContact)))return false;
+  if(rec.leadId){const l=await searchRecRead('lead:'+rec.leadId);if(!l||l.unsubscribed||l.doNotContact)return false;}
+  return true;
+ };
+ const checkpoint=async(meta)=>{
+  const after=await searchRecRead(row.key);if(!searchRecSame(after,rec))throw Error('Search changed after delivery; review checkpoint.');
+  const stamp=meta.at;
+  const oldKeys=Array.isArray(after.sentKeys)?after.sentKeys:[],oldDrops=Array.isArray(after.sentDrops)?after.sentDrops:[],oldClose=Array.isArray(after.sentRecommendedKeys)?after.sentRecommendedKeys:[];
+  const exact=meta.items.filter(x=>x.kind==='exact'&&(x.new===true||x.source!=='drop')).map(x=>x.key);
+  const drops=meta.items.filter(x=>x.kind==='exact'&&(x.drop===true||x.source==='drop')).map(x=>x.key+':'+x.price);
+  const near=meta.items.filter(x=>x.kind==='close');
+  const next={...after,lastCheckedAt:stamp,lastSent:meta.pendingNew?(rec.lastSent||rec.createdAt):stamp,dropCheckedAt:meta.pendingDrop?(rec.dropCheckedAt||rec.lastSent||rec.createdAt):stamp,
+    sentKeys:[...new Set([...oldKeys,...exact])].slice(-400),sentDrops:[...new Set([...oldDrops,...drops])].slice(-400),
+    sentRecommendedKeys:[...new Set([...oldClose,...near.map(x=>x.key)])].slice(-1000),
+    recommendationsHistory:[...(Array.isArray(after.recommendationsHistory)?after.recommendationsHistory:[]),...near.map(x=>({key:x.key,price:x.price,score:x.score,misses:x.misses,source:x.source,at:stamp}))].slice(-400)};
+  if(meta.initial)next.initialInventoryDoneAt=stamp;
+  if(meta.firstClose)next.firstCloseInventoryCheckedAt=stamp;
+  if(!await searchRecCAS(row.key,after,next))throw Error('Alert checkpoint could not be saved.');
+ };
+ // Stable claim spans changing inventory. If provider accepted but checkpoint failed,
+ // replay only its receipt, not the email; claimed/ambiguous holds require review.
+ if(prior){
+  if(prior.state!=='accepted'||prior.cfg!==cfg||!Array.isArray(prior.items)||!Number.isFinite(Date.parse(prior.at)))throw Error('Previous alert delivery needs review.');
+  await checkpoint(prior);return 0;
+ }
+ const seen=new Set([...(Array.isArray(rec.sentKeys)?rec.sentKeys:[]),...(Array.isArray(rec.sentRecommendedKeys)?rec.sentRecommendedKeys:[])]);
+ const seenDrops=new Set(Array.isArray(rec.sentDrops)?rec.sentDrops:[]);
+ const fresh=await searchRecRows(rec,'new',day);
+ const drops=await searchRecRows(rec,'drop',dropDay);
+ const startup=initial||firstClose?await searchRecRows(rec,'current',day):[];
+ const entries=[];
+ const add=(rows,source)=>{
+  for(const r of rows){
+   const match=S.classify(rec.criteria||{},rec,r);if(!match)continue;
+   if(source==='drop'&&(match.kind!=='exact'||seenDrops.has(r.ListingKey+':'+Number(r.ListPrice))))continue;
+   if(source!=='drop'&&seen.has(r.ListingKey))continue;
+   if(source==='startup'&&!initial&&match.kind!=='close')continue;
+   if(match.kind==='close'&&!close)continue;
+   entries.push({row:r,match,source});
+  }
+ };
+ add(fresh,'fresh');add(drops,'drop');add(startup,'startup');
+ const chosen=S.picked(entries);
+ let current=[];
+ if(chosen.length){
+  const src=mlsSourceById('baldwin'),c=S.queryCriteria(rec.criteria||{},rec,true),filter=chosen.map(x=>'ListingKey eq '+bboQuote(String(x.row.ListingKey))).join(' or ');
+  const check=await mlsFetchOne(src,{$filter:mlsWithCounty(searchFilter(c)+' and ('+filter+')'),$top:24});if(!check.ok)throw Error('Listings could not be rechecked.');
+  for(const x of chosen){
+   const r=check.rows.find(y=>String(y.ListingKey)===String(x.row.ListingKey));
+   const match=r&&S.classify(rec.criteria||{},rec,r);if(!r||!match||!mlsCovered(r)||!mlsDisplayable(r)||r.IDXParticipationYN===false)continue;
+   if(match.kind==='close'&&!close)continue;
+   if(x.source==='drop'&&(match.kind!=='exact'||Number(r.ListPrice)!==Number(x.row.ListPrice)||!validPriceDrop(r,dropDay)))continue;
+   if(x.source==='startup'&&!initial&&match.kind!=='close')continue;
+   // If facts changed to a close match, label the fresh verified facts, never the
+   // earlier match; exact first and cap near recommendations again after recheck.
+   mlsApplyAddressOptOut(r);current.push({row:r,match,source:x.source});
+  }
+  current=S.picked(current);
+ }
+ if(!await stillAllowed())return 0;
+ const items=current.map(x=>{
+  const key=x.row.ListingKey,price=Number(x.row.ListPrice);
+  return {key,price,kind:x.match.kind,score:x.match.score,misses:x.match.misses,source:x.source,
+   new:x.match.kind==='exact'&&entries.some(y=>y.source==='fresh'&&y.row.ListingKey===key),
+   drop:x.match.kind==='exact'&&validPriceDrop(x.row,dropDay)&&entries.some(y=>y.source==='drop'&&y.row.ListingKey===key&&Number(y.row.ListPrice)===price)};
+ });
+ const meta={cfg,at:new Date().toISOString(),initial,firstClose,
+  pendingNew:entries.some(x=>x.source==='fresh'&&x.match.kind==='exact'&&!items.some(y=>y.key===x.row.ListingKey&&y.kind==='exact')),
+  pendingDrop:entries.some(x=>x.source==='drop'&&!items.some(y=>y.key===x.row.ListingKey&&y.drop)),
+  items};
+ if(!current.length){await checkpoint(meta);return 0;} // No empty or "no matches" messages.
+ if(!mailer)throw Error('Email sender unavailable.');
+ const legacySig=crypto.createHash('sha256').update(JSON.stringify([row.key,current.map(x=>[String(x.row.ListingKey),Number(x.row.ListPrice)]).sort()])).digest('hex');
+ const legacy=await searchRecRead('growthDispatch:search:'+legacySig);
+ if(legacy?.state==='claimed'||legacy?.state==='needsReview')throw Error('Earlier alert delivery needs review.');
+ if(legacy?.state==='accepted'){
+  // A legacy receipt is exact-only; do not fabricate a close classification.
+  if(meta.items.some(x=>x.kind==='close'))throw Error('Earlier listing alert needs review.');
+  await checkpoint({...meta,at:Number.isFinite(Date.parse(legacy.at))?legacy.at:meta.at});return 0;
+ }
+ const link=PUBLIC_ORIGIN+'/?feed='+searchToken(rec.id),agent=String(rec.agentName||BROKERAGE_NAME);
+ const someClose=current.some(x=>x.match.kind==='close'),someExact=current.some(x=>x.match.kind==='exact');
+ const heading=someClose?(someExact?'Exact matches and clearly labeled close alternatives for your search.':'Close alternatives for your search, with the differing feature labeled. These are not exact matches.'):initial?'Available homes matching your saved preferences.':'New or recently reduced homes matching your saved preferences.';
+ const lines=current.map(x=>{const r=x.row;return S.recommendationLabel(x.match,x.row)+'\n$'+Number(r.ListPrice).toLocaleString('en-US')+' — '+(r.UnparsedAddress||'Address on request')+(r.City?', '+r.City:'')+'\n'+listingCredit(r)+'\n'+PUBLIC_ORIGIN+'/?listing='+encodeURIComponent(r.ListingKey);}).join('\n\n');
+ const text='Hi '+(String(rec.name||'').split(' ')[0]||'there')+',\n\n'+heading+'\n\n'+lines+'\n\nReply if you would like help.\n'+agent+'\n'+BROKERAGE_NAME+'\n'+BROKERAGE_PHONE+'\n'+BROKERAGE_ADDRESS+'\n\n'+GROWTH_IDX_CREDIT+'\n'+GROWTH_ACCURACY+'\n\nManage or stop these alerts: '+link;
+ if(!growthCheckTemplate(heading)||!text.includes(GROWTH_ACCURACY)||!text.includes(BROKERAGE_ADDRESS)||!text.includes(link))throw Error('Alert preflight failed.');
+ const labels=Object.fromEntries(current.map(x=>[x.row.ListingKey,S.recommendationLabel(x.match,x.row)]));
+ const html=listingEmailHtml({first:String(rec.name||'').split(' ')[0]||'there',intro:heading+' '+GROWTH_IDX_CREDIT+' '+GROWTH_ACCURACY,rows:current.map(x=>x.row),origin:PUBLIC_ORIGIN,agentName:agent,agentSlug:slugify(agent),unsub:link,more:'',alertLabels:labels});
+ // Recheck consent, suppression, pace and configuration immediately before claim.
+ if(!await stillAllowed())return 0;
+ if(!await growthReserve(claim,meta))throw Error('Alert dispatch already reserved.');
+ // If recipient changes preferences after reservation, retain a reviewable claim and do not send.
+ if(!await stillAllowed()){await setSetting(claim,{...meta,state:'needsReview',at:new Date().toISOString()});return 0;}
+ try{
+  const info=await mailer.sendMail({to:rec.email,subject:someClose?'Homes to consider for your saved search':initial?'Available homes matching your saved search':'New homes matching your saved search',html,text});
+  if(!Array.isArray(info?.accepted)||!info.accepted.some(x=>String(x).trim().toLowerCase()===email))throw Error('Provider acceptance not confirmed.');
+ }catch(e){await setSetting(claim,{...meta,state:'needsReview',at:new Date().toISOString()});throw Error('Alert delivery needs review.');}
+ const receipt={...meta,state:'accepted',at:new Date().toISOString()};
+ if(!await setSetting(claim,receipt))throw Error('Delivery accepted; receipt needs review.');
+ await checkpoint(receipt);
+ return 1;
+}
 async function searchAlertPass({keyFilter,origin,why}){
  let feeds=0,checked=0,skipped=0,errors=0;
  try{
@@ -7201,7 +7408,16 @@ async function searchAlertPass({keyFilter,origin,why}){
    searchInFlight.add(row.key);
    try{
     const day=new Date(since).toISOString().slice(0,10),seen=Array.isArray(rec.sentKeys)?rec.sentKeys:[],dropSeen=Array.isArray(rec.sentDrops)?rec.sentDrops:[];
-    const fresh=(await searchVerifiedRows(rec.criteria||{},day,'new')).filter(r=>r.ListingKey&&!seen.includes(r.ListingKey));
+    // Complete any accepted starter/recommendation checkpoint before using the old
+    // exact worker, including when the one-time startup window has elapsed.
+    const v2Slot=crypto.createHash('sha256').update(JSON.stringify([row.key,rec.lastSent||rec.createdAt,rec.lastCheckedAt||null,rec.dropCheckedAt||null])).digest('hex');
+    const priorV2=await searchRecRead('growthDispatch:search-v2:'+v2Slot);
+    if(priorV2||searchRecommendations.starterEligible(rec)||searchRecommendations.closeEnabled(rec)){
+      const dropDay=new Date(Math.max(Date.parse(rec.dropCheckedAt||rec.lastSent||rec.createdAt)||since,Date.now()-30*DAY)).toISOString().slice(0,10);
+      feeds+=await searchRecProceed(row,rec,day,dropDay);continue;
+    }
+    const nearSeen=Array.isArray(rec.sentRecommendedKeys)?rec.sentRecommendedKeys:[];
+    const fresh=(await searchVerifiedRows(rec.criteria||{},day,'new')).filter(r=>r.ListingKey&&!seen.includes(r.ListingKey)&&!nearSeen.includes(r.ListingKey));
     let drops=[],dropOk=true,dropDay=day;
     if(rec.consentAt){dropDay=new Date(Math.max(Date.parse(rec.dropCheckedAt||rec.lastSent||rec.createdAt)||since,Date.now()-30*DAY)).toISOString().slice(0,10);
      try{drops=(await searchVerifiedRows(rec.criteria||{},dropDay,'drop')).filter(r=>r.ListingKey&&!dropSeen.includes(r.ListingKey+':'+Number(r.ListPrice)));}catch{dropOk=false;errors++;}
@@ -10072,6 +10288,113 @@ app.get('/api/crm/leads', async (req,res) => {
   const sess=await requireSession(req,res); if(!sess)return;
   if(sess.role==='admin')return res.status(403).json({error:'Not permitted.'});
   try { res.json({leads:await crmLeadRows(sess)}); } catch(e){res.status(500).json({error:'Could not load leads.'});}
+});
+/* Per-contact alert history and explicit note saving. This endpoint is private,
+   verifies the lead owner, and returns a redacted DTO rather than saved search tokens,
+   addresses of contacts, consent IPs or unrelated records. */
+const crmContactAlerts=require('./crm-contact-alerts');
+async function crmContactRecord(sess,id){
+ if(typeof id!=='string'||!id||id.length>150||/[\x00-\x1f]/.test(id))return null;
+ const {data,error}=await supabase.from(KV_TABLE).select('key,value,updated_at').eq('key','lead:'+id).maybeSingle();
+ if(error)throw Error('Could not verify contact.');
+ return data&&data.value&&String(data.value.id)===id&&crmContactAlerts.mayAccess(sess,data.value)?data:null;
+}
+app.get('/api/crm/lead/:id/alerts',async(req,res)=>{
+ const sess=await requireSession(req,res);if(!sess)return;
+ if(!['broker','agent'].includes(sess.role))return res.status(403).json({error:'Not permitted.'});
+ try{
+  const row=await crmContactRecord(sess,req.params.id);if(!row)return res.status(404).json({error:'Contact not available.'});
+  const lead=row.value,scope=sess.role==='broker'?'savedSearch:%':'savedSearch:'+sess.agentId+':%';
+  const lookups=[['leadId',String(lead.id)]];
+  if(lead.email){const original=String(lead.email).trim(),normalized=original.toLowerCase();
+   if(normalized)lookups.push(['email',normalized]);if(original!==normalized)lookups.push(['email',original]);}
+  const searchRows=new Map();
+  for(const [field,value] of lookups){
+   for(let offset=0;;offset+=100){
+    const r=await supabase.from(KV_TABLE).select('key,value').like('key',scope).eq('value->>'+field,value).order('key').range(offset,offset+99);
+    if(r.error)throw Error('Could not load saved alerts.');
+    for(const record of r.data||[])if(crmContactAlerts.visibleSearch(sess,record,lead))searchRows.set(record.key,record);
+    if((r.data||[]).length<100)break;
+   }
+  }
+  const alerts=[...searchRows.values()].map(x=>crmContactAlerts.shapeSearch(x.value));
+  let followUp=null;
+  if(lead.drip?.campaignId){
+    const id=String(lead.drip.campaignId),done=Array.isArray(lead.drip.done)?lead.drip.done:[];
+    followUp={name:id.startsWith('pbdef:')?'Buyer or seller follow-up':id,status:lead.drip.stopped?'stopped':'running',completed:done.length,total:null,pendingReminders:(Array.isArray(lead.drip.reminders)?lead.drip.reminders:[]).filter(x=>x&&!x.completedAt).length,next:null};
+    try{
+      const list=await readCampaignSetting('settings:dripCampaigns',[]);
+      const camp=await campaignById(id,Array.isArray(list)?list:[]);
+      if(camp){
+        followUp.name=String(camp.name||id);
+        if(!lead.drip.stopped&&camp.paused)followUp.status='paused';
+        const steps=Array.isArray(camp.steps)?camp.steps:[];
+        followUp.total=steps.length;
+        const step=steps.find(x=>!done.includes(x.id));
+        if(step)followUp.next={type:String(step.type||''),day:Number(step.day)||0,subject:String(step.subject||'').slice(0,160)};
+      }
+    }catch(e){followUp.status=lead.drip.stopped?'stopped':'unknown';}
+  }
+  // Existing worker stores only recent listing keys and price-drop keys, not immutable
+  // email copies or per-listing send dates. Resolve a bounded set against current public
+  // Baldwin IDX; missing/withheld records remain references, never fabricated addresses.
+  const keys=[...new Set(alerts.flatMap(a=>[...a.newListings.slice(0,12),...a.priceReductions.slice(0,12),...a.recommendations.slice(0,12)].map(x=>x.key)))].slice(0,24);
+  const listings={};let lookupState=keys.length?'unavailable':'not-needed';
+  const src=mlsSourceById('baldwin');
+  if(keys.length&&src)try{
+    const filter=keys.map(k=>'ListingKey eq '+bboQuote(k)).join(' or ');
+    const result=await mlsFetchOne(src,{$filter:mlsWithCounty(ACTIVE_ONLY+' and ('+filter+')'),$top:24});
+    if(result.ok){
+      lookupState='ready';
+      for(const r of result.rows){const k=String(r.ListingKey||'');if(!keys.includes(k)||r.StandardStatus!=='Active'||!mlsCovered(r)||!mlsDisplayable(r)||r.IDXParticipationYN===false)continue;
+       mlsApplyAddressOptOut(r);listings[k]={address:r._addressWithheld?'Address withheld':String(r.UnparsedAddress||'Address on request'),city:String(r.City||''),currentPrice:Number(r.ListPrice)||null};
+      }
+    }
+  }catch(e){}
+  res.set('Cache-Control','no-store');
+  // Recheck current ownership after external listing reads.
+  if(!await crmContactRecord(sess,req.params.id))return res.status(404).json({error:'Contact no longer available.'});
+  res.json({ok:true,alerts,listings,lookupState,followUp});
+ }catch(e){res.status(503).json({error:'Could not load saved alerts. Please retry.'});}
+});
+// Explicit private preview: no queue, send, consent changes or history writes.
+app.get('/api/crm/lead/:id/alerts/preview',async(req,res)=>{
+ const sess=await requireSession(req,res);if(!sess)return;
+ if(!['broker','agent'].includes(sess.role))return res.status(403).json({error:'Not permitted.'});
+ try{
+  const row=await crmContactRecord(sess,req.params.id);if(!row)return res.status(404).json({error:'Contact not available.'});
+  const searchId=String(req.query.searchId||'');if(!searchId||searchId.length>150)return res.status(400).json({error:'Select a saved alert.'});
+  const scope=sess.role==='broker'?'savedSearch:%':'savedSearch:'+sess.agentId+':%';
+  const {data,error}=await supabase.from(KV_TABLE).select('key,value').like('key',scope).eq('value->>id',searchId);
+  if(error)throw Error('Saved alert is unavailable.');
+  const selected=(data||[]).filter(x=>crmContactAlerts.visibleSearch(sess,x,row.value));
+  if(selected.length!==1)return res.status(404).json({error:'Saved alert is not available.'});
+  const rec=selected[0].value,c=rec.criteria||{},S=searchRecommendations;
+  const raw=await searchRecRows(rec,'current',new Date().toISOString().slice(0,10));
+  const items=raw.map(r=>({row:r,match:S.classify(c,rec,r),source:'startup'})).filter(x=>x.match);
+  const picked=S.picked(items);
+  const seen=new Set([...(Array.isArray(rec.sentKeys)?rec.sentKeys:[]),...(Array.isArray(rec.sentRecommendedKeys)?rec.sentRecommendedKeys:[])]);
+  for(const d of Array.isArray(rec.sentDrops)?rec.sentDrops:[]){if(typeof d==='string')seen.add(d.slice(0,d.lastIndexOf(':')));}
+  if(!await crmContactRecord(sess,req.params.id))return res.status(404).json({error:'Contact no longer available.'});
+  const results=picked.map(({row:r,match})=>{mlsApplyAddressOptOut(r);return {key:String(r.ListingKey),kind:match.kind,label:S.recommendationLabel(match,r),score:match.score,misses:match.misses,address:r._addressWithheld?'Address withheld':String(r.UnparsedAddress||'Address on request'),city:String(r.City||''),price:Number(r.ListPrice),beds:Number(r.BedroomsTotal)||null,baths:Number(r.BathroomsTotalInteger)||null,previouslyRecorded:seen.has(String(r.ListingKey))};});
+  res.set('Cache-Control','no-store');res.json({ok:true,results,closeMatchesEnabled:S.closeEnabled(rec),previewOnly:true});
+ }catch(e){res.status(503).json({error:'Could not verify current options. Please retry.'});}
+});
+app.post('/api/crm/lead/:id/note',async(req,res)=>{
+ const sess=await requireSession(req,res);if(!sess)return;
+ if(!['broker','agent'].includes(sess.role))return res.status(403).json({error:'Not permitted.'});
+ try{
+  const row=await crmContactRecord(sess,req.params.id);if(!row)return res.status(404).json({error:'Contact not available.'});
+  if(row.value.relationship?.mergeInto)return res.status(409).json({error:'Edit the primary contact instead.'});
+  const next=crmContactAlerts.notePatch(row.value,req.body?.notes,req.body?.expected);
+  if(next.notes===String(row.value.notes||''))return res.json({ok:true,notes:next.notes});
+  let q=supabase.from(KV_TABLE).update({value:next,updated_at:new Date().toISOString()}).eq('key',row.key);
+  q=row.updated_at==null?q.is('updated_at',null):q.eq('updated_at',row.updated_at);
+  const {data,error}=await q.select('key').maybeSingle();
+  if(error)throw Error('Could not save note.');
+  if(!data)return res.status(409).json({error:'Contact changed while saving. Your draft is retained; try again.'});
+  res.json({ok:true,notes:next.notes});
+ }catch(e){res.status(e.status===400||e.status===409?e.status:503).json({error:e.status===400||e.status===409?e.message:'Could not save note. Please retry.'});}
 });
 /* Daily growth drafts: approved Baldwin public IDX only, no outbound sends.
    Keep only public listing IDs in short-lived memory; existing list pages re-read MLS. */

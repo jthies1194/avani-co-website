@@ -42,6 +42,10 @@ jobs:
           node approved-relocation-tag-edit-test.cjs
           node verified-reel-tags-test.cjs
           node --test facebook-foley-schedule-test.cjs
+          node --check server.js
+          node crm-contact-alerts-test.cjs
+          node search-recommendations-test.cjs
+          node closed-deal-import-test.cjs
   release:
     needs: tests
     environment: bamacoast-production

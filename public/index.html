@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v476">
+<meta name="build" content="index-v477">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -3740,6 +3740,24 @@ html,body{overflow-x:hidden;overflow-x:clip}
 .new-contact-inbox.nci-clear{border-left-color:#5b8e7d;background:#f1f7f4;border-color:#c7decf;padding:9px 13px}
 @media(max-width:600px){.new-contact-inbox{padding:11px;margin-bottom:10px}.new-contact-inbox .nci-title{font-size:17px}}
 </style>
+<style>
+.crm-contact-alerts{background:#eef6f4;color:#173d48;border:1px solid #c0dcd5;border-radius:9px;padding:12px;margin:8px 0 12px;overflow-wrap:anywhere}
+.crm-contact-alerts .ca-title{font-size:15px;font-weight:800;margin:0 0 8px}
+.crm-contact-alerts .ca-card{border-top:1px solid #cbded9;padding:9px 0}
+.crm-contact-alerts .ca-card:first-of-type{border-top:0}
+.crm-contact-alerts .ca-meta{font-size:12px;line-height:1.5;margin:4px 0;color:#35565c}
+.crm-contact-alerts .ca-criteria{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+.crm-contact-alerts .ca-chip{border-radius:6px;background:#fff;padding:5px 7px;border:1px solid #d1e4df;font-size:12px;font-weight:600;color:#173d48}
+.crm-contact-alerts .ca-history{margin:8px 0;padding-left:17px;line-height:1.5;font-size:12px}
+.crm-contact-alerts .ca-history a{font-weight:700;color:#175f6a;text-decoration:underline}
+.crm-contact-alerts .ca-status{font-weight:800;font-size:14px;color:#206d56}
+.crm-contact-alerts .ca-status.paused{color:#815b16}
+.crm-note-editor{margin:8px 0}.crm-note-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:7px}
+.crm-note-editor textarea{box-sizing:border-box;width:100%;min-height:60px;resize:vertical}
+.crm-note-status{font-size:12px;color:var(--driftwood);overflow-wrap:anywhere}
+.crm-note-status.saved{color:#167248;font-weight:700}.crm-note-status.error{color:#ad2929;font-weight:700}
+.crm-note-editor .btn-sm[disabled]{opacity:.55;cursor:default}
+</style>
 <div id="crm-hub-nav" aria-label="Workspace sections"></div>
 
 <div id="sec-today" class="crm-sec"></div>
@@ -6853,7 +6871,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v476';
+window.BUILD = 'index-v477';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -7217,9 +7235,10 @@ showToast("Back to your broker view.");
 /* New-contact inbox: role-scoped live lead data, independent of the slower dashboard.
    Never persist contact data or mark a lead contacted simply because it was viewed. */
 let nciEpoch=0, nciRequest=0, nciIdentity='', nciLeadIds=new Set(), nciDetail=false;
+const crmNoteDrafts=new Map(), crmAlertPreviewCache=new Map();
 function nciWho(){return document.getElementById('view-crm')?.classList.contains('active')&&canSeeLeads()&&!brokerIdentity&&currentAgent?.id?String(currentAgent.id)+':'+currentAgent.role:'';}
 function newContactInboxReset(){
-  nciEpoch++;nciRequest++;nciIdentity='';nciLeadIds=new Set();nciDetail=false;
+  nciEpoch++;nciRequest++;nciIdentity='';nciLeadIds=new Set();nciDetail=false;crmNoteDrafts.clear();crmAlertPreviewCache.clear();
   const el=document.getElementById('new-contact-inbox');if(el){el.replaceChildren();el.hidden=true;el.classList.remove('nci-clear');}
 }
 function nciDate(value){
@@ -7291,6 +7310,172 @@ function newContactInboxOpen(id){
   showCrmSection('sec-leads');
   // The fresh lead inbox is authorized; reuse only the current session's cache.
   if(window.__leadCacheEpoch===nciEpoch&&Array.isArray(window.__leadsRaw)&&window.__leadsRaw.some(l=>String(l.id)===id)) loadLeads({reuse:true});
+}
+/* Direct contact details: explicit, notes-only persistence and read-only alert history. */
+function crmNoteEditorHtml(l){
+ const id=String(l.id),saved=String(l.notes||''),draft=crmNoteDrafts.get(id),val=draft?draft.text:saved,expected=draft?draft.expected:saved;
+ return `<div class="crm-note-editor" data-note-lead="${escapeHtml(id)}" data-note-original="${encodeURIComponent(expected)}">
+ <textarea class="lt-note crm-note-input" aria-label="Contact note" rows="3" placeholder="Enter a note…" oninput="crmLeadNoteDraft(this)">
+${escapeHtml(val)}</textarea>
+ <div class="crm-note-actions"><button type="button" class="btn-sm primary" onclick="crmSaveLeadNote(this)" ${val===expected?'disabled':''}>Save note</button>
+ <button type="button" class="btn-sm" onclick="crmDiscardLeadNote(this)" ${val===expected?'hidden':''}>Discard draft</button>
+ <span class="crm-note-status" role="status" aria-live="polite">${val===expected?'Saved notes': 'Unsaved changes'}</span></div></div>`;
+}
+function crmLeadNoteDraft(input){
+ const editor=input.closest('[data-note-lead]');if(!editor)return;
+ const id=editor.dataset.noteLead,expected=decodeURIComponent(editor.dataset.noteOriginal||''),text=input.value;
+ if(text===expected)crmNoteDrafts.delete(id);else crmNoteDrafts.set(id,{text,expected});
+ const [save,discard]=editor.querySelectorAll('button');save.disabled=text===expected;discard.hidden=text===expected;
+ const status=editor.querySelector('.crm-note-status');status.className='crm-note-status';status.textContent=text===expected?'Saved notes':'Unsaved changes';
+}
+function crmDiscardLeadNote(button){
+ const e=button.closest('[data-note-lead]'),id=e?.dataset.noteLead;if(!id)return;
+ const l=DASH_LEADS.find(x=>String(x.id)===id);
+ if(!l)return;
+ crmNoteDrafts.delete(id);e.dataset.noteOriginal=encodeURIComponent(String(l.notes||''));e.querySelector('textarea').value=String(l.notes||'');crmLeadNoteDraft(e.querySelector('textarea'));
+}
+async function crmSaveLeadNote(button){
+ if(!nciWho()||previewing())return;
+ const e=button.closest('[data-note-lead]'),input=e?.querySelector('textarea'),status=e?.querySelector('.crm-note-status');
+ if(!e||!input||!status)return;
+ const id=e.dataset.noteLead,expected=decodeURIComponent(e.dataset.noteOriginal||''),notes=input.value,epoch=nciEpoch,identity=nciWho();
+ if(!DASH_LEADS.some(l=>String(l.id)===id)||notes===expected)return;
+ crmNoteDrafts.set(id,{text:notes,expected});
+ button.disabled=true;input.disabled=true;status.className='crm-note-status';status.textContent='Saving…';
+ try{
+  const r=await fetch('/api/crm/lead/'+encodeURIComponent(id)+'/note',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({notes,expected})});
+  const data=await r.json();if(!r.ok||data.ok!==true||data.notes!==notes)throw Error(data.error||'Note was not saved.');
+  if(epoch!==nciEpoch||identity!==nciWho())return;
+  for(const rows of [DASH_LEADS,window.__leadsRaw||[]]){const l=rows.find(x=>String(x.id)===id);if(l)l.notes=notes;}
+  crmNoteDrafts.delete(id);
+  document.querySelectorAll('[data-note-lead]').forEach(other=>{
+   if(other.dataset.noteLead!==id)return;
+   const textarea=other.querySelector('textarea');if(!textarea)return;
+   other.dataset.noteOriginal=encodeURIComponent(notes);textarea.value=notes;textarea.disabled=false;
+   const [save,discard]=other.querySelectorAll('button');save.disabled=true;discard.hidden=true;
+   const t=other.querySelector('.crm-note-status');t.className='crm-note-status saved';t.textContent='Saved ✓';
+  });
+ }catch(err){
+  if(epoch!==nciEpoch||identity!==nciWho())return;
+  const live=[...document.querySelectorAll('[data-note-lead]')].find(x=>x.dataset.noteLead===id&&x.isConnected)||e;
+  const t=live.querySelector('.crm-note-status');t.className='crm-note-status error';t.textContent=err.message+' Your draft is retained.';
+  live.querySelector('textarea').disabled=false;live.querySelector('button').disabled=false;
+  if(e!==live){input.disabled=false;button.disabled=false;}
+ }
+}
+async function crmRecordListingSent(btn){
+ if(!nciWho()||previewing()||!confirm('Confirm you actually sent the listing to this contact. Record this contact now?'))return;
+ const id=btn.dataset.recordListingLead;
+ if(!DASH_LEADS.some(l=>String(l.id)===id))return;
+ btn.disabled=true;
+ if(await ltTouch(id,'sent a listing (agent confirmed)')){btn.textContent='Contact recorded ✓';}
+ else{btn.disabled=false;showToast('Could not record contact; please retry.');}
+}
+function crmAlertCriteria(c){
+ const list=[];const v=c||{};const towns=Array.isArray(v.cities)&&v.cities.length?v.cities.join(', '):v.city;
+ if(towns)list.push('Areas: '+towns);
+ if(v.type)list.push('Property: '+v.type);
+ if(v.beds)list.push(v.beds+'+ bedrooms');if(v.baths)list.push(v.baths+'+ baths');
+ if(v.minPrice)list.push('From $'+Number(v.minPrice).toLocaleString());
+ if(v.maxPrice)list.push('Up to $'+Number(v.maxPrice).toLocaleString());
+ const flags={waterfront:'Waterfront',view:'View',pool:'Pool',noHoa:'No HOA',newConstruction:'New construction'};
+ Object.entries(flags).forEach(([k,label])=>{if(v[k]===true)list.push(label);});
+ const nums={garage:'Garage spaces minimum',stories:'Stories minimum',acres:'Acres minimum',sqft:'Sq ft minimum',maxSqft:'Sq ft maximum',yearBuilt:'Built after',maxHoa:'Maximum HOA'};
+ Object.entries(nums).forEach(([k,label])=>{if(v[k])list.push(label+': '+v[k]);});
+ return list;
+}
+function crmAlertDate(s){
+ if(!s||!Number.isFinite(Date.parse(s)))return 'Not yet recorded';
+ return new Date(s).toLocaleString('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' CT';
+}
+function crmPreviewRender(host,d){
+ host.replaceChildren(nciText('p','Current preview only. Nothing sent or changed. '+(d.closeMatchesEnabled?'Buyer opted in to labeled close matches.':'Close options are for your review; this buyer has not opted in to automatic close-match emails.'),'ca-meta'));
+ if(!d.results.length){host.append(nciText('p','No verified current or close options within firm limits.','ca-meta'));return;}
+ const ul=document.createElement('ul');ul.className='ca-history';
+ for(const item of d.results){
+  const li=document.createElement('li');li.append(nciText('strong',String(item.label||'Listing option')),document.createElement('br'));
+  const link=nciText('a',String(item.address||'Address on request'));link.href='/listing/'+encodeURIComponent(item.key);link.target='_blank';link.rel='noopener noreferrer';
+  li.append(link,document.createTextNode(' · $'+Number(item.price).toLocaleString()+(item.beds?' · '+item.beds+' beds':'')+(item.previouslyRecorded?' · Previously recorded as sent':'')));ul.append(li);
+ }
+ host.append(ul);
+}
+async function crmPreviewLeadOptions(host,id,searchId,button){
+ if(!nciWho()||previewing()||!host||!host.isConnected)return;
+ const identity=nciWho(),epoch=nciEpoch,key=id+'|'+searchId;
+ const request={state:'loading',at:Date.now()};crmAlertPreviewCache.set(key,request);
+ const same=()=>identity===nciWho()&&epoch===nciEpoch&&crmAlertPreviewCache.get(key)===request;
+ function currentHosts(){return [...document.querySelectorAll('.ca-preview')].filter(x=>x.dataset.previewKey===key&&x.isConnected);}
+ function paint(){if(!same())return;for(const h of currentHosts()){
+   const b=h.previousElementSibling;if(b)b.disabled=request.state==='loading';
+   if(request.state==='ready')crmPreviewRender(h,request.data);
+   else h.replaceChildren(nciText('p',request.state==='loading'?'Checking current eligible listings…':'Could not verify current listings. Try again.','ca-meta'));
+ }}
+ paint();
+ try{
+  const r=await fetch('/api/crm/lead/'+encodeURIComponent(id)+'/alerts/preview?searchId='+encodeURIComponent(searchId),{cache:'no-store'});
+  const d=await r.json();if(!r.ok||d.ok!==true||d.previewOnly!==true||!Array.isArray(d.results))throw Error(d.error||'Preview unavailable');
+  if(!same())return;request.state='ready';request.data=d;request.at=Date.now();paint();
+ }catch(err){if(same()){request.state='error';paint();}}
+}
+async function crmLoadLeadAlerts(host,id){
+ if(!host)return;
+ if(!nciWho()||previewing()){host.textContent='Exit preview to review the actual alerts.';return;}
+ const identity=nciWho(),epoch=nciEpoch;
+ host.replaceChildren(nciText('p','Loading saved alerts…','ca-meta'));
+ const valid=()=>host.isConnected&&identity===nciWho()&&epoch===nciEpoch;
+ try{
+  const r=await fetch('/api/crm/lead/'+encodeURIComponent(id)+'/alerts',{cache:'no-store'});
+  const data=await r.json();if(!r.ok||data.ok!==true||!Array.isArray(data.alerts))throw Error(data.error||'Unable to load alerts.');
+  if(!valid())return;
+  host.replaceChildren();
+  const head=nciText('h3',data.alerts.length?data.alerts.length+' saved '+(data.alerts.length===1?'alert':'alerts'):'No saved listing alerts','ca-title');
+  host.appendChild(head);
+  if(!data.alerts.length)host.appendChild(nciText('p','No alert is set up for this contact. Nothing has been scheduled by the saved-search system.','ca-meta'));
+  const follow=document.createElement('div');follow.className='ca-card';
+  if(data.followUp){const f=data.followUp;
+   follow.append(nciText('strong','Follow-up: '+f.name),
+    nciText('p','Status: '+f.status+' · '+f.completed+(f.total!==null?' of '+f.total:'')+' steps recorded · '+f.pendingReminders+' reminders pending','ca-meta'));
+   if(f.next)follow.append(nciText('p','Next pending step: '+(f.next.type==='task'?'Personal contact reminder':f.next.type==='email'?'Email':'Follow-up')+(f.next.subject?' · '+f.next.subject:'')+' (plan day '+f.next.day+')','ca-meta'));
+  }else follow.append(nciText('p','No follow-up sequence recorded.','ca-meta'));
+  host.appendChild(follow);
+  const paces={instant:'As it happens',daily:'Daily digest',weekly:'Weekly',paused:'Paused',unknown:'Frequency unknown'};
+  for(const a of data.alerts){
+   const el=document.createElement('article');el.className='ca-card';
+   el.append(nciText('div',a.pace==='paused'?'Paused':a.pace==='unknown'?'Status unknown':'Active · '+paces[a.pace], 'ca-status'+(a.pace==='paused'?' paused':'')));
+   const tags=document.createElement('div');tags.className='ca-criteria';
+   for(const t of crmAlertCriteria(a.criteria))tags.appendChild(nciText('span',t,'ca-chip'));
+   if(tags.childElementCount===0)tags.appendChild(nciText('span','No specific filters','ca-chip'));
+   el.append(tags,nciText('p','Last checked: '+crmAlertDate(a.lastCheckedAt),'ca-meta'));
+   if(a.id){const preview=nciText('button','Preview current homes','btn-sm');preview.type='button';const results=document.createElement('div');results.className='ca-preview';const k=id+'|'+a.id;results.dataset.previewKey=k;
+    preview.onclick=()=>crmPreviewLeadOptions(results,id,a.id,preview);el.append(preview,results);
+    const saved=crmAlertPreviewCache.get(k);if(saved&&Date.now()-saved.at<120000){if(saved.state==='ready')crmPreviewRender(results,saved.data);else if(saved.state==='loading'){preview.disabled=true;results.append(nciText('p','Checking current eligible listings…','ca-meta'));}}}
+
+   const news=Array.isArray(a.newListings)?a.newListings:[],drops=Array.isArray(a.priceReductions)?a.priceReductions:[],recs=Array.isArray(a.recommendations)?a.recommendations:[];
+   el.append(nciText('p',news.length+' new listing'+(news.length===1?'':'s')+' · '+drops.length+' price reduction'+(drops.length===1?'':'s')+' · '+recs.length+' close match'+(recs.length===1?'':'es')+' recorded as sent','ca-title'));
+   el.append(nciText('p',a.closeMatches?'Close-match emails: enabled by buyer':'Close-match emails: not opted in','ca-meta'));
+   if(a.initialInventoryDoneAt)el.append(nciText('p','Initial inventory checked: '+crmAlertDate(a.initialInventoryDoneAt),'ca-meta'));
+   if(!news.length&&!drops.length&&!recs.length)el.append(nciText('p','No property emails recorded for this alert yet. An active alert is not proof of delivery.','ca-meta'));
+   function hist(items,kind){
+    if(!items.length)return;
+    function list(rows){const ul=document.createElement('ul');ul.className='ca-history';for(const item of rows){
+      const li=document.createElement('li'),p=data.listings?.[item.key];
+      if(p){const link=nciText('a',p.address+(p.city?' · '+p.city:''));link.href='/listing/'+encodeURIComponent(item.key);link.target='_blank';link.rel='noopener noreferrer';li.append(link);if(p.currentPrice)li.append(document.createTextNode(' · Current $'+Number(p.currentPrice).toLocaleString()));}
+      else li.append(nciText('span','Listing reference '+String(item.key)+' (current listing details not verified)'));
+      if(kind==='Price reduction'&&item.price)li.append(document.createTextNode(' · recorded reduced price $'+Number(item.price).toLocaleString()));
+      if(kind==='Close match'){if(item.price)li.append(document.createTextNode(' · recorded price $'+Number(item.price).toLocaleString()));if(item.misses?.length)li.append(document.createTextNode(' · Differs: '+item.misses.join(', ')));if(item.at)li.append(document.createTextNode(' · recorded '+crmAlertDate(item.at)));}
+      ul.append(li);
+     }return ul;}
+    el.append(nciText('strong',kind==='New listing'?'Recorded new listings':kind==='Price reduction'?'Recorded price reductions':'Recorded close matches'),list(items.slice(0,12)));
+    if(items.length>12){const d=document.createElement('details');d.append(nciText('summary','View '+(items.length-12)+' earlier references'),list(items.slice(12)));el.append(d);}
+   }
+   hist(news,'New listing');hist(drops,'Price reduction');hist(recs,'Close match');
+   if(news.length||drops.length||recs.length)el.append(nciText('p','The saved-search log records listing references (up to 400 of each type), not original email copies or dates per property. Current prices may have changed.','ca-meta'));
+   host.append(el);
+  }
+ }catch(err){
+  if(!valid())return;host.replaceChildren(nciText('p','Could not check listing alerts. No status inferred.','ca-meta'));
+  const b=nciText('button','Retry','btn-sm');b.type='button';b.onclick=()=>crmLoadLeadAlerts(host,id);host.append(b);
+ }
 }
 function unlockCRM(){
 if(!brokerIdentity) saveAgentSession(currentAgent);
@@ -7905,8 +8090,10 @@ tbody.innerHTML =
          <div id="assign-save-${l.id}" style="display:${pendingAssignments[l.id]!==undefined?'block':'none'}">
            <button class="btn-sm" onclick="saveLeadAgent('${l.id}')">Save &amp; notify</button></div>`
       : `<div class="lc-agent">${escapeHtml(agentName(l.assignedAgentId))}</div>`}
-    <input class="notes-input" value="${escapeHtml(l.notes||'')}"
-      onchange="updateNotes('${l.id}',this.value)" placeholder="Add a note...">
+    ${crmNoteEditorHtml(l)}
+    <details class="crm-contact-alerts" data-contact-alerts="${escapeHtml(String(l.id))}" ontoggle="if(this.open)crmLoadLeadAlerts(this.querySelector('.ca-content'),this.dataset.contactAlerts)">
+      <summary>Listing alert details</summary><div class="ca-content"></div>
+    </details>
     <div class="lc-acts">
       ${l.clientId ? `<button onclick="openClientActivityModal('${l.clientId}')" title="What they have been looking at">\u25c9</button>` : ''}
       <button onclick="openTransferLead('${l.id}')" title="Pass to another agent">\u21c4</button>
@@ -9184,6 +9371,7 @@ el.innerHTML = mk('all','All agents')
 function cdSelectTab(id){ cdTab = id; renderCdTabs(); renderCdContent(); }
 
 function renderCdContent(){
+clearCdImport();
 const el = document.getElementById('cd-content');
 if(!el) return;
 if(cdTab === 'all') el.innerHTML = viewAllAgents();
@@ -9254,6 +9442,65 @@ return `<tr style="border-top:1px solid var(--line);">
 }).join('')}</table></div>` : '<p style="font-size:12.5px; color:var(--driftwood);">No closed deals logged for this year yet.</p>');
 }
 
+let cdImportedClosing=null, cdLookupVersion=0, cdImportBusy=false;
+function clearCdImport(){
+  cdImportedClosing=null; ++cdLookupVersion;
+  const results=document.getElementById('cd-import-results');
+  if(results)results.replaceChildren();
+  const status=document.getElementById('cd-import-status');
+  if(status)status.textContent='';
+}
+function editClosedDealAddress(){
+  const selected=cdImportedClosing;
+  clearCdImport();
+  if(selected){
+    document.getElementById('cd-price').value='';
+    document.getElementById('cd-date').value='';
+    for(const id of ['cd-pct','cd-gci','cd-listamt','cd-listpct','cd-buyamt','cd-buypct'])document.getElementById(id).value='';
+    gciEditedManually.cd=false;
+    document.getElementById('cd-import-status').textContent='Address changed. Search again or enter the actual closing figures manually.';
+  }
+}
+async function lookupClosedDeal(){
+  const address=document.getElementById('cd-address'), results=document.getElementById('cd-import-results'), status=document.getElementById('cd-import-status');
+  if(!address||!results||!status)return;
+  editClosedDealAddress(); const version=cdLookupVersion;
+  status.textContent='Finding closed MLS sales…';
+  try{
+    const r=await fetch('/api/crm/closed-listing-lookup?q='+encodeURIComponent(address.value.trim()));
+    const d=await r.json();
+    if(version!==cdLookupVersion||!address.isConnected)return;
+    if(!r.ok||!d.ok){status.textContent=d.error||'Closed listing lookup unavailable.';return;}
+    status.textContent=(d.partial?'Some MLS sources are unavailable. ':'')+(d.matches.length?'Select the exact property, unit and closing date.':'No verified closed sale matched. Check the unit/address or enter the deal manually.');
+    for(const m of d.matches){
+      const button=document.createElement('button');
+      button.type='button';button.className='btn-sm';button.style.cssText='display:block;text-align:left;width:100%;margin:5px 0;white-space:normal;';
+      button.textContent=m.address+' | '+fmtMoney(m.price)+' | Closed '+m.closeDate+' | MLS '+m.listingId+' ('+m.sourceLabel+')';
+      button.onclick=()=>{
+        if(version!==cdLookupVersion)return;
+        if(document.getElementById('cd-gci').value!==''&&!confirm('Replace the current sale information and clear the existing commission fields?'))return;
+        cdImportedClosing=m;
+        address.value=m.address;
+        document.getElementById('cd-price').value=m.price;
+        document.getElementById('cd-date').value=m.closeDate;
+        for(const id of ['cd-pct','cd-gci','cd-listamt','cd-listpct','cd-buyamt','cd-buypct'])document.getElementById(id).value='';
+        gciEditedManually.cd=false;
+        results.replaceChildren();
+        status.textContent='Selected: MLS '+m.listingId+' ('+m.sourceLabel+'), closed '+m.closeDate+' at '+fmtMoney(m.price)+'. Enter the actual commission and transaction side from your closing statement. Nothing is saved yet.';
+      };
+      results.appendChild(button);
+    }
+  }catch(e){
+    if(version===cdLookupVersion&&address.isConnected)status.textContent='Closed listing lookup unavailable. You can still enter this deal manually.';
+  }
+}
+function openClosedDealImport(){
+  if(!isAdminOrOwner())return;
+  cdTab='agent:'+currentAgent.id;
+  showCrmSection('sec-commissions');
+  setTimeout(()=>document.getElementById('cd-address')?.focus(),350);
+}
+
 function viewAgent(agentId){
 const agent = cdData.agents.find(a=>a.id===agentId) || {name:'Agent'};
 const r = computeAgentYear(agentId, cdYear);
@@ -9312,7 +9559,7 @@ gciEditedManually['cd'] = false; refEditedManually = false;
 setTimeout(()=>{ try{ pickSide(''); }catch(e){} }, 20);
 html += `<h4 style="margin:20px 0 8px; font-size:13px;">Log a closed deal (official)</h4>
 <div class="setup-grid">
-<input id="cd-address" placeholder="Property address">
+<div style="grid-column:1/-1;"><div class="field-label">Import a closed sale from MLS by address (optional)</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;"><input id="cd-address" placeholder="Street address, including unit if applicable" style="flex:1;min-width:180px;" oninput="editClosedDealAddress()"><button class="btn-sm" type="button" onclick="lookupClosedDeal()">Search closed listings</button></div><div id="cd-import-status" role="status" style="font-size:12px;line-height:1.45;padding:6px 0;"></div><div id="cd-import-results"></div></div>
 <input id="cd-price" type="number" placeholder="Sale price ($)" oninput="calcGci('cd')" onchange="calcGci('cd')">
 <input id="cd-date" type="date">
 <input id="cd-pct" type="number" step="0.01" placeholder="Commission % (e.g. 3)" oninput="calcGci('cd')" onchange="calcGci('cd')">
@@ -9633,7 +9880,8 @@ const closeDate = document.getElementById('cd-date').value;
 const gci = document.getElementById('cd-gci').value;
 if(!address || !price || !closeDate || !gci){ showToast("Fill in all fields."); return; }
 const agent = cdData.agents.find(a=>a.id===agentId);
-const list = await storeGet('settings:closedDeals') || [];
+const selected = cdImportedClosing;
+if(cdImportBusy)return;
 const refName = (document.getElementById('cd-refname')||{}).value || '';
 const refAmt  = (document.getElementById('cd-refamt')||{}).value || '';
 const refDate = (document.getElementById('cd-refdate')||{}).value || '';
@@ -9656,7 +9904,7 @@ if((parseFloat(refAmt) > 0 || refName.trim()) && !refW9){
 }
 const refNotes= (document.getElementById('cd-refnotes')||{}).value || '';
 const dealNotes=(document.getElementById('cd-notes')||{}).value || '';
-list.push({ id:'deal_'+Date.now(), address, price, closeDate, gci, commission:gci,
+const newDeal = { id:'deal_'+Date.now(), address, price, closeDate, gci, commission:gci,
 referralTo: refName.trim(), referralAmount: refAmt, referralDate: refDate, referralW9: refW9,
 side: (document.getElementById('cd-side')||{}).value || '',
 listSideAmount: (document.getElementById('cd-listamt')||{}).value || '',
@@ -9669,11 +9917,29 @@ titleCompany: ((document.getElementById('cd-title')||{}).value || '').trim(),
 financing: (document.getElementById('cd-financing')||{}).value || '',
 referralType: refType, referralPct: refPct, referralDirection: refDir,
 referralEin: refEin.trim(), referralNotes: refNotes.trim(), notes: dealNotes.trim(),
-agentId, agentName: agent?agent.name:'', source:'broker' });
-await storeSet('settings:closedDeals', list);
-resetDealForm('cd');
-showToast("Added to the official ledger.");
-loadClosedDeals();
+agentId, agentName: agent?agent.name:'', source:'broker' };
+cdImportBusy=true;
+try {
+  if(selected){
+    const r=await fetch('/api/crm/closed-deal-import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({deal:newDeal,selected})});
+    const d=await r.json();
+    if(!r.ok||!d.ok){showToast(d.error||'Could not confirm ledger save. Refresh before retrying.');return;}
+  }else{
+    const r=await fetch('/api/kv/'+encodeURIComponent('settings:closedDeals'));
+    const data=await r.json();
+    if(!r.ok){showToast('Could not load ledger. Nothing was added.');return;}
+    const list=data.missing===true?[]:data.value;
+    if(!Array.isArray(list)){showToast('Could not load ledger. Nothing was added.');return;}
+    list.push(newDeal);
+    if(!await storeSet('settings:closedDeals',list)){showToast('Could not confirm ledger save. Refresh before retrying.');return;}
+  }
+  resetDealForm('cd');
+  clearCdImport();
+  cdYear=Number(closeDate.slice(0,4));
+  showToast("Added to the official ledger.");
+  loadClosedDeals();
+}catch(e){showToast('Could not confirm ledger save. Refresh before retrying.');}
+finally{cdImportBusy=false;}
 }
 
 async function submitAgentDeal(){
@@ -13556,6 +13822,7 @@ function dealDetailHtml(d){
     <div class="dd-col">
       <div class="dd-h">How this was calculated</div>
       ${row('Sale price', money(d.price))}
+      ${d.mlsSource ? row('Imported MLS record',escapeHtml(d.mlsSource.sourceLabel)+' • MLS '+escapeHtml(d.mlsSource.listingId)+' • '+escapeHtml(d.mlsSource.closeDate)+' • '+fmtMoney(d.mlsSource.price)) : ''}
       ${d.side==='both' ? row('List side', money(d.listSideAmount)) + row('Buy side', money(d.buySideAmount)) : ''}
       ${row('Gross commission', money(c.gci))}
       ${c.refOut ? row('Less referral paid', '\u2212 ' + money(c.refOut)) : ''}
@@ -22266,6 +22533,7 @@ async function renderPipelineSection(){
           </button>`).join('')}
       </div>
       <button class="btn-sm primary" onclick="plOpen()">+ Add a deal</button>
+      ${isAdminOrOwner()?'<button class="btn-sm" onclick="openClosedDealImport()">Import a closed MLS deal to commissions</button>':''}
     </div></div>
 
     <div class="card" style="margin-top:14px"><div style="padding:18px">
@@ -25432,6 +25700,7 @@ async function ssCreate(){
 async function maybeOpenFeedPrefs(){
   const t = new URLSearchParams(location.search).get('feed');
   if(!t) return false;
+  if(!/^[0-9a-f]{24}$/i.test(t))return false;
   document.querySelectorAll('#view-site > *, #view-crm').forEach(el => {
     if(el.id !== 'feedv') el.style.display = 'none';
   });
@@ -25464,6 +25733,11 @@ async function maybeOpenFeedPrefs(){
         <button class="fv-opt ${d.pace===v?'on':''}" id="fv-${v}"
           onclick="feedSet('${escapeHtml(t)}','${v}')">
           ${l}<small>${s}</small></button>`).join('')}
+      ${d.canChooseCloseMatches?`<label style="display:flex;align-items:flex-start;gap:8px;margin:16px 0 8px;font-size:14px">
+        <input id="fv-close-matches" type="checkbox" ${d.closeMatches?'checked':''} onchange="feedCloseSet('${t}',this)">
+        <span><strong>Include close matches</strong><br><small>When exact matches are scarce, show alternatives with
+        one clearly identified feature difference. Your location, budget, minimum bedrooms, property type and
+        HOA restrictions stay firm.</small></span></label>`:''}
       <div style="font-size:12.5px;color:#5A6288;margin-top:14px;line-height:1.55">
         Changed instantly, no login needed. If you would rather talk to a person,
         ${escapeHtml(d.agentName || 'we')} can be reached on 251-229-3216.
@@ -25472,25 +25746,29 @@ async function maybeOpenFeedPrefs(){
   return true;
 }
 
-async function feedSet(token, pace){
-  try{
-    const r = await fetch('/api/feed/' + encodeURIComponent(token), {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ pace }),
-    });
-    if(!r.ok) return;
-    document.querySelectorAll('.fv-opt').forEach(b => b.classList.remove('on'));
-    const el = document.getElementById('fv-' + pace);
-    if(el) el.classList.add('on');
-    const note = document.createElement('div');
-    note.style.cssText = 'margin-top:16px;font-size:14px;color:#2E8C5A;font-weight:600';
-    note.textContent = pace === 'paused' ? 'Stopped. Nothing more will come.' : 'Saved.';
-    const card = document.querySelector('.fv-card');
-    const old = card.querySelector('[data-saved]');
-    if(old) old.remove();
-    note.setAttribute('data-saved','1');
-    card.appendChild(note);
-  }catch(e){}
+function feedStatus(text,ok){
+ const card=document.querySelector('.fv-card');if(!card)return;
+ const old=card.querySelector('[data-saved]');if(old)old.remove();
+ const note=document.createElement('div');note.style.cssText='margin-top:16px;font-size:14px;font-weight:600;color:'+(ok?'#2E8C5A':'#9c2727');
+ note.textContent=text;note.setAttribute('data-saved','1');note.setAttribute('role','status');card.appendChild(note);
+}
+async function feedUpdate(token,patch){
+ const r=await fetch('/api/feed/'+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(patch)});
+ const d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw Error(d.error||'Could not save your preference.');return d;
+}
+async function feedSet(token,pace){
+ try{
+  const d=await feedUpdate(token,{pace});
+  document.querySelectorAll('.fv-opt').forEach(b=>b.classList.remove('on'));
+  const el=document.getElementById('fv-'+d.pace);if(el)el.classList.add('on');
+  feedStatus(d.pace==='paused'?'Stopped. Nothing more will come.':'Saved.',true);
+ }catch(e){feedStatus(e.message,false);}
+}
+async function feedCloseSet(token,box){
+ const wanted=box.checked;box.disabled=true;
+ try{const d=await feedUpdate(token,{closeMatches:wanted});box.checked=d.closeMatches===true;feedStatus('Saved.',true);}
+ catch(e){box.checked=!wanted;feedStatus(e.message,false);}
+ finally{box.disabled=false;}
 }
 
 document.addEventListener('DOMContentLoaded', () => { try{ maybeOpenFeedPrefs(); }catch(e){} });
@@ -25625,13 +25903,13 @@ function lcVideo(l){
     <span class="go">\u2192</span></button>`;
 }
 
-function lcRunning(l){
+function lcRunning(l,omitAlerts=false){
   const bits = [];
 
   // a listing feed, and how often
   const feed = (typeof ssList !== 'undefined' ? ssList : [])
     .find(x => (x.email || '').toLowerCase() === (l.email || '').toLowerCase() && l.email);
-  if(feed){
+  if(feed&&!omitAlerts){
     const PACE = { instant:'as it happens', daily:'daily', weekly:'weekly', paused:'paused' };
     bits.push(feed.pace === 'paused'
       ? `<span class="off">Listing alerts paused</span>`
@@ -25652,6 +25930,7 @@ function lcRunning(l){
 
   if(l.unsubscribed) bits.push(`<span class="no">Unsubscribed — do not email</span>`);
 
+  if(!bits.length&&omitAlerts)return '<span class="off">No follow-up sequence running</span>';
   if(!bits.length){
     bits.push(`<button class="lc-setup" onclick="event.stopPropagation();lcStartFeed('${l.id}')">
       <span class="i">✈</span>
@@ -29769,6 +30048,13 @@ function qzRenderContact(body, total){
          a condition of any purchase. I can reply STOP to end texts, and every email carries an
          unsubscribe link.</label>
      </div>
+     ${qzPath==='buy'?`<div class="qz-consent">
+       <input type="checkbox" id="qz-close-matches">
+       <label for="qz-close-matches"><strong>Also show me close matches.</strong> If there are not enough exact matches,
+         email me clearly labeled alternatives that differ on no more than one feature such as waterfront, pool,
+         view, new construction, or garage. My selected areas, property type, price limit, bedrooms, bathrooms and
+         HOA restrictions remain firm. I can switch this off from my alert settings.</label>
+     </div>`:''}
      <p id="qz-submit-error" role="alert" style="color:#9c2727;line-height:1.5" hidden></p>
      <div class="qz-nav">
        <button class="qz-back" id="qz-contact-back" onclick="qzBack()">\u2190 Back</button>
@@ -29846,7 +30132,7 @@ async function qzPost(url, payload){
   finally { clearTimeout(timer); }
 }
 function qzFreezeContact(){
-  for(const id of ['qz-name','qz-email','qz-phone','qz-consent','qz-contact-back',...qzPresetFields.map(f=>'qz-preset-'+f.key)]){
+  for(const id of ['qz-name','qz-email','qz-phone','qz-consent','qz-close-matches','qz-contact-back',...qzPresetFields.map(f=>'qz-preset-'+f.key)]){
     const el=document.getElementById(id); if(el) el.disabled=true;
   }
 }
@@ -29882,7 +30168,7 @@ async function qzSend(){
       const ref=typeof getAgentReferral==='function'?getAgentReferral():null;
       if(ref&&ref.id){lead.referredBy=ref.name;lead.referredById=ref.id;}
       const proof=qzRandomHex();
-      qzPending={lead,proof,criteria:qzCriteria(),agentSlug:ref?.slug||'',pace:qzA.timeline==='now'?'instant':'daily'};
+      qzPending={lead,proof,criteria:qzCriteria(),agentSlug:ref?.slug||'',pace:qzA.timeline==='now'?'instant':'daily',closeMatches:document.getElementById('qz-close-matches')?.checked===true};
       qzFreezeContact();
       // An unavailable roster must not keep a qualified visitor's request from being saved.
       let timer;
@@ -29900,7 +30186,7 @@ async function qzSend(){
     if(lead.type==='buyer'){
       const d=await qzPost('/api/alert-signup',{
         name:lead.name,email:lead.email,phone:lead.phone,consent:true,leadId:lead.id,
-        agentSlug:p.agentSlug,pace:p.pace,criteria:p.criteria,quizSubmission:p.proof
+        agentSlug:p.agentSlug,pace:p.pace,criteria:p.criteria,quizSubmission:p.proof,closeMatches:p.closeMatches===true
       });
       if(d&&typeof d.searchId==='string'&&d.searchId){alertReady=true;alertLabel=d.label||'';}
     }
@@ -31570,9 +31856,15 @@ async function ltPanelInner(id){
        <div class="lt-facts">${facts.map(escapeHtml).join('<br>')}</div>` : ''}
      ${l.message ? `<div class="lt-facts" style="font-style:italic">${escapeHtml(String(l.message).slice(0,300))}</div>` : ''}
 
+     <div class="lt-lab">Listing alerts &amp; delivery history</div>
+     <section class="crm-contact-alerts" aria-label="Listing alerts and delivery history"><div class="ca-content"></div></section>
+     <div class="lt-lab">Follow-up</div>
+     <div id="lt-running">${(typeof lcRunning === 'function') ? lcRunning(l,true) : ''}</div>
+     <select class="lt-sel" id="lt-seq" onchange="ltStartSeq('${l.id}', this.value)">
+       <option value="">Put them on a sequence\u2026</option>
+     </select>
      <div class="lt-lab">Notes</div>
-     <textarea class="lt-note" rows="2" placeholder="Prefers evenings\u2026"
-       onchange="updateNotes('${l.id}', this.value)">${escapeHtml(l.notes||'')}</textarea>
+     ${crmNoteEditorHtml(l)}
 
      <!-- ⚠ Documents on the PERSON, not only on a deal. A signed disclosure, a
           pre-approval letter or a photo of an ID arrives long before anybody is a
@@ -31580,12 +31872,6 @@ async function ltPanelInner(id){
           only be attached to a deal, so it lived in somebody's email instead. -->
      <div class="lt-lab">Paperwork</div>
      <div id="lt-docs-${l.id}"></div>
-
-     <div class="lt-lab">Running now</div>
-     <div id="lt-running">${(typeof lcRunning === 'function') ? lcRunning(l) : ''}</div>
-     <select class="lt-sel" id="lt-seq" onchange="ltStartSeq('${l.id}', this.value)">
-       <option value="">Put them on a sequence\u2026</option>
-     </select>
 
      <div class="lt-lab">Send them</div>
      <div class="lt-stack">
@@ -31639,6 +31925,7 @@ async function ltPanelInner(id){
          onclick="deleteLead('${l.id}')">Delete this lead</button>
      </div>`;
 
+  crmLoadLeadAlerts(host.querySelector(".ca-content"),String(l.id));
   ltFillSequences(l);
 
   /* ⚠ Painted after the panel exists. The uploader is markup; the list behind it
@@ -31917,7 +32204,7 @@ function ltPickListing(key, leadId){
   /* \u26a0 The recipient goes in RAW. encodeURIComponent escapes @ to %40, which is wrong
      in a mailto: and enough to make some handlers open with an empty To field.
      Subject and body still need encoding; the address does not. */
-  if(window.ltTouch && leadId) window.ltTouch(leadId, 'sent a listing');
+  // Preparing a link or external email draft is not a send or first contact.
   window.__ltMailto = 'mailto:' + String(l.email || '').trim()
     + '?subject=' + encodeURIComponent('One I thought you would want to see')
     + '&body=' + encodeURIComponent(`Hi${l.name ? ' ' + String(l.name).split(' ')[0] : ''},\n\n`
@@ -31929,6 +32216,8 @@ function ltPickListing(key, leadId){
        <button class="btn-sm" onclick="cmaCopy('${escapeHtml(url)}')">Copy the link</button>
        <button class="btn-sm primary" onclick="if(window.__ltMailto) window.location.href=window.__ltMailto">Open in email</button>
        <button class="btn-sm" onclick="ltSendListings('${escapeHtml(leadId)}')">Pick another</button>
+       <button class="btn-sm" data-record-listing-lead="${escapeHtml(String(leadId))}" onclick="crmRecordListingSent(this)">Record contact after sending</button>
+       <p style="font-size:12px">Choose Record contact only after you have actually sent this yourself.</p>
      </div>
      <p class="cma-fine">The page carries the listing-office credit and your agent link.</p>`;
 }
