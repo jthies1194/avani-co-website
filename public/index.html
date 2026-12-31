@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v477">
+<meta name="build" content="index-v478">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -6871,7 +6871,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v477';
+window.BUILD = 'index-v478';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -7312,6 +7312,16 @@ function newContactInboxOpen(id){
   if(window.__leadCacheEpoch===nciEpoch&&Array.isArray(window.__leadsRaw)&&window.__leadsRaw.some(l=>String(l.id)===id)) loadLeads({reuse:true});
 }
 /* Direct contact details: explicit, notes-only persistence and read-only alert history. */
+
+function quizContactOriginHtml(l){
+ const c=quizOriginCampaign(l.campaign),rep=quizRepresentation(l);
+ const origin=t=>{if(!t)return 'Unknown';const k=t.utm_source;return (k==='direct'?'Direct / no referrer available':k==='unknown'?'Unknown':k.charAt(0).toUpperCase()+k.slice(1))+(t.utm_campaign?' · '+t.utm_campaign:'')+(t.utm_content?' · '+t.utm_content:'')+(t.landedOn?' · '+t.landedOn:'');};
+ const label={'working':'Working with another agent','not-working':'Not currently working with an agent','unsure':'Unsure','prefer-not':'Prefer not to answer','unknown':'Not recorded'}[rep];
+ const hold=quizRepresentationHold(l);
+ return '<div class="lt-facts" style="margin:7px 0"><b>Lead origin</b><br>First touch: '+escapeHtml(origin(c?.first))+'<br>Last recorded touch: '+escapeHtml(origin(c?.last))+'</div>'+
+ (l.type==='buyer'||l.source==='quiz-buyer'?'<div class="lt-facts" style="margin:7px 0"><b>Agent relationship:</b> '+escapeHtml(label)+(hold?'<div role="status" style="color:#815b16;font-weight:700">Review required before personalized outreach. Requested listing alerts remain available.</div>':'')+'</div>':'');
+}
+
 function crmNoteEditorHtml(l){
  const id=String(l.id),saved=String(l.notes||''),draft=crmNoteDrafts.get(id),val=draft?draft.text:saved,expected=draft?draft.expected:saved;
  return `<div class="crm-note-editor" data-note-lead="${escapeHtml(id)}" data-note-original="${encodeURIComponent(expected)}">
@@ -8090,6 +8100,7 @@ tbody.innerHTML =
          <div id="assign-save-${l.id}" style="display:${pendingAssignments[l.id]!==undefined?'block':'none'}">
            <button class="btn-sm" onclick="saveLeadAgent('${l.id}')">Save &amp; notify</button></div>`
       : `<div class="lc-agent">${escapeHtml(agentName(l.assignedAgentId))}</div>`}
+    ${quizContactOriginHtml(l)}
     ${crmNoteEditorHtml(l)}
     <details class="crm-contact-alerts" data-contact-alerts="${escapeHtml(String(l.id))}" ontoggle="if(this.open)crmLoadLeadAlerts(this.querySelector('.ca-content'),this.dataset.contactAlerts)">
       <summary>Listing alert details</summary><div class="ca-content"></div>
@@ -8236,7 +8247,7 @@ loadLeads();
    and read by nothing. This is the first code anywhere that acts on it. */
 async function ltAutoSequence(lead){
   try{
-    if(!lead || !lead.id) return null;
+    if(!lead || !lead.id || quizRepresentationHold(lead)) return null;
     if(lead.drip && lead.drip.campaignId && !lead.drip.stopped) return null;  // already on one
     if(lead.unsubscribed||lead.newsletterOnly) return null;
     let list = [];
@@ -14817,6 +14828,31 @@ function fixHeaderForProfile(){
    Stored beside the agent referral and stamped onto every lead created from then
    on. There is no way to reconstruct this after the fact: a visit that arrived
    untagged is gone. That is why this exists before the reporting that uses it. */
+
+/* Quiz origin deliberately preserves only campaign labels, platform and public path.
+   Legacy click-id values/referrer URLs are never displayed or copied to quiz records. */
+function quizOriginTouch(o){
+ if(!o||typeof o!=='object')return null;
+ const label=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_. -]{0,119}$/.test(x)&&!/[A-Za-z0-9]{40,}/.test(x)?x:'';
+ const host=(()=>{try{return new URL(o.referrer).hostname.toLowerCase().replace(/^www\./,'');}catch(e){return ''}})();
+ const aliases=h=>{h=String(h||'').toLowerCase();for(const k of ['facebook','instagram','tiktok','youtube','pinterest','linkedin','google','bing','chatgpt'])if(h===k||h===k+'.com'||h.endsWith('.'+k+'.com'))return k;return h==='youtu.be'?'youtube':h==='fb.com'||h==='fb.me'?'facebook':h;};
+ let source=aliases(label(o.utm_source));
+ if(!source||source==='direct'){source=host&&!/(^|\.)bamacoast\.com$/.test(host)?aliases(host):o.fbclid?'facebook':o.gclid?'google':o.ttclid?'tiktok':o.msclkid?'bing':o.li_fat_id?'linkedin':source;}
+ if(!source)source='unknown';
+ if(!/^[a-z0-9][a-z0-9_.-]{0,119}$/.test(source))source='unknown';
+ let path=String(o.landedOn||'').split(/[?#]/)[0];
+ if(!/^\/(?:[A-Za-z0-9_./-]{0,199})$/.test(path)||path.startsWith('//')||/\b(?:unsub|claim|reset|feedv)\b/i.test(path))path='';
+ // Only paths intentionally published on this website. Avoid arbitrary tokens/IDs.
+ if(path!=='/'&&!/^\/(?:listing|list|discover|insights|search|instagram|blog|home)(?:\/[A-Za-z0-9_./-]+)?$/.test(path))path='';
+ const out={utm_source:source,landedOn:path};
+ for(const k of ['utm_medium','utm_campaign','utm_content']){const val=label(o[k]);if(val)out[k]=val;}
+ if(typeof o.at==='string'&&Number.isFinite(Date.parse(o.at)))out.at=new Date(o.at).toISOString();
+ return out;
+}
+function quizOriginCampaign(c){if(!c||typeof c!=='object')return null;const first=quizOriginTouch(c.first||(!c.last?c:null)),last=quizOriginTouch(c.last);return first||last?{first,last}:null;}
+function quizRepresentation(lead){const value=lead?.quiz?.representation;return ['not-working','working','unsure','prefer-not'].includes(value)?value:'unknown';}
+function quizRepresentationHold(lead){return ['working','unsure','prefer-not'].includes(quizRepresentation(lead));}
+
 const UTM_KEYS = ['utm_source','utm_medium','utm_campaign','utm_term','utm_content'];
 
 function captureCampaign(){
@@ -14882,7 +14918,18 @@ function stampLead(lead){
   return lead;
 }
 
+let quizOriginMemory=null;
+function captureQuizOrigin(){
+ const q=new URLSearchParams(location.search),hit={landedOn:location.pathname,referrer:String(document.referrer||''),at:new Date().toISOString()};
+ for(const k of [...UTM_KEYS,'gclid','fbclid','msclkid','ttclid','li_fat_id']){const val=q.get(k);if(val)hit[k]=val;}
+ if(!hit.referrer&&!Object.keys(hit).some(k=>UTM_KEYS.includes(k)||k.endsWith('clid')||k==='li_fat_id'))hit.utm_source='direct';
+ const current=quizOriginTouch(hit);
+ let stored=null;try{stored=quizOriginCampaign(getCampaign());}catch(e){}
+ quizOriginMemory={first:stored?.first||quizOriginMemory?.first||current,last:current};
+ // Current is captured on initial page load, never inferred from a later SPA render.
+}
 captureCampaign();
+captureQuizOrigin();
 
 /* One place that decides which number the call buttons offer: the agent whose
    link brought you here, or the office. Runs on load and whenever a referral is
@@ -29872,7 +29919,7 @@ const QZ_BUY = [
            {v:'noHoa',l:'No HOA'}, {v:'garage',l:'A garage'} ] },
   { key:'timeline', kind:'one', title:'When would you like to be moved in?',
     sub:'This is the one that actually changes how we help you.',
-    opts:[ {v:'now',l:'As soon as I find the right one',d:'We will call you today'},
+    opts:[ {v:'now',l:'As soon as I find the right one',d:'Help prioritise my search'},
            {v:'soon',l:'In the next few months'},
            {v:'later',l:'Sometime this year'},
            {v:'looking',l:'Just watching the market for now',d:'No pressure, we will keep you posted'} ] },
@@ -29892,9 +29939,13 @@ const QZ_BUY = [
            {v:'need-lender',l:'Financing, not started yet',d:'We can point you at a few good local ones'},
            {v:'selling-first',l:'I need to sell something first'},
            {v:'',l:'Still working that out'} ] },
+  {key:'representation',always:true,kind:'one',title:'Are you currently working with a real estate agent?',
+    sub:'This helps us respect any existing relationship. You can still receive the listings you request.',
+    opts:[{v:'not-working',l:'No, not currently'},{v:'working',l:'Yes, I am working with an agent'},
+          {v:'unsure',l:'I am not sure'},{v:'prefer-not',l:'Prefer not to answer'}]},
 ];
 
-/* ---------- seller ---------- */
+ /* ---------- seller ---------- */
 const QZ_SELL = [
   { key:'address', kind:'text', title:'What is the address?',
     sub:'So we are looking at the right place. This is not published anywhere.',
@@ -30103,7 +30154,8 @@ function qzSummary(){
               nothing \u2014 it would never reach the alert email or the lead card, which is
               this project's oldest failure mode. Plain words, because the agent reads
               this on a phone lock screen, not a database. */
-           qzA.financing ? 'Paying: ' + (QZ_FIN_WORDS[qzA.financing] || qzA.financing) : '' ]
+           qzA.financing ? 'Paying: ' + (QZ_FIN_WORDS[qzA.financing] || qzA.financing) : '',
+           qzA.representation ? 'Agent relationship: '+({'working':'Already working with an agent — review before outreach','not-working':'Not currently working with an agent','unsure':'Unsure — review before outreach','prefer-not':'Prefer not to answer — review before outreach'}[qzA.representation]||'Not recorded') : '' ]
          .filter(Boolean).join('\n');
 }
 
@@ -30175,6 +30227,11 @@ async function qzSend(){
       try{lead.assignedAgentId=await Promise.race([defaultAssigneeId(),new Promise(resolve=>{timer=setTimeout(()=>resolve(''),5000);})])||'';}
       catch(e){}finally{clearTimeout(timer);}
       stampLead(lead);
+      if(lead.type==='buyer'){
+        const c=typeof quizOriginMemory!=='undefined'?quizOriginMemory:null;
+        lead.campaign=quizOriginCampaign(c||lead.campaign)||null;
+        lead.landingPage=lead.campaign?.last?.landedOn||lead.campaign?.first?.landedOn||'';
+      }
     }
     const p=qzPending,lead=p.lead;
     const saved=await qzPost('/api/kv',{key:'lead:'+lead.id,value:lead,quizSubmission:p.proof});
@@ -31856,6 +31913,7 @@ async function ltPanelInner(id){
        <div class="lt-facts">${facts.map(escapeHtml).join('<br>')}</div>` : ''}
      ${l.message ? `<div class="lt-facts" style="font-style:italic">${escapeHtml(String(l.message).slice(0,300))}</div>` : ''}
 
+     ${quizContactOriginHtml(l)}
      <div class="lt-lab">Listing alerts &amp; delivery history</div>
      <section class="crm-contact-alerts" aria-label="Listing alerts and delivery history"><div class="ca-content"></div></section>
      <div class="lt-lab">Follow-up</div>

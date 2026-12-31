@@ -46,6 +46,7 @@ jobs:
           node crm-contact-alerts-test.cjs
           node search-recommendations-test.cjs
           node closed-deal-import-test.cjs
+          node quiz-origin-review-test.cjs
   release:
     needs: tests
     environment: bamacoast-production

@@ -816,6 +816,11 @@ app.post('/api/kv', async (req, res) => {
     }
     const safeValue = sess && !quiz ? value : {...value};
     if (!sess || quiz) { delete safeValue._quizReceipt; delete safeValue.relationship; delete safeValue.drip; delete safeValue.unsubscribed; delete safeValue.laneLocked; delete safeValue.laneLog; delete safeValue.stageHistory; safeValue.stage='New'; }
+    if(quiz&&safeValue.source==='quiz-buyer'){
+      safeValue.quiz={...(safeValue.quiz||{}),representation:quizRepresentation(safeValue)};
+      safeValue.campaign=quizOriginCampaign(safeValue.campaign);
+      safeValue.landingPage=safeValue.campaign?.last?.landedOn||safeValue.campaign?.first?.landedOn||'';
+    }
     if (quiz) safeValue._quizReceipt = crypto.createHash('sha256').update(quizSubmission).digest('hex');
     const row = { key, value:safeValue, updated_at: new Date().toISOString() };
     // A public form (including a quiz submitted in a staff browser) never overwrites a lead.
@@ -6483,7 +6488,7 @@ async function recordRelationshipDelivery(key, original, step){
   DRIP_LAST_ERR='Relationship delivery accepted but contact changed; dispatch record prevents duplicate delivery.';
 }
 function dripDue(lead, campaign, now){
-  if(!clientRelationships.permitted(lead,campaign))return [];
+  if(quizRepresentationHold(lead)||!clientRelationships.permitted(lead,campaign))return [];
   if (!lead.drip || lead.drip.stopped || lead.unsubscribed || lead.doNotContact) return [];
   const lane = lead.lane || 'steady';
   // the agent is mid-conversation: alerts keep running, canned email does not
@@ -7883,6 +7888,31 @@ app.post('/api/review', async (req, res) => {
    The client stamps leads it creates. This covers the ones that arrive through
    the API — the public lead form and anything added later — so a campaign can
    never be lost just because a new form forgot to call stampLead(). */
+
+/* Quiz origin deliberately preserves only campaign labels, platform and public path.
+   Legacy click-id values/referrer URLs are never displayed or copied to quiz records. */
+function quizOriginTouch(o){
+ if(!o||typeof o!=='object')return null;
+ const label=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_. -]{0,119}$/.test(x)&&!/[A-Za-z0-9]{40,}/.test(x)?x:'';
+ const host=(()=>{try{return new URL(o.referrer).hostname.toLowerCase().replace(/^www\./,'');}catch(e){return ''}})();
+ const aliases=h=>{h=String(h||'').toLowerCase();for(const k of ['facebook','instagram','tiktok','youtube','pinterest','linkedin','google','bing','chatgpt'])if(h===k||h===k+'.com'||h.endsWith('.'+k+'.com'))return k;return h==='youtu.be'?'youtube':h==='fb.com'||h==='fb.me'?'facebook':h;};
+ let source=aliases(label(o.utm_source));
+ if(!source||source==='direct'){source=host&&!/(^|\.)bamacoast\.com$/.test(host)?aliases(host):o.fbclid?'facebook':o.gclid?'google':o.ttclid?'tiktok':o.msclkid?'bing':o.li_fat_id?'linkedin':source;}
+ if(!source)source='unknown';
+ if(!/^[a-z0-9][a-z0-9_.-]{0,119}$/.test(source))source='unknown';
+ let path=String(o.landedOn||'').split(/[?#]/)[0];
+ if(!/^\/(?:[A-Za-z0-9_./-]{0,199})$/.test(path)||path.startsWith('//')||/\b(?:unsub|claim|reset|feedv)\b/i.test(path))path='';
+ // Only paths intentionally published on this website. Avoid arbitrary tokens/IDs.
+ if(path!=='/'&&!/^\/(?:listing|list|discover|insights|search|instagram|blog|home)(?:\/[A-Za-z0-9_./-]+)?$/.test(path))path='';
+ const out={utm_source:source,landedOn:path};
+ for(const k of ['utm_medium','utm_campaign','utm_content']){const val=label(o[k]);if(val)out[k]=val;}
+ if(typeof o.at==='string'&&Number.isFinite(Date.parse(o.at)))out.at=new Date(o.at).toISOString();
+ return out;
+}
+function quizOriginCampaign(c){if(!c||typeof c!=='object')return null;const first=quizOriginTouch(c.first||(!c.last?c:null)),last=quizOriginTouch(c.last);return first||last?{first,last}:null;}
+function quizRepresentation(lead){const value=lead?.quiz?.representation;return ['not-working','working','unsure','prefer-not'].includes(value)?value:'unknown';}
+function quizRepresentationHold(lead){return ['working','unsure','prefer-not'].includes(quizRepresentation(lead));}
+
 function cleanCampaign(c) {
   if (!c || typeof c !== 'object') return null;
   const keep = ['utm_source','utm_medium','utm_campaign','utm_term','utm_content',
@@ -9475,7 +9505,7 @@ function triggerForSource(src) {
 }
 
 async function pickSequenceFor(lead) {
-  if (!lead || lead.unsubscribed || lead.doNotContact || lead.newsletterOnly || lead.source==='account-signup') return null;
+  if (!lead || quizRepresentationHold(lead) || lead.unsubscribed || lead.doNotContact || lead.newsletterOnly || lead.source==='account-signup') return null;
   if (lead.drip && lead.drip.campaignId && !lead.drip.stopped) return null;
   let list = [];
   try { list = (await getSetting('settings:dripCampaigns')) || []; } catch (e) { list = []; }
@@ -9612,7 +9642,7 @@ async function dripSweepOnce() {
           const freshCamp=await campaignById(lead.drip.campaignId,Array.isArray(freshOwn)?freshOwn:[]);
           if(!freshCamp||freshCamp.paused||!clientRelationships.permitted(latest,freshCamp))break;
           if(clientRelationships.isRelationship(freshCamp)&&(!clientRelationships.consentVerified(latest,freshCamp,await getSetting(clientRelationships.consentKey(latest)))||data.some(r=>String(r.value?.email||'').trim().toLowerCase()===String(latest.email||'').trim().toLowerCase()&&(r.value?.unsubscribed||r.value?.doNotContact))))break;
-          if(!latest || latest.email!==lead.email || latest.unsubscribed || latest.doNotContact || latest.drip?.stopped || latest.drip?.campaignId!==lead.drip.campaignId || latest.drip?.startedAt!==lead.drip.startedAt || latest.lane==='conversation') break;
+          if(!latest || quizRepresentationHold(latest) || latest.email!==lead.email || latest.unsubscribed || latest.doNotContact || latest.drip?.stopped || latest.drip?.campaignId!==lead.drip.campaignId || latest.drip?.startedAt!==lead.drip.startedAt || latest.lane==='conversation') break;
           if(clientRelationships.isRelationship(freshCamp)&&!dripDue(latest,freshCamp,Date.now()).some(x=>x.id===step.id))break;
           const freshStep=(freshCamp.steps||[]).find(x=>x.id===step.id);if(!freshStep||freshStep.type!=='email'||freshStep.subject!==step.subject||freshStep.body!==step.body)break;
           const filledSubject=dripFill(step.subject,latest,agent),filledBody=dripFill(step.body,latest,agent);
