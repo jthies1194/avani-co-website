@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v507">
+<meta name="build" content="index-v508">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -6948,7 +6948,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v507';
+window.BUILD = 'index-v508';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -13954,16 +13954,16 @@ function earningsToday(){
 function closedEarningsSnapshot(agentId,year,today=earningsToday()){
  const r=computeAgentYear(agentId,year);
  const rows=r.rows.filter(x=>typeof x.closeDate==='string'&&x.closeDate<=today);
- const base=rows.reduce((a,x)=>({earned:a.earned+x.calc.agentNet,gci:a.gci+x.calc.gci,volume:a.volume+(Number(x.price)||0),capPaid:a.capPaid+(Number(x.calc.capCounts)||0),brokerage:a.brokerage+x.calc.brokerage,fees:a.fees+x.calc.fees,count:a.count+1}),{earned:0,gci:0,volume:0,capPaid:0,brokerage:0,fees:0,count:0});
+ const base=rows.reduce((a,x)=>({earned:a.earned+x.calc.agentNet,gci:a.gci+x.calc.gci,volume:a.volume+(Number(x.price)||0),capPaid:a.capPaid+(Number(x.calc.capCounts)||0),brokerage:a.brokerage+x.calc.brokerage,fees:a.fees+x.calc.fees,transactionFees:a.transactionFees+planFor(agentId,x.closeDate).transactionFee,count:a.count+1}),{earned:0,gci:0,volume:0,capPaid:0,brokerage:0,fees:0,transactionFees:0,count:0});
  return {...base,year,today};
 }
 function earningsScenario(base,plan,price,pct,additional,goal){
  const n=Math.max(0,Math.min(200,Math.floor(Number(additional)||0))),gci=Number(price)*Number(pct)/100;
  if(!Number.isFinite(gci)||Number(price)<0||Number(pct)<0||Number(pct)>100)return null;
  const target=Number.isFinite(Number(goal))?Math.max(0,Number(goal)):0;
- let cap=base.capPaid,net=0,capDeal=0;const ladder=[];
+ let cap=base.capPaid,net=0,capDeal=0,brokerage=0,fees=0;const ladder=[];
  for(let i=1;i<=n;i++){
-  const c=computeDeal({gci},plan,cap);cap+=capContribution(c,plan);net+=c.agentNet;
+  const c=computeDeal({gci},plan,cap);cap+=capContribution(c,plan);net+=c.agentNet;brokerage+=c.brokerage;fees+=c.fees;
   if(!capDeal&&plan.capAmount>0&&base.capPaid<plan.capAmount&&cap>=plan.capAmount)capDeal=i;
   if(i<=3||i===n)ladder.push({i,perDeal:c.agentNet,running:base.earned+net});
  }
@@ -13972,7 +13972,7 @@ function earningsScenario(base,plan,price,pct,additional,goal){
   let running=base.earned,paid=base.capPaid;
   for(let i=1;i<=200;i++){const c=computeDeal({gci},plan,paid);paid+=capContribution(c,plan);running+=c.agentNet;if(running>=target){needed=i;break;}}
  }
- return {n,gci,net,projected:base.earned+net,capDeal,ladder,goal:target,needed,remaining:Math.max(0,target-base.earned)};
+ return {n,gci,net,projected:base.earned+net,brokerage,fees,transactionFees:n*plan.transactionFee,capDeal,ladder,goal:target,needed,remaining:Math.max(0,target-base.earned)};
 }
 function renderBrokerEarningsSummary(year){
  if(!isAdminOrOwner())return '';
@@ -13983,9 +13983,11 @@ function renderBrokerEarningsSummary(year){
 }
 function renderEarningsActual(agentId,showYear=true){
  const base=closedEarningsSnapshot(agentId,cdYear);
+ const plan=planFor(agentId,cdYear===taxCalendarYear(earningsToday())?undefined:cdYear+'-12-31');
  const name=cdData.agents.find(a=>a.id===agentId)?.name||'Agent';
  return `<div class="whatif-head" style="flex-wrap:wrap;gap:10px"><div><div class="eyebrow-sm">${escapeHtml(name)} · ${cdYear}</div><h4>What you've earned so far</h4></div>${showYear?`<label>Closing year ${yearSelector()}</label>`:''}</div>
  <div class="wi-grid">${wiStat('Net commissions earned',taxReviewMoney(base.earned),true)}${wiStat('Gross commissions',taxReviewMoney(base.gci))}${wiStat('Closed deals',base.count)}${wiStat('Sales volume',fmtMoney(base.volume))}</div>
+ <div style="border-top:1px solid #c7d4dc;padding-top:12px;margin-top:12px"><strong>Your commission plan &amp; brokerage deductions</strong><div class="wi-grid">${wiStat('Agent commission split',plan.splitPct+'%')}${wiStat('Brokerage fee per closing',taxReviewMoney(plan.transactionFee))}${wiStat('Recorded transaction fees',taxReviewMoney(base.transactionFees))}${wiStat('Recorded brokerage split',taxReviewMoney(base.brokerage))}${wiStat('Other recorded deal fees',taxReviewMoney(base.fees-base.transactionFees))}</div><p class="whatif-note">Plan for the selected year (current terms for this year). Recorded deductions use the plan in force on each closing date. Transaction fees are separate from the percentage split, E&amp;O and franchise fees.</p></div>
  <p class="whatif-note">From saved closed deals and recorded splits, referrals and per-transaction fees through ${escapeHtml(base.today)}. Excludes pending or future closings, desk fees, taxes and other expenses; calculated commissions, not confirmed cash received.</p>`;
 }
 function renderWhatIf(agentId,showYear=true,includeActual=true){
@@ -14005,7 +14007,7 @@ function renderWhatIf(agentId,showYear=true,includeActual=true){
  <label><div class="field-label">Net commission goal ($)</div><input type="number" min="0" id="wi-goal" value="${defaultGoal}" oninput="runWhatIf('${who}')"></label>
  </div>
  <div id="wi-out" data-agent="${who}" data-year="${cdYear}"></div>
- <p class="whatif-note">Hypothetical additional deals use the applicable plan (${plan.splitPct}% agent split${plan.capAmount?', '+fmtMoney(plan.capAmount)+' annual cap':', no cap'}). Assumes no additional referral fees unless recorded; other expenses, taxes and desk fees are not included. Not a guarantee.</p></section>`;
+ <p class="whatif-note">Hypothetical additional deals use the applicable plan (${plan.splitPct}% agent split, ${taxReviewMoney(plan.transactionFee)} brokerage fee per closing${plan.capAmount?', '+fmtMoney(plan.capAmount)+' annual cap':', no cap'}). Assumes no additional referral fees unless recorded; other expenses, taxes and desk fees are not included. Not a guarantee.</p></section>`;
 }
 function runWhatIf(agentId){
  const out=document.getElementById('wi-out');if(!out||out.dataset.agent!==String(agentId)||Number(out.dataset.year)!==cdYear)return;
@@ -14014,7 +14016,7 @@ function runWhatIf(agentId){
  const d=earningsScenario(base,plan,val('wi-price'),val('wi-pct'),val('wi-deals'),val('wi-goal'));
  if(!d){out.textContent='Enter valid price and commission assumptions.';return;}
  const progress=d.goal>0?Math.max(0,Math.min(100,Math.round(base.earned/d.goal*100))):null;
- out.innerHTML=`<div class="wi-grid">${wiStat('Additional net commission (estimated)',taxReviewMoney(d.net))}${wiStat('Projected total including already earned',taxReviewMoney(d.projected),true)}${wiStat('Additional deals',d.n)}</div>
+ out.innerHTML=`<div class="wi-grid">${wiStat('Additional net commission (estimated)',taxReviewMoney(d.net))}${wiStat('Projected total including already earned',taxReviewMoney(d.projected),true)}${wiStat('Additional deals',d.n)}${wiStat('Estimated brokerage fee per closing',taxReviewMoney(plan.transactionFee))}${wiStat('Estimated additional transaction fees',taxReviewMoney(d.transactionFees))}${wiStat('Estimated additional brokerage split',taxReviewMoney(d.brokerage))}${wiStat('Estimated additional other deal fees',taxReviewMoney(d.fees-d.transactionFees))}</div>
  ${progress!==null?`<div class="wi-goal"><b>${progress}% of ${taxReviewMoney(d.goal)} goal earned</b><progress max="100" value="${progress}" aria-label="Goal progress" style="width:100%;height:12px;accent-color:#b28d48;display:block;margin:8px 0"></progress>${d.needed===0?'Goal reached!':taxReviewMoney(d.remaining)+' remaining. '+(d.needed===null?'With these assumptions the goal needs more than 200 additional deals or different prices or commission.':d.needed+' more closing'+(d.needed===1?'':'s')+' at these assumptions.')}</div>`:''}
  ${d.capDeal?`<div class="wi-cap">Estimated cap reached on additional deal #${d.capDeal}. Other plan fees may still apply.</div>`:''}
  ${d.ladder.length?`<table class="wi-table"><tr><th>After</th><th class="r">Estimated net per deal</th><th class="r">Total with actual earnings</th></tr>${d.ladder.map(l=>`<tr><td>+ ${l.i} deal${l.i===1?'':'s'}</td><td class="r">${taxReviewMoney(l.perDeal)}</td><td class="r"><strong>${taxReviewMoney(l.running)}</strong></td></tr>`).join('')}</table>`:''}`;

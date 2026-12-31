@@ -8,14 +8,22 @@ const data={deals,subs:[{agentId:'a',status:'pending',gci:900000}],plans:{a:plan
 const context={Date,Math,Number,Intl,Array,Object,String,Set,cdData:data,cdYear:2026,currentAgent:{id:'a'},escapeHtml:String,yearSelector:()=>'<select></select>',isAdminOrOwner:()=>true,isOwner:()=>true};
 vm.createContext(context);
 vm.runInContext(slice('function fmtMoney(n){','async function loadClosedDeals(')+slice('function capContribution(calc, plan){','</script>')+slice('function earningsToday(){','</script>'),context);
-const base=context.closedEarningsSnapshot('a',2026,'2026-12-30');assert.equal(base.count,1);assert.equal(base.earned,7900);assert.equal(base.gci,10000);assert.equal(base.capPaid,2100);
+const base=context.closedEarningsSnapshot('a',2026,'2026-12-30');assert.equal(base.count,1);assert.equal(base.earned,7900);assert.equal(base.gci,10000);assert.equal(base.capPaid,2100);assert.equal(base.transactionFees,100);assert.equal(base.brokerage,2000);
 const normalized=context.normalizePlan(plan),d=context.earningsScenario(base,normalized,400000,2.5,2,20000);
-assert.equal(d.net,18900);assert.equal(d.projected,26800);assert.equal(d.needed,2);assert.equal(d.capDeal,1);assert.equal(d.remaining,12100);assert.equal(d.ladder[1].running,26800);
+assert.equal(d.net,18900);assert.equal(d.projected,26800);assert.equal(d.needed,2);assert.equal(d.capDeal,1);assert.equal(d.remaining,12100);assert.equal(d.transactionFees,200);assert.equal(d.brokerage,900);assert.equal(d.fees,200);assert.equal(d.ladder[1].running,26800);
 const zero=context.earningsScenario(base,normalized,400000,2.5,0,7000);assert.equal(zero.projected,7900);assert.equal(zero.needed,0);
 assert.equal(context.earningsScenario(base,normalized,-1,3,1,10000),null);
 assert.equal(context.closedEarningsSnapshot('a',2025,'2026-12-30').count,1);
 assert.equal(context.closedEarningsSnapshot('b',2026,'2026-12-30').count,1);
 assert.equal(JSON.stringify(data.deals),JSON.stringify(deals));
-const ui=context.renderWhatIf('a',true);assert.match(ui,/What you've earned so far/);assert.match(ui,/Net commissions earned/);assert.match(ui,/Additional deals/);assert.match(ui,/id="cd-earnings-calculator"/);assert.doesNotMatch(html,/<details id="cd-earnings-calculator"/);
+const ui=context.renderWhatIf('a',true);assert.match(ui,/What you've earned so far/);assert.match(ui,/Net commissions earned/);assert.match(ui,/Additional deals/);assert.match(ui,/Brokerage fee per closing/);assert.match(ui,/Recorded transaction fees/);assert.match(ui,/Recorded brokerage split/);assert.match(ui,/id="cd-earnings-calculator"/);assert.doesNotMatch(html,/<details id="cd-earnings-calculator"/);
 assert.match(html,/renderEarningsActual\(agentId,true\)/);assert.match(html,/Projected total including already earned/);
 console.log('PASS earned commissions from closed records only, future/pending/other-agent excluded, actual cap contributions, remaining goal and added closings, visible calculator, no ledger writes.');
+
+const feePlan=context.normalizePlan({splitPct:100,transactionFee:495,eoFee:25,franchisePct:1});
+const feeScenario=context.earningsScenario({earned:0,capPaid:0},feePlan,400000,2.5,3,100000);
+assert.equal(feeScenario.transactionFees,1485);assert.equal(feeScenario.brokerage,0);assert.equal(feeScenario.fees,1860);assert.equal(feeScenario.net,28140);
+data.planHistory={a:[{effectiveDate:'2026-01-01',splitPct:100,transactionFee:495},{effectiveDate:'2026-07-01',splitPct:100,transactionFee:600}]};
+const historic=context.closedEarningsSnapshot('a',2026,'2026-12-30');assert.equal(historic.transactionFees,495);assert.equal(historic.earned,9505);
+assert.match(context.renderEarningsActual('a',true),/Brokerage fee per closing/);
+console.log('PASS flat fee, percentage and other fees separately shown; historical plan fee preserved.');
