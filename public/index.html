@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v474">
+<meta name="build" content="index-v476">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -3720,6 +3720,26 @@ html,body{overflow-x:hidden;overflow-x:clip}
   <button onclick="exitArrangeMode()">Done arranging</button>
 </div>
 <div id="celebrations"></div>
+<section id="new-contact-inbox" class="new-contact-inbox" hidden aria-label="New contacts"></section>
+<style>
+.new-contact-inbox[hidden]{display:none!important}
+.new-contact-inbox{background:#fff8e8;color:#173d48;border:1px solid #e7c988;border-left:5px solid #c89538;border-radius:12px;padding:13px 15px;margin:0 0 14px;box-shadow:0 3px 10px rgba(23,61,72,.07)}
+.new-contact-inbox .nci-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.new-contact-inbox .nci-title{font-size:19px;line-height:1.15;font-weight:800;margin:0}
+.new-contact-inbox .nci-note{margin:4px 0 10px;font-size:12px;color:#405c60;line-height:1.4}
+.new-contact-inbox .nci-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:7px}
+.new-contact-inbox .nci-contact{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;text-align:left;background:#fff;color:#173d48;border:1px solid #d9c394;border-radius:8px;padding:9px 10px;cursor:pointer;font:inherit}
+.new-contact-inbox .nci-contact:hover,.new-contact-inbox .nci-contact:focus-visible{border-color:#277d88;outline:2px solid #277d88;outline-offset:1px}
+.new-contact-inbox .nci-person{min-width:0;display:flex;flex-direction:column;gap:3px}
+.new-contact-inbox .nci-person b,.new-contact-inbox .nci-person small{overflow-wrap:anywhere}
+.new-contact-inbox .nci-person small{font-size:11px;color:#4d6467}
+.new-contact-inbox .nci-open{font-size:12px;font-weight:700;white-space:nowrap;color:#1b6670}
+.new-contact-inbox details{margin-top:10px;font-size:13px}
+.new-contact-inbox summary{cursor:pointer;font-weight:700;margin-bottom:6px}
+.new-contact-inbox .nci-refresh{font-size:12px;background:#fff;border:1px solid #d9c394;color:#173d48;border-radius:7px;padding:7px 10px;cursor:pointer;font-weight:700}
+.new-contact-inbox.nci-clear{border-left-color:#5b8e7d;background:#f1f7f4;border-color:#c7decf;padding:9px 13px}
+@media(max-width:600px){.new-contact-inbox{padding:11px;margin-bottom:10px}.new-contact-inbox .nci-title{font-size:17px}}
+</style>
 <div id="crm-hub-nav" aria-label="Workspace sections"></div>
 
 <div id="sec-today" class="crm-sec"></div>
@@ -5421,6 +5441,7 @@ return json.keys || [];
 }
 
 function switchView(v){
+try{if(v!=='crm')newContactInboxReset();}catch(e){}
 try{if(v!=='crm'&&typeof prRprReset==='function'){prRprReset();if(typeof pmClear==='function')pmClear();}}catch(e){}
 document.getElementById('view-site').classList.toggle('active', v==='site');
 document.getElementById('view-crm').classList.toggle('active', v==='crm');
@@ -6832,7 +6853,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v475';
+window.BUILD = 'index-v476';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -6865,6 +6886,7 @@ function saveAgentSession(a){
   }catch(e){}
 }
 function clearAgentSession(){
+  try{newContactInboxReset();}catch(e){}
   try{if(typeof prRprReset==='function')prRprReset();if(typeof pmClear==='function')pmClear();}catch(e){}
   try{
     sessionStorage.removeItem(AGENT_SESSION_KEY);
@@ -7192,6 +7214,84 @@ window.scrollTo({top: 0, behavior: 'smooth'});
 showToast("Back to your broker view.");
 }
 
+/* New-contact inbox: role-scoped live lead data, independent of the slower dashboard.
+   Never persist contact data or mark a lead contacted simply because it was viewed. */
+let nciEpoch=0, nciRequest=0, nciIdentity='', nciLeadIds=new Set(), nciDetail=false;
+function nciWho(){return document.getElementById('view-crm')?.classList.contains('active')&&canSeeLeads()&&!brokerIdentity&&currentAgent?.id?String(currentAgent.id)+':'+currentAgent.role:'';}
+function newContactInboxReset(){
+  nciEpoch++;nciRequest++;nciIdentity='';nciLeadIds=new Set();nciDetail=false;
+  const el=document.getElementById('new-contact-inbox');if(el){el.replaceChildren();el.hidden=true;el.classList.remove('nci-clear');}
+}
+function nciDate(value){
+  const d=new Date(value);if(!value||!Number.isFinite(d.getTime()))return '';
+  try{return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);}catch(e){return d.toISOString().slice(0,10);}
+}
+function nciSource(l){
+  return ({'quiz-buyer':'Buyer quiz','quiz-seller':'Seller quiz','account-signup':'Website account','cash-offer':'Cash offer inquiry'})[l.source]||'New inquiry';
+}
+function nciText(tag,txt,cls){const e=document.createElement(tag);if(cls)e.className=cls;e.textContent=txt;return e;}
+function nciHead(el,title){
+  const head=document.createElement('div');head.className='nci-head';
+  const h=nciText('h2',title,'nci-title');h.setAttribute('aria-live','polite');head.appendChild(h);
+  const r=nciText('button','Refresh','nci-refresh');r.type='button';r.onclick=()=>newContactInboxRefresh();head.appendChild(r);el.appendChild(head);
+}
+function newContactInboxRender(rows,identity,epoch){
+  if(!identity||identity!==nciWho()||identity!==nciIdentity||epoch!==nciEpoch)return;
+  const el=document.getElementById('new-contact-inbox');if(!el)return;
+  const now=Date.now(),today=nciDate(now),seen=new Set();
+  const all=(Array.isArray(rows)?rows:[]).filter(l=>l&&l.id&&(!l.stage||l.stage==='New')&&!l.firstTouchAt&&
+    (currentAgent.role==='broker'||l.assignedAgentId===currentAgent.id)&&Number.isFinite(Date.parse(l.createdAt))&&Date.parse(l.createdAt)<=now+60000)
+    .sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt))
+    .filter(l=>{const id=String(l.id);if(seen.has(id))return false;seen.add(id);return true;});
+  nciLeadIds=new Set(all.map(l=>String(l.id)));
+  const recent=all.filter(l=>nciDate(l.createdAt)===today),older=all.filter(l=>nciDate(l.createdAt)!==today);
+  el.replaceChildren();el.hidden=false;el.classList.toggle('nci-clear',!all.length);
+  const title=recent.length?recent.length+' new '+(recent.length===1?'contact':'contacts')+' today':older.length?older.length+' new '+(older.length===1?'contact':'contacts')+' awaiting first contact':'No new contacts awaiting first contact';
+  nciHead(el,title);
+  if(!all.length)return;
+  el.appendChild(nciText('p','Open a contact to see their details and contact options. Nothing is sent automatically.','nci-note'));
+  function grid(list){
+    const box=document.createElement('div');box.className='nci-grid';
+    list.forEach(l=>{
+      const b=document.createElement('button');b.type='button';b.className='nci-contact';
+      const p=document.createElement('span');p.className='nci-person';
+      p.append(nciText('b',String(l.name||'Unnamed contact')),nciText('small',nciSource(l)+' · '+(l.doNotContact||l.unsubscribed?'Contact restricted':new Date(l.createdAt).toLocaleString('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' CT')));
+      b.append(p,nciText('span','Open contact →','nci-open'));b.onclick=()=>newContactInboxOpen(String(l.id));box.appendChild(b);
+    });return box;
+  }
+  const primary=recent.length?recent:older;
+  el.appendChild(grid(primary.slice(0,4)));
+  const more=recent.length?[...recent.slice(4),...older]:older.slice(4);
+  if(more.length){const d=document.createElement('details');d.append(nciText('summary',more.length+' more awaiting first contact'),grid(more));el.appendChild(d);}
+}
+async function newContactInboxRefresh(){
+  const identity=nciWho();if(!identity){newContactInboxReset();return;}
+  nciIdentity=identity;
+  const epoch=nciEpoch,request=++nciRequest,el=document.getElementById('new-contact-inbox');
+  if(!el)return;
+  el.hidden=false;el.classList.remove('nci-clear');el.replaceChildren();
+  nciHead(el,'Checking new contacts…');
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+  try{
+    const r=await fetch('/api/crm/leads',{cache:'no-store',signal:controller.signal});
+    if(!r.ok)throw Error('Lead request failed');
+    const data=await r.json();if(!Array.isArray(data.leads))throw Error('Invalid lead response');
+    if(request===nciRequest)newContactInboxRender(data.leads,identity,epoch);
+  }catch(e){
+    if(identity!==nciWho()||epoch!==nciEpoch||request!==nciRequest)return;
+    nciLeadIds.clear();el.replaceChildren();nciHead(el,'Could not check new contacts');
+    el.appendChild(nciText('p','Select Refresh to try again.','nci-note'));
+  }finally{clearTimeout(timer);}
+}
+function newContactInboxOpen(id){
+  if(!nciWho()||nciWho()!==nciIdentity||!nciLeadIds.has(id))return;
+  nciDetail=true;window.__focusLead=id;window.__focusUntil=Date.now()+30000;window.__focusScrolled=false;
+  window.__ldExpanded=true;window.__ldPage=0;window.__wnFilter=null;currentFilterStage='all';
+  ltQuery='';ltSel=id;ltCloseSheet();
+  showCrmSection('sec-leads');
+  // The fresh lead inbox is authorized; reuse only the current session's cache.
+  if(window.__leadCacheEpoch===nciEpoch&&Array.isArray(window.__leadsRaw)&&window.__leadsRaw.some(l=>String(l.id)===id)) loadLeads({reuse:true});
+}
 function unlockCRM(){
 if(!brokerIdentity) saveAgentSession(currentAgent);
 resetIdleTimer();
@@ -7224,6 +7324,8 @@ try{
 }catch(e){}
 renderImpersonationBanner();
 try{ sxLiftPanels(); }catch(e){}
+newContactInboxReset();
+newContactInboxRefresh();
 if(location.hash==='#campaign-center'&&currentAgent?.role==='broker')crmSection='sec-campaign-center';
 if(typeof renderCrmNav === 'function'){ renderCrmNav(); showCrmSection(crmSection); }
 if(typeof renderAgentSwitcher === 'function') renderAgentSwitcher();
@@ -7448,7 +7550,10 @@ function setStageFilter(s){ window.__ldExpanded=true;window.__ldPage=0;currentFi
    The per-lead fetches are also now issued together rather than in a queue, which
    helps the genuine loads too — they never depended on each other. */
 async function loadLeads(opts){
-  const reuse = !!(opts && opts.reuse) && Array.isArray(window.__leadsRaw);
+  const inboxEpoch=nciEpoch,inboxIdentity=nciWho();
+  const leadOwner=currentAgent?.id,leadRole=currentAgent?.role;
+  const reuse = !!(opts && opts.reuse) && window.__leadCacheEpoch===inboxEpoch && Array.isArray(window.__leadsRaw);
+  let inboxReadVersion=nciRequest;
   /* ⚠ v294. Instrumented, because "it is still slow" and "the fix did not land" look
      identical from the outside and we have now guessed twice. This says which path
      ran and where the milliseconds went. Rule 1: the thing that reports what is
@@ -7483,9 +7588,11 @@ if(reuse){
   leads = window.__leadsRaw;
   agents = (typeof window !== 'undefined' && Array.isArray(window.__agents)) ? window.__agents : [];
 } else {
+inboxReadVersion=nciRequest;
 const bulk = await fetch('/api/crm/leads');
 if(!bulk.ok){showToast('Could not load leads. Please try again.');return;}
 const got = (await bulk.json()).leads || [];
+if(leadOwner!==currentAgent?.id||leadRole!==currentAgent?.role||inboxEpoch!==nciEpoch)return;
 /* ⚠ Promise.all, not a for-await. These reads are independent; queueing them made
    the wait the SUM of nineteen round trips instead of the longest one. */
 leads = got.filter(Boolean);
@@ -7505,8 +7612,10 @@ agents = data.agents || [];
 }
 /* ⚠ The copy the reuse path reads back. Kept separate from DASH_LEADS, which is
    the published, already-filtered view other screens read. */
-try{ window.__leadsRaw = leads; }catch(e){}
+try{ window.__leadsRaw = leads;window.__leadCacheEpoch=inboxEpoch; }catch(e){}
 }
+if(leadOwner!==currentAgent?.id||leadRole!==currentAgent?.role||inboxEpoch!==nciEpoch)return;
+if(!reuse&&inboxIdentity&&inboxIdentity===nciIdentity&&inboxReadVersion===nciRequest){nciRequest++;newContactInboxRender(leads,inboxIdentity,inboxEpoch);}
 try{ ltT1 = (typeof performance !== 'undefined') ? performance.now() : Date.now(); }catch(e){}
 /* ⚠ Published for code outside this function. `agents` is declared EIGHT times in this
    file and every one of them is inside a function, and `agentName` below is a const in
@@ -7624,6 +7733,7 @@ if(pager){pager.style.display=expanded&&totalShown>0?'flex':'none';pager.innerHT
 if(!expanded){tbody.innerHTML='';return;}
 let boardWanted=false;
 try{boardWanted=(localStorage.getItem('leadView')||ltView)==='board';}catch(e){boardWanted=ltView==='board';}
+if(nciDetail)boardWanted=false;
 if(boardWanted){
  if(pager)pager.style.display='none';
  ltView='board';ltCloseSheet();
@@ -7665,6 +7775,7 @@ try{
    screen gets the chance to give the scroll back. */
 try{ if(typeof ltUnlockIfClosed === 'function') ltUnlockIfClosed(); }catch(e){}
 
+if(nciDetail)ltWant='table';
 let ltFailed = false;
 if(ltWant === 'table' && typeof ltRows !== 'function'){
   /* \u26a0 The silent third case. The old code was `if(want==='table' && typeof ltRows
@@ -7980,6 +8091,7 @@ async function ltTouch(id, how){
     /* ⚠ Announced only after the write came back clean. Saying "follow-up started"
        for a save that failed is the lie this project keeps having to fix. */
     if(started) showToast('Follow-up started \u2014 "' + (started.name || 'sequence') + '" is running now.');
+    if(nciWho())newContactInboxRefresh();
     return true;
   }catch(e){ console.error('[ltTouch]', e); return false; }
 }
@@ -8031,7 +8143,8 @@ if(String(notes||'').trim()){
 }
 const started = (wasFirst && typeof ltAutoSequence === 'function')
   ? await ltAutoSequence(lead) : null;
-await storeSet('lead:'+id, lead);
+const saved=await storeSet('lead:'+id, lead);
+if(saved!==false&&nciWho())newContactInboxRefresh();
 if(started) showToast('Follow-up started \u2014 "' + (started.name || 'sequence') + '" is running now.');
 }
 /* ⚠ This was two lines: storeDelete, then reload. One click on an × and a real lead
@@ -12300,6 +12413,7 @@ function showCrmSection(id){
   const allowed = allowedSections().map(sc => sc.id);
   if(!allowed.includes(id)) id = 'sec-today';
   crmSection = id;
+  if(id!=='sec-leads')nciDetail=false;
   workspaceMenu(false);
   const crumb=document.getElementById('workspace-crumb');
   if(crumb){const section=allowedSections().find(x=>x.id===id);crumb.textContent='BamaCoast / '+(section?secLabel(section):'Workspace');}
@@ -31188,6 +31302,7 @@ function renderWorkspaceBoard(host,leads){
 }
 
 function ltSetView(v){
+  nciDetail=false;
   ltView = v;
   window.__ldExpanded=true;
   try{ localStorage.setItem('leadView', v); }catch(e){}
