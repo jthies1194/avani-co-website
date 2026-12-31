@@ -19,3 +19,18 @@ const auto=r.reportRows(saved.rows,2027,today,'a');assert.equal(auto.length,3);a
 const actual=r.reportRows(paid.rows,2027,today,'a');assert.equal(actual.length,3);assert.equal(actual.filter(x=>x.scheduled).length,1);assert.equal(actual.reduce((a,x)=>a+x.amount,0),107.25);assert.equal(r.reportRows(auto,2027,today,'a').length,3);
 assert.equal(r.reportRows(saved.rows,2027,today,'b').length,0);assert.equal(r.reportRows(saved.rows,2027,'2027-02-01','a').length,1);
 console.log('PASS recurring expenses automatically included in totals without payment confirmation; a later actual record replaces scheduled amount without duplicates.');
+const base=saved.rows[0],attached={...base,receipt:{id:'rcp_demo',filename:'file.pdf'},custom:'preserve'};
+const edit={action:'edit',id,expected:r.editVersion(attached),date:base.date,amount:'44.25',category:'Software',description:'Corrected',payee:'Vendor',method:'Card',ref:'ABC',notes:'Corrected note',frequency:'monthly'};
+const amended=r.mutate([attached],[],a,false,edit,today);assert.equal(amended.status,200);assert.equal(amended.rows.length,1);assert.equal(amended.rows[0].amount,44.25);assert.equal(amended.rows[0].receipt.id,'rcp_demo');assert.equal(amended.rows[0].custom,'preserve');assert.equal(amended.rows[0].id,id);
+assert.equal(r.mutate(amended.rows,[],a,false,edit,today).status,409);assert.equal(r.mutate([attached],[],b,false,edit,today).status,404);assert.equal(r.mutate([attached],[{year:2027}],a,false,edit,today).status,409);
+assert.equal(r.defaultStart(2027,today),'2027-01-01');assert.equal(r.defaultStart(2026,today),'2026-01-01');
+const jan=r.mutate([],[],a,false,{...initial,date:r.defaultStart(2027,today)},today);assert.equal(r.reportRows(jan.rows,2027,today,'a').length,3);assert.equal(r.reportRows(jan.rows,2027,'2027-12-31','a').length,12);
+const singleEdit={...edit,action:'edit-scheduled',expected:r.editVersion(base),due:'2027-02-28',date:'2027-02-27',amount:'25.00'};
+const override=r.mutate(saved.rows,[],a,false,singleEdit,today);assert.equal(override.status,200);assert.equal(override.rows.length,1);const ov=r.reportRows(override.rows,2027,today,'a');assert.equal(ov.length,3);assert.equal(ov.find(x=>x.repeatDue==='2027-02-28').date,'2027-02-27');assert.equal(ov.find(x=>x.repeatDue==='2027-02-28').amount,25);assert.equal(ov.find(x=>x.repeatDue==='2027-03-31').amount,35.5);assert.equal(r.mutate(override.rows,[],a,false,singleEdit,today).status,409);
+assert.equal(r.mutate(paid.rows,[],a,false,{...edit,expected:r.editVersion(base),date:'2027-01-01'},today).status,409);
+const deleteSchedule=r.mutate(paid.rows,[],a,false,{action:'remove',id,deleteSchedule:true},today);assert.equal(deleteSchedule.status,200);assert.equal(deleteSchedule.rows.length,1);assert.equal(deleteSchedule.rows[0].id,paid.rows[1].id);assert.equal(r.reportRows(deleteSchedule.rows,2027,today).length,1);
+assert.equal(r.mutate([attached],[],a,false,{action:'remove',id,deleteSchedule:true},today).status,409);
+assert.equal(r.mutate(saved.rows,[{year:2027}],a,false,{action:'remove',id,deleteSchedule:true},today).status,409);
+const removeOccurrence=r.mutate(paid.rows,[],a,false,{action:'remove',id:paid.rows[1].id},today);assert.equal(removeOccurrence.status,200);assert.equal(r.reportRows(removeOccurrence.rows,2027,today).length,2);
+assert.match(html,/openExpenseEditor/);assert.match(html,/Save changes/);assert.match(html,/expenseRepeatChanged/);assert.match(html,/Delete this recurring schedule/);
+console.log('PASS edit saved expense preserves receipt and ID, stale and unauthorized edit rejected, January year-to-date, individual scheduled correction, safe schedule deletion and occurrence suppression.');

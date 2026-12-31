@@ -31,7 +31,7 @@ function pending(rows,year,today,agentId){
   if(agentId&&row.agentId!==agentId)continue;
   for(const due of scheduleDates(row,year,today)){
    if(handled.has(row.id+'|'+due)||(row.repeat.skipped||[]).includes(due))continue;
-   result.push({source:row.id,due,amount:row.amount,description:row.description,category:row.category,payee:row.payee,agentId:row.agentId,agentName:row.agentName});
+   result.push({date:due,amount:row.amount,description:row.description,category:row.category,payee:row.payee,method:row.method,ref:'',notes:'',...(row.repeat.overrides?.[due]||{}),source:row.id,due,agentId:row.agentId,agentName:row.agentName});
   }
  }
  return result.sort((a,b)=>a.due.localeCompare(b.due));
@@ -39,6 +39,15 @@ function pending(rows,year,today,agentId){
 function paidAmount(v){const s=String(v??'');return /^\d+(?:\.\d{1,2})?$/.test(s)&&Number(s)>0&&Number(s)<=100000000?Number(s):null;}
 const okText=(v,max=250)=>typeof v==='string'?v.trim().slice(0,max):'';
 const locked=(years,date)=>(years||[]).some(x=>Number(x.year)===Number(date.slice(0,4)));
+const editFields=['date','amount','category','description','payee','method','ref','notes'];
+function editVersion(row){return JSON.stringify([...editFields.map(k=>row[k]??''),row.repeat??null,row.repeatSource??null,row.repeatDue??null]);}
+function editValues(b,today){
+ const amount=paidAmount(b.amount);
+ if(!validDate(b.date)||b.date>today||amount===null)return null;
+ return {date:b.date,amount,category:okText(b.category),description:okText(b.description),payee:okText(b.payee),method:okText(b.method),ref:okText(b.ref),notes:okText(b.notes,1000)};
+}
+function defaultStart(year,today){return Number.isInteger(year)&&validDate(today)&&year>=1900&&year<=Number(today.slice(0,4))?String(year)+'-01-01':today;}
+
 function mutate(rows,years,sess,staff,b,today){
  const fail=(status,error)=>({status,error});
  if(!Array.isArray(rows)||!Array.isArray(years)||!sess?.agentId)return fail(503,'Expense records unavailable.');
@@ -52,15 +61,55 @@ function mutate(rows,years,sess,staff,b,today){
   if(!validDate(b.date)||b.date>today||amount===null)return fail(400,'Enter the expense date and amount (not a future date).');
   if(locked(years,b.date))return fail(409,'This expense year is locked.');
   if(b.frequency&&!Object.hasOwn(months,b.frequency))return fail(400,'Choose a valid recurrence.');
+  if(b.frequency&&years.some(y=>Number(y.year)>=Number(b.date.slice(0,4))&&Number(y.year)<=Number(today.slice(0,4))))return fail(409,'This schedule would affect a locked year.');
   const row={id,date:b.date,amount,category:okText(b.category),description:okText(b.description),payee:okText(b.payee),method:okText(b.method),ref:okText(b.ref),notes:okText(b.notes,1000),agentId:sess.agentId,agentName:okText(sess.name)};
   if(b.frequency)row.repeat={frequency:b.frequency,skipped:[]};
   return {status:200,id,rows:[...rows,row]};
  }
  if(!owned(base))return fail(404,'Expense not found.');
+ if(b.action==='edit'){
+  if(b.expected!==editVersion(base))return fail(409,'Expense changed. Close the editor and reopen it.');
+  const values=editValues(b,today);if(!values)return fail(400,'Enter a valid expense date and amount.');
+  if(locked(years,base.date)||locked(years,values.date)||base.repeatDue&&locked(years,base.repeatDue))return fail(409,'This expense year is locked.');
+  const frequency=b.frequency||'';
+  if(frequency&&!Object.hasOwn(months,frequency))return fail(400,'Choose a valid recurrence.');
+  if(base.repeatSource&&frequency)return fail(400,'This is an individual occurrence, not a new schedule.');
+  const before=base.repeat?.frequency||'',structural=before!==frequency||base.date!==values.date;
+  if(frequency&&!base.repeat&&years.some(y=>Number(y.year)>=Number(values.date.slice(0,4))&&Number(y.year)<=Number(today.slice(0,4))))return fail(409,'This schedule would affect a locked year.');
+  if(base.repeat){
+   const start=Math.min(Number(base.date.slice(0,4)),Number(values.date.slice(0,4))),end=Number((base.repeat.endBefore||today).slice(0,4));
+   if(years.some(y=>Number(y.year)>=start&&Number(y.year)<=end))return fail(409,'This schedule includes a locked year. Edit only an individual open-year occurrence.');
+   if(structural&&(rows.some(r=>r.repeatSource===base.id)||(base.repeat.skipped||[]).length||Object.keys(base.repeat.overrides||{}).length||base.repeat.endBefore))return fail(409,'This schedule has retained history. Keep its start date and repeat frequency; edit individual occurrences or stop the schedule.');
+  }
+  const next={...base,...values};
+  if(frequency)next.repeat={...(base.repeat||{skipped:[]}),frequency};else delete next.repeat;
+  return {status:200,id,rows:rows.map(r=>r===base?next:r)};
+ }
+ if(b.action==='edit-scheduled'){
+  if(!base.repeat||!validDate(b.due)||!scheduleDates(base,Number(b.due.slice(0,4)),today).includes(b.due))return fail(400,'This recurring entry is no longer due.');
+  if(b.expected!==editVersion(base))return fail(409,'Schedule changed. Reopen the editor.');
+  if((base.repeat.skipped||[]).includes(b.due)||rows.some(r=>r.repeatSource===base.id&&r.repeatDue===b.due))return fail(409,'This entry was already skipped or recorded. Refresh first.');
+  const values=editValues(b,today);if(!values||values.date.slice(0,4)!==b.due.slice(0,4))return fail(400,'Use a valid date within the scheduled calendar year and an amount.');
+  if(locked(years,b.due)||locked(years,values.date))return fail(409,'This expense year is locked.');
+  const next={...base,repeat:{...base.repeat,overrides:{...(base.repeat.overrides||{}),[b.due]:values}}};
+  return {status:200,id,rows:rows.map(r=>r===base?next:r)};
+ }
  if(b.action==='remove'){
+  if(b.expected!==undefined&&b.expected!==editVersion(base))return fail(409,'Expense changed. Refresh and review before deleting.');
   if(locked(years,base.date))return fail(409,'This expense year is locked.');
-  if(base.repeat||base.repeatSource)return fail(409,'Recurring expense history is retained. Stop its schedule or ask the broker to reconcile a mistaken payment.');
-  if(base.receipt)return fail(409,'Remove the receipt separately before removing this expense.');
+  if(base.receipt)return fail(409,'This expense has an attached receipt. Remove the receipt separately, or keep the expense and stop repeating.');
+  if(base.repeatSource&&locked(years,base.repeatDue))return fail(409,'The recurring due year is locked.');
+  if(base.repeat){
+   if(b.deleteSchedule!==true)return fail(409,'Confirm removal of the recurring schedule and its original expense.');
+   const y0=Number(base.date.slice(0,4)),y1=Number((base.repeat.endBefore||today).slice(0,4));
+   if(years.some(y=>Number(y.year)>=y0&&Number(y.year)<=y1))return fail(409,'This schedule affects a locked year. Stop future repeats instead.');
+   // Retain any separately recorded payments; the derived occurrences disappear.
+   return {status:200,id,rows:rows.filter(r=>r.id!==id)};
+  }
+  if(base.repeatSource){
+   // Deleting a recorded occurrence must not make its estimated charge reappear.
+   return {status:200,id,rows:rows.filter(r=>r.id!==id).map(r=>r.id===base.repeatSource&&r.repeat?{...r,repeat:{...r.repeat,skipped:[...new Set([...(r.repeat.skipped||[]),base.repeatDue])]}}:r)};
+  }
   return {status:200,id,rows:rows.filter(r=>r.id!==id)};
  }
  if(!base.repeat)return fail(400,'No recurring schedule on this expense.');
@@ -76,15 +125,15 @@ function mutate(rows,years,sess,staff,b,today){
  if(b.action==='skip')return {status:200,id,rows:rows.map(r=>r===base?{...r,repeat:{...r.repeat,skipped:[...(r.repeat.skipped||[]),b.due]}}:r)};
  const amount=paidAmount(b.amount);
  if(b.confirmPaid!==true||!validDate(b.date)||b.date>today||locked(years,b.date)||amount===null)return fail(400,'Confirm the actual payment date and amount in an open year.');
- const row={id:'repeat_'+base.id.slice(4)+'_'+b.due.replace(/-/g,''),repeatSource:base.id,repeatDue:b.due,date:b.date,amount,agentId:base.agentId,agentName:base.agentName,category:base.category,description:base.description,payee:base.payee,method:base.method,ref:'',notes:''};
+ const row={category:base.category,description:base.description,payee:base.payee,method:base.method,ref:'',notes:'',...(base.repeat.overrides?.[b.due]||{}),id:'repeat_'+base.id.slice(4)+'_'+b.due.replace(/-/g,''),repeatSource:base.id,repeatDue:b.due,date:b.date,amount,agentId:base.agentId,agentName:base.agentName};
  if(rows.some(r=>r.id===row.id))return fail(409,'An expense with this identifier already exists.');
  return {status:200,id:row.id,rows:[...rows,row]};
 }
 function reportRows(rows,year,today,agentId){
  const existing=rows.filter(r=>r&&(!agentId||r.agentId===agentId)&&validDate(r.date)&&Number(r.date.slice(0,4))===year);
- const virtual=pending(rows,year,today,agentId).map(r=>({id:'scheduled_'+r.source+'_'+r.due,agentId:r.agentId,agentName:r.agentName,date:r.due,category:r.category,description:r.description,payee:r.payee,amount:r.amount,scheduled:true,repeatSource:r.source,repeatDue:r.due}));
+ const virtual=pending(rows,year,today,agentId).map(r=>({id:'scheduled_'+r.source+'_'+r.due,agentId:r.agentId,agentName:r.agentName,date:r.date,category:r.category,description:r.description,payee:r.payee,method:r.method,ref:r.ref,notes:r.notes,amount:r.amount,scheduled:true,repeatSource:r.source,repeatDue:r.due}));
  const known=new Set(existing.map(r=>r.id));
  return [...existing,...virtual.filter(r=>!known.has(r.id))].sort((a,b)=>b.date.localeCompare(a.date));
 }
-return {dateAt,centralToday,pending,mutate,scheduleDates,reportRows};
+return {dateAt,centralToday,pending,mutate,scheduleDates,reportRows,editVersion,defaultStart};
 });

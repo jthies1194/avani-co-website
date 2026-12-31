@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v510">
+<meta name="build" content="index-v511">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -20,7 +20,7 @@
 <link rel="apple-touch-icon" href="assets/logo.png">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#1541C4">
-<script src="/recurring-expenses.js?v=510"></script>
+<script src="/recurring-expenses.js?v=511"></script>
 <style>:root{--marsh:#2E3CB0;--marsh-deep:#232C8E;--sand:#F4F4FA;--sand-light:#FCFCFD;--driftwood:#5A6288;--gulf:#2E3CB0;--coral:#C89B4E;--ink:#171F63;--line:rgba(23,31,99,0.13);--white:#FFFFFF;--radius:2px;--blue:#2E3CB0;--blue-deep:#232C8E;--blue-ink:#171F63;--gold:#E6C381;--gold-deep:#C89B4E;--gold-pale:#F3E0B8;--ivory:#FCFCFD;--gray:#5A6288;--line-light:rgba(252,252,253,0.22)}*{box-sizing:border-box}
 /* ⚠ Without this an image renders at its intrinsic width. A 1920px reel photo on a
    390px phone makes the whole DOCUMENT 1920px wide, so the entire page becomes
@@ -6949,7 +6949,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v510';
+window.BUILD = 'index-v511';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -9447,7 +9447,7 @@ return `<div style="overflow-x:auto;"><table style="width:100%; border-collapse:
 <tr style="text-align:left; color:var(--driftwood); font-size:11px; text-transform:uppercase;">
 <th style="padding:6px 8px;">Date</th><th style="padding:6px 8px;">Category</th>
 <th style="padding:6px 8px;">Description</th>${currentAgent.role==='broker'&&exTab==='all'?'<th style="padding:6px 8px;">Who</th>':''}
-<th style="padding:6px 8px; text-align:right;">Amount</th><th style="padding:6px 8px;">Receipt</th>${canDelete?'<th></th>':''}</tr>
+<th style="padding:6px 8px; text-align:right;">Amount</th><th style="padding:6px 8px;">Receipt</th>${canDelete?'<th>Actions</th>':''}</tr>
 ${list.map(e=>`<tr style="border-top:1px solid var(--line);">
 <td style="padding:8px;">${e.date}</td>
 <td style="padding:8px;">${escapeHtml(e.category)}</td>
@@ -9455,19 +9455,19 @@ ${list.map(e=>`<tr style="border-top:1px solid var(--line);">
 ${currentAgent.role==='broker'&&exTab==='all'?`<td style="padding:8px; color:var(--driftwood);">${escapeHtml(e.agentName||'')}</td>`:''}
 <td style="padding:8px; text-align:right; font-weight:600;">${fmtMoney(e.amount)}</td>
 <td style="padding:8px; white-space:nowrap;">${e.scheduled?'Scheduled':rcpCell(e, canDelete)}</td>
-${canDelete?`<td style="padding:8px;"><button class="del-btn" onclick="removeExpense('${e.id}')" title="Remove" ${e.scheduled?'hidden':''}>\u2715</button></td>`:''}
+${canDelete?`<td style="padding:8px;white-space:nowrap"><button type="button" class="btn-sm primary" data-expense-id="${escapeHtml(String(e.id))}" onclick="openExpenseEditor(this.dataset.expenseId)">Edit</button> <button type="button" class="btn-sm" data-expense-id="${escapeHtml(String(e.id))}" onclick="removeExpense(this.dataset.expenseId)">Delete</button></td>`:''}
 </tr>`).join('')}</table></div>`;
 }
 
 function expenseForm(){
 return `<h4 style="margin:20px 0 8px; font-size:13px;">Log an expense</h4>
 <div class="setup-grid">
-<div><div class="field-label">Date</div><input type="date" id="ex-date" value="${earningsToday()}" max="${earningsToday()}"></div>
+<div><div class="field-label">Date</div><input type="date" id="ex-date" value="${earningsToday()}" max="${earningsToday()}" onchange="updateExpenseRepeatPreview()"></div>
 <div><div class="field-label">Category</div><select id="ex-cat">${EXPENSE_CATEGORIES.map(c=>`<option>${c}</option>`).join('')}</select></div>
 <div><div class="field-label">Description</div><input id="ex-desc" placeholder="e.g. Drone photos \u2014 111 Beach Blvd"></div>
-<div><div class="field-label">Amount ($)</div><input type="number" min="0.01" step="0.01" id="ex-amount" placeholder="250"></div>
-<div><label for="ex-repeat" class="field-label">Repeat this expense</label><select id="ex-repeat"><option value="">One time</option><option value="monthly">Monthly</option><option value="quarterly">Every 3 months</option><option value="semiannual">Every 6 months</option><option value="annual">Annually</option></select></div>
-<div style="grid-column:1/-1;font-size:12px">Log the expense once. Future repeats appear automatically in the report as they come due. No payment confirmation required; scheduled amounts are labeled for bookkeeping review.</div>
+<div><div class="field-label">Amount ($)</div><input type="number" min="0.01" step="0.01" id="ex-amount" placeholder="250" oninput="updateExpenseRepeatPreview()"></div>
+<div><label for="ex-repeat" class="field-label">Repeat this expense</label><select id="ex-repeat" onchange="expenseRepeatChanged()"><option value="">One time</option><option value="monthly">Monthly</option><option value="quarterly">Every 3 months</option><option value="semiannual">Every 6 months</option><option value="annual">Annually</option></select></div>
+<div style="grid-column:1/-1;font-size:12px">Log the expense once. Repeating expenses start January 1 of the selected calendar year by default; change Date if they began later. Future repeats appear automatically as they come due.</div><div id="ex-repeat-preview" role="status" style="grid-column:1/-1;font-weight:700;color:#173d48"></div>
 <div><div class="field-label">Paid to</div><input id="ex-payee" placeholder="Vendor or person"></div>
 <div><div class="field-label">Payment method</div><select id="ex-method"><option value="">\u2014</option><option>Check</option><option>Card</option><option>Cash</option><option>ACH / transfer</option><option>Auto-draft</option><option>Other</option></select></div>
 <div><div class="field-label">Check / reference #</div><input id="ex-ref" placeholder="optional"></div>
@@ -9482,6 +9482,55 @@ return `<h4 style="margin:20px 0 8px; font-size:13px;">Log an expense</h4>
 <button type="button" class="btn-sm primary" id="ex-save" style="margin-top:10px;" onclick="addExpense()">Save expense</button>`;
 }
 
+function expenseRepeatChanged(){
+ const freq=document.getElementById('ex-repeat')?.value;
+ const date=document.getElementById('ex-date');
+ if(freq&&date)date.value=RecurringExpenses.defaultStart(exYear,earningsToday());
+ updateExpenseRepeatPreview();
+}
+function updateExpenseRepeatPreview(){
+ const out=document.getElementById('ex-repeat-preview'),date=document.getElementById('ex-date')?.value,freq=document.getElementById('ex-repeat')?.value,amt=Number(document.getElementById('ex-amount')?.value||0);
+ if(!out)return;
+ if(!freq||!date){out.textContent='';return;}
+ const year=Number(date.slice(0,4)),count=1+RecurringExpenses.scheduleDates({date,repeat:{frequency:freq}},year,earningsToday()).length;
+ const annual={monthly:12,quarterly:4,semiannual:2,annual:1}[freq]||1;
+ out.textContent=count+' expense '+(count===1?'entry':'entries')+' through '+earningsToday()+' for '+year+(amt>0?' · '+taxReviewMoney(count*amt)+' included for '+year+' · '+taxReviewMoney(annual*amt)+' per full year':'');
+}
+function visibleExpense(id){return expensesFor(isAdminOrOwner()&&exTab==='all'?null:exTab.startsWith('agent:')?exTab.slice(6):currentAgent.id,exYear).find(r=>r.id===id);}
+function openExpenseEditor(id){
+ const r=visibleExpense(id);if(!r)return showToast('Refresh Expenses and reopen the entry.');
+ const base=exData.find(x=>x.id===(r.scheduled?r.repeatSource:r.id));
+ if(!base||(!isAdminOrOwner()&&base.agentId!==currentAgent.id))return showToast('Expense unavailable.');
+ if(isYearClosed(Number(r.date.slice(0,4))))return showToast('This expense year is locked.');
+ if(document.getElementById('expense-edit-dialog'))return;
+ const esc=v=>escapeHtml(String(v??'')),d=document.createElement('dialog');d.id='expense-edit-dialog';d.setAttribute('aria-labelledby','expense-edit-heading');
+ d.style.cssText='width:min(94vw,640px);max-height:88vh;overflow:auto;padding:22px;border:1px solid #c6a05a;border-radius:12px;background:white;color:#173d48;box-shadow:0 8px 40px #173d4850';
+ const options=(arr,v)=>[...new Set([...arr,v??''])].map(x=>`<option value="${esc(x)}"${x===(v??'')?' selected':''}>${esc(x)||'—'}</option>`).join('');
+ const freq=base.repeat?.frequency||'';
+ const repeatFields=!r.scheduled&&!r.repeatSource?`<label>Repeat<select data-field="frequency">${[['','One time'],['monthly','Monthly'],['quarterly','Every 3 months'],['semiannual','Every 6 months'],['annual','Annually']].map(([v,label])=>`<option value="${v}"${v===freq?' selected':''}>${label}</option>`).join('')}</select></label>`:'';
+ d.innerHTML=`<h3 id="expense-edit-heading" style="margin:0 0 6px">Edit expense</h3><p>${r.scheduled?'Correct this scheduled occurrence only. It stays scheduled, not confirmed paid.':base.repeat?'Changes to a repeating expense update its original entry and calculated occurrences. Individually edited or recorded payments stay separate.':'Correct the saved expense. Existing receipt and history are retained.'}</p><div class="setup-grid" style="margin:14px 0">
+ <label>Date<input type="date" data-field="date" value="${esc(r.date)}" max="${earningsToday()}"></label>
+ <label>Amount ($)<input type="number" min="0.01" step="0.01" data-field="amount" value="${esc(r.amount)}"></label>
+ <label>Category<select data-field="category">${options(EXPENSE_CATEGORIES,r.category)}</select></label>
+ <label>Description<input data-field="description" value="${esc(r.description)}"></label>
+ <label>Paid to<input data-field="payee" value="${esc(r.payee)}"></label>
+ <label>Payment method<select data-field="method">${options(['','Check','Card','Cash','ACH / transfer','Auto-draft','Other'],r.method)}</select></label>
+ <label>Check / reference<input data-field="ref" value="${esc(r.ref)}"></label>
+ <label>Notes<input data-field="notes" value="${esc(r.notes)}"></label>${repeatFields}</div><div role="status" style="color:#963c27;margin:8px 0" id="expense-edit-status"></div><div style="display:flex;gap:8px"><button type="button" class="btn-sm primary" id="expense-edit-save">Save changes</button><button type="button" class="btn-sm" id="expense-edit-cancel">Cancel</button></div>`;
+ document.body.append(d);let saving=false;
+ const cancel=d.querySelector('#expense-edit-cancel'),save=d.querySelector('#expense-edit-save'),status=d.querySelector('#expense-edit-status');
+ const close=()=>{if(!saving){d.close();d.remove();}};
+ cancel.onclick=close;d.addEventListener('cancel',e=>{e.preventDefault();close();});
+ save.onclick=async()=>{
+  if(saving)return;
+  const values=Object.fromEntries([...d.querySelectorAll('[data-field]')].map(el=>[el.dataset.field,el.value]));
+  const payload={...values,action:r.scheduled?'edit-scheduled':'edit',id:base.id,expected:RecurringExpenses.editVersion(base),...(r.scheduled?{due:r.repeatDue}:{})};
+  saving=true;save.disabled=cancel.disabled=true;status.textContent='';
+  try{await expenseMutation(payload);saving=false;close();showToast('Expense updated.');await loadExpenses();}
+  catch(e){status.textContent=e.message;saving=false;save.disabled=cancel.disabled=false;}
+ };
+ d.showModal();
+}
 function recurringExpensePanel(agentId){
  if(!window.RecurringExpenses)return '<p>Recurring expenses unavailable. Refresh to load.</p>';
  const roots=exData.filter(r=>r.repeat&&(!agentId||r.agentId===agentId)),today=earningsToday();
@@ -9490,7 +9539,7 @@ function recurringExpensePanel(agentId){
  const next=roots.filter(r=>!r.repeat.endBefore);
  const disabled=isYearClosed(exYear)?' disabled':'';
  return `<section style="margin:16px 0;border:1px solid #c6a05a;padding:14px;border-radius:10px;background:#fff;color:#173d48"><h4 style="margin:0 0 6px">Recurring expenses</h4><p style="font-size:13px;margin:4px 0 12px">Recurring charges automatically appear in your expense totals on their scheduled dates. Reconcile only if you want to record the actual payment or adjust the amount.</p>
- <strong>${pending.length} automatically included for ${exYear} · ${taxReviewMoney(pending.reduce((n,r)=>n+Number(r.amount||0),0))}</strong>${pending.length?pending.map(x=>`<div style="border-top:1px solid #d1d6dc;margin:10px 0;padding-top:10px"><b>${esc(x.description||x.payee||x.category)} · ${taxReviewMoney(x.amount)}</b><div style="font-size:12px">Due ${esc(x.due)}${agentId?'':' · '+esc(x.agentName||'Agent')}</div><details style="margin-top:6px"><summary style="cursor:pointer;font-size:12px">Optional: reconcile or skip</summary><div class="setup-grid" style="margin:8px 0"><label>Actual payment date<input type="date" data-paid-date value="${esc(x.due)}" max="${today}"${disabled}></label><label>Actual payment amount ($)<input data-paid-amount type="number" min="0.01" step="0.01" value="${esc(String(x.amount))}"${disabled}></label></div><div style="display:flex;gap:7px;flex-wrap:wrap"><button type="button" class="btn-sm primary" data-source="${esc(x.source)}" data-due="${esc(x.due)}" onclick="confirmRecurringExpense(this)"${disabled}>Record actual payment</button><button type="button" class="btn-sm" data-source="${esc(x.source)}" data-due="${esc(x.due)}" onclick="skipRecurringExpense(this)"${disabled}>Skip this payment</button></div></details></div>`).join(''):'<p style="font-size:12px">No scheduled payments are currently due in this year.</p>'}
+ <strong>${pending.length} automatically included for ${exYear} · ${taxReviewMoney(pending.reduce((n,r)=>n+Number(r.amount||0),0))}</strong>${pending.length?pending.map(x=>`<div style="border-top:1px solid #d1d6dc;margin:10px 0;padding-top:10px"><b>${esc(x.description||x.payee||x.category)} · ${taxReviewMoney(x.amount)}</b><div style="font-size:12px">Due ${esc(x.due)}${agentId?'':' · '+esc(x.agentName||'Agent')}</div><details style="margin-top:6px"><summary style="cursor:pointer;font-size:12px">Optional: reconcile or skip</summary><button type="button" class="btn-sm" data-expense-id="${esc('scheduled_'+x.source+'_'+x.due)}" onclick="openExpenseEditor(this.dataset.expenseId)">Edit scheduled expense</button><div class="setup-grid" style="margin:8px 0"><label>Actual payment date<input type="date" data-paid-date value="${esc(x.date)}" max="${today}"${disabled}></label><label>Actual payment amount ($)<input data-paid-amount type="number" min="0.01" step="0.01" value="${esc(String(x.amount))}"${disabled}></label></div><div style="display:flex;gap:7px;flex-wrap:wrap"><button type="button" class="btn-sm primary" data-source="${esc(x.source)}" data-due="${esc(x.due)}" onclick="confirmRecurringExpense(this)"${disabled}>Record actual payment</button><button type="button" class="btn-sm" data-source="${esc(x.source)}" data-due="${esc(x.due)}" onclick="skipRecurringExpense(this)"${disabled}>Skip this payment</button></div></details></div>`).join(''):'<p style="font-size:12px">No scheduled payments are currently due in this year.</p>'}
  <h4 style="margin:16px 0 8px">Active schedules (${next.length})</h4>${next.length?next.map(r=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border-top:1px solid #ddd;padding:9px 0"><span><b>${esc(r.description||r.payee||r.category)}</b> · ${taxReviewMoney(r.amount)} · ${names[r.repeat.frequency]||'Recurring'}${agentId?'':' · '+esc(r.agentName||'Agent')}</span><button type="button" class="btn-sm" data-source="${esc(r.id)}" onclick="stopRecurringExpense(this)">Stop repeating</button></div>`).join(''):'<p style="font-size:12px">Choose a repeat frequency when you save your next expense to set up a schedule.</p>'}</section>`;
 }
 async function expenseMutation(payload){
@@ -9711,12 +9760,15 @@ function rcpCell(e, canEdit){
 }
 
 async function removeExpense(id){
- const row=exData.find(e=>e.id===id);
- if(!row)return;
- if(row.repeat||row.repeatSource)return showToast('Recurring expense history is retained. Stop the schedule in Recurring expenses.');
- if(row.receipt)return showToast('Remove the receipt separately before removing this expense.');
- if(!confirm('Remove this expense?'))return;
- try{await expenseMutation({action:'remove',id});showToast('Expense removed.');await loadExpenses();}
+ const row=visibleExpense(id);if(!row)return;
+ if(row.scheduled){
+  if(!confirm('Delete only this scheduled occurrence? The repeating schedule will continue.'))return;
+  try{await expenseMutation({action:'skip',id:row.repeatSource,due:row.repeatDue});showToast('Scheduled expense removed.');await loadExpenses();}catch(e){showToast(e.message);}return;
+ }
+ if(row.receipt)return showToast('Remove the attached receipt separately before deleting this expense.');
+ const message=row.repeat?'Delete this recurring schedule and its original expense? Automatically included occurrences are removed; separately recorded payments are retained.':row.repeatSource?'Delete this recorded occurrence? It will not reappear in the recurring report.':'Delete this expense?';
+ if(!confirm(message))return;
+ try{await expenseMutation({action:'remove',id,expected:RecurringExpenses.editVersion(row),deleteSchedule:!!row.repeat});showToast('Expense removed.');await loadExpenses();}
  catch(e){showToast(e.message);}
 }
 
