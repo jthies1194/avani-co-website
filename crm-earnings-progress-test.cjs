@@ -5,7 +5,7 @@ const slice=(a,b)=>html.slice(html.indexOf(a),html.indexOf(b,html.indexOf(a)));
 const plan={splitPct:80,capAmount:3000,transactionFee:100,feesCountTowardCap:true};
 const deals=[{id:'closed',agentId:'a',closeDate:'2026-06-01',gci:10000,price:400000},{id:'future',agentId:'a',closeDate:'2026-12-31',gci:90000,price:1000000},{id:'other',agentId:'b',closeDate:'2026-05-01',gci:20000,price:700000},{id:'prior',agentId:'a',closeDate:'2025-12-31',gci:30000,price:800000}];
 const data={deals,subs:[{agentId:'a',status:'pending',gci:900000}],plans:{a:plan,b:plan},agents:[{id:'a',name:'Agent A'},{id:'b',name:'Agent B'}]};
-const context={Date,Math,Number,Intl,Array,Object,String,Set,cdData:data,cdYear:2026,currentAgent:{id:'a'},escapeHtml:String,yearSelector:()=>'<select></select>',isAdminOrOwner:()=>true,isOwner:()=>true};
+const context={Date,Math,Number,Intl,Array,Object,String,Set,cdData:data,cdYear:2026,currentAgent:{id:'a'},escapeHtml:String,yearSelector:()=>'<select></select>',isAdminOrOwner:()=>true,isOwner:()=>true,planEditor:()=>'<input>'};
 vm.createContext(context);
 vm.runInContext(slice('function fmtMoney(n){','async function loadClosedDeals(')+slice('function capContribution(calc, plan){','</script>')+slice('function earningsToday(){','</script>'),context);
 const base=context.closedEarningsSnapshot('a',2026,'2026-12-30');assert.equal(base.count,1);assert.equal(base.earned,7900);assert.equal(base.gci,10000);assert.equal(base.capPaid,2100);assert.equal(base.transactionFees,100);assert.equal(base.brokerage,2000);
@@ -16,7 +16,7 @@ assert.equal(context.earningsScenario(base,normalized,-1,3,1,10000),null);
 assert.equal(context.closedEarningsSnapshot('a',2025,'2026-12-30').count,1);
 assert.equal(context.closedEarningsSnapshot('b',2026,'2026-12-30').count,1);
 assert.equal(JSON.stringify(data.deals),JSON.stringify(deals));
-const ui=context.renderWhatIf('a',true);assert.match(ui,/What you've earned so far/);assert.match(ui,/Net commissions earned/);assert.match(ui,/Additional deals/);assert.match(ui,/Brokerage fee per closing/);assert.match(ui,/Recorded transaction fees/);assert.match(ui,/Recorded brokerage split/);assert.match(ui,/id="cd-earnings-calculator"/);assert.doesNotMatch(html,/<details id="cd-earnings-calculator"/);
+const ui=context.renderWhatIf('a',true);assert.match(ui,/What you've earned so far/);assert.match(ui,/Net commissions earned/);assert.match(ui,/Additional deals/);assert.match(ui,/Brokerage fee per closing/);assert.match(ui,/Calculated transaction fees/);assert.match(ui,/Calculated brokerage split/);assert.match(ui,/id="cd-earnings-calculator"/);assert.doesNotMatch(html,/<details id="cd-earnings-calculator"/);
 assert.match(html,/renderEarningsActual\(agentId,true\)/);assert.match(html,/Projected total including already earned/);
 console.log('PASS earned commissions from closed records only, future/pending/other-agent excluded, actual cap contributions, remaining goal and added closings, visible calculator, no ledger writes.');
 

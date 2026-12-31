@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v508">
+<meta name="build" content="index-v509">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -20,6 +20,7 @@
 <link rel="apple-touch-icon" href="assets/logo.png">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#1541C4">
+<script src="/recurring-expenses.js?v=509"></script>
 <style>:root{--marsh:#2E3CB0;--marsh-deep:#232C8E;--sand:#F4F4FA;--sand-light:#FCFCFD;--driftwood:#5A6288;--gulf:#2E3CB0;--coral:#C89B4E;--ink:#171F63;--line:rgba(23,31,99,0.13);--white:#FFFFFF;--radius:2px;--blue:#2E3CB0;--blue-deep:#232C8E;--blue-ink:#171F63;--gold:#E6C381;--gold-deep:#C89B4E;--gold-pale:#F3E0B8;--ivory:#FCFCFD;--gray:#5A6288;--line-light:rgba(252,252,253,0.22)}*{box-sizing:border-box}
 /* ⚠ Without this an image renders at its intrinsic width. A 1920px reel photo on a
    390px phone makes the whole DOCUMENT 1920px wide, so the entire page becomes
@@ -6948,7 +6949,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v508';
+window.BUILD = 'index-v509';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -9384,7 +9385,7 @@ const EXPENSE_CATEGORIES = [
 ];
 let exTab = 'all';
 let exYear = new Date().getFullYear();
-let exData = [];
+let exData = [], expenseDraftId = null, expenseSaving = false;
 
 function toggleExpensesPanel(){
 const body = document.getElementById('expenses-body');
@@ -9395,6 +9396,7 @@ caret.textContent = body.classList.contains('open') ? '\u25B4' : '\u25BE';
 
 async function loadExpenses(){
 exData = await storeGet('settings:expenses') || [];
+await loadClosedYears();
 if(!isAdminOrOwner()) exTab = 'agent:' + currentAgent.id;
 renderExTabs();
 renderExContent();
@@ -9459,10 +9461,12 @@ ${canDelete?`<td style="padding:8px;"><button class="del-btn" onclick="removeExp
 function expenseForm(){
 return `<h4 style="margin:20px 0 8px; font-size:13px;">Log an expense</h4>
 <div class="setup-grid">
-<div><div class="field-label">Date</div><input type="date" id="ex-date" value="${new Date().toISOString().slice(0,10)}"></div>
+<div><div class="field-label">Date</div><input type="date" id="ex-date" value="${earningsToday()}" max="${earningsToday()}"></div>
 <div><div class="field-label">Category</div><select id="ex-cat">${EXPENSE_CATEGORIES.map(c=>`<option>${c}</option>`).join('')}</select></div>
 <div><div class="field-label">Description</div><input id="ex-desc" placeholder="e.g. Drone photos \u2014 111 Beach Blvd"></div>
-<div><div class="field-label">Amount ($)</div><input type="number" step="0.01" id="ex-amount" placeholder="250"></div>
+<div><div class="field-label">Amount paid ($)</div><input type="number" min="0.01" step="0.01" id="ex-amount" placeholder="250"></div>
+<div><label for="ex-repeat" class="field-label">Repeat this expense</label><select id="ex-repeat"><option value="">One time</option><option value="monthly">Monthly</option><option value="quarterly">Every 3 months</option><option value="semiannual">Every 6 months</option><option value="annual">Annually</option></select></div>
+<div style="grid-column:1/-1;font-size:12px">Log the first payment once. Recurring payments appear automatically when due; confirm actual payment to add them to the expense report. No money is transferred by the CRM.</div>
 <div><div class="field-label">Paid to</div><input id="ex-payee" placeholder="Vendor or person"></div>
 <div><div class="field-label">Payment method</div><select id="ex-method"><option value="">\u2014</option><option>Check</option><option>Card</option><option>Cash</option><option>ACH / transfer</option><option>Auto-draft</option><option>Other</option></select></div>
 <div><div class="field-label">Check / reference #</div><input id="ex-ref" placeholder="optional"></div>
@@ -9474,9 +9478,40 @@ return `<h4 style="margin:20px 0 8px; font-size:13px;">Log an expense</h4>
      waiting on the row — the number is the record, the paper is the evidence. -->
 <div class="field-label" style="margin-top:12px;">Receipt <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--driftwood);">— photo or PDF, optional. You can also attach one later.</span></div>
 <input type="file" id="ex-receipt" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png">
-<button class="btn-sm primary" style="margin-top:10px;" onclick="addExpense()">Add expense</button>`;
+<button type="button" class="btn-sm primary" id="ex-save" style="margin-top:10px;" onclick="addExpense()">Save expense</button>`;
 }
 
+function recurringExpensePanel(agentId){
+ if(!window.RecurringExpenses)return '<p>Recurring expenses unavailable. Refresh to load.</p>';
+ const roots=exData.filter(r=>r.repeat&&(!agentId||r.agentId===agentId)),today=earningsToday();
+ const pending=RecurringExpenses.pending(exData,exYear,today,agentId),esc=escapeHtml;
+ const names={monthly:'Monthly',quarterly:'Every 3 months',semiannual:'Every 6 months',annual:'Annually'};
+ const next=roots.filter(r=>!r.repeat.endBefore);
+ const disabled=isYearClosed(exYear)?' disabled':'';
+ return `<section style="margin:16px 0;border:1px solid #c6a05a;padding:14px;border-radius:10px;background:#fff;color:#173d48"><h4 style="margin:0 0 6px">Recurring expenses</h4><p style="font-size:13px;margin:4px 0 12px">Upcoming payments become due automatically. Due payments are not included in actual spend or CPA reports until confirmed paid.</p>
+ <strong>${pending.length} due for ${exYear}</strong>${pending.length?pending.map(x=>`<div style="border-top:1px solid #d1d6dc;margin:10px 0;padding-top:10px"><b>${esc(x.description||x.payee||x.category)} · ${taxReviewMoney(x.amount)}</b><div style="font-size:12px">Due ${esc(x.due)}${agentId?'':' · '+esc(x.agentName||'Agent')}</div><div class="setup-grid" style="margin:8px 0"><label>Actual payment date<input type="date" data-paid-date value="${esc(x.due)}" max="${today}"${disabled}></label><label>Actual payment amount ($)<input data-paid-amount type="number" min="0.01" step="0.01" value="${esc(String(x.amount))}"${disabled}></label></div><div style="display:flex;gap:7px;flex-wrap:wrap"><button type="button" class="btn-sm primary" data-source="${esc(x.source)}" data-due="${esc(x.due)}" onclick="confirmRecurringExpense(this)"${disabled}>Confirm paid &amp; add to report</button><button type="button" class="btn-sm" data-source="${esc(x.source)}" data-due="${esc(x.due)}" onclick="skipRecurringExpense(this)"${disabled}>Skip this payment</button></div></div>`).join(''):'<p style="font-size:12px">No scheduled payments are currently due in this year.</p>'}
+ <h4 style="margin:16px 0 8px">Active schedules (${next.length})</h4>${next.length?next.map(r=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border-top:1px solid #ddd;padding:9px 0"><span><b>${esc(r.description||r.payee||r.category)}</b> · ${taxReviewMoney(r.amount)} · ${names[r.repeat.frequency]||'Recurring'}${agentId?'':' · '+esc(r.agentName||'Agent')}</span><button type="button" class="btn-sm" data-source="${esc(r.id)}" onclick="stopRecurringExpense(this)">Stop repeating</button></div>`).join(''):'<p style="font-size:12px">Choose a repeat frequency when you save your next expense to set up a schedule.</p>'}</section>`;
+}
+async function expenseMutation(payload){
+ const r=await fetch('/api/crm/expenses',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+ const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'Expense did not save.');return d;
+}
+async function recurringAction(btn,payload){
+ if(btn.disabled)return;btn.disabled=true;
+ try{await expenseMutation(payload);showToast('Expense schedule updated.');await loadExpenses();}
+ catch(e){showToast(e.message);btn.disabled=false;}
+}
+function confirmRecurringExpense(btn){
+ const card=btn.parentElement.parentElement,date=card.querySelector('[data-paid-date]').value,amount=card.querySelector('[data-paid-amount]').value;
+ if(!date||!amount)return showToast('Enter the actual date and amount.');
+ return recurringAction(btn,{action:'paid',id:btn.dataset.source,due:btn.dataset.due,date,amount,confirmPaid:true});
+}
+function skipRecurringExpense(btn){
+ if(confirm('Skip this occurrence? It will not be included in spend.'))return recurringAction(btn,{action:'skip',id:btn.dataset.source,due:btn.dataset.due});
+}
+function stopRecurringExpense(btn){
+ if(confirm('Stop this schedule from today onward? Existing expenses and earlier due payments are retained.'))return recurringAction(btn,{action:'stop',id:btn.dataset.source});
+}
 function renderExContent(){
 const el = document.getElementById('ex-content');
 if(!el) return;
@@ -9493,9 +9528,10 @@ ${statBox('Total spend', fmtMoney(total))}
 ${statBox('Entries', list.length)}
 ${Object.entries(perAgent).map(([n,v])=>statBox(n, fmtMoney(v))).join('')}
 </div>`
++ expenseForm()
++ recurringExpensePanel(null)
 + categoryBreakdown(list)
-+ expenseList(list, true)
-+ expenseForm();
++ expenseList(list, true);
 return;
 }
 
@@ -9524,36 +9560,27 @@ ${wiStat('Monthly average', fmtMoney(total / Math.max(1, (exYear===new Date().ge
 ${wiStat('Biggest category', (function(){const by={};list.forEach(e=>{by[e.category]=(by[e.category]||0)+(Number(e.amount)||0)});const top=Object.entries(by).sort((a,b)=>b[1]-a[1])[0];return top?top[0]:'\u2014';})())}
 </div>`
 + netLine
++ (own ? expenseForm() : '<p style="font-size:12px; color:var(--driftwood); margin-top:14px;">Only this agent can add to their own expense log.</p>')
++ recurringExpensePanel(agentId)
 + categoryBreakdown(list)
-+ expenseList(list, canDelete)
-+ (own ? expenseForm() : '<p style="font-size:12px; color:var(--driftwood); margin-top:14px;">Only this agent can add to their own expense log.</p>');
++ expenseList(list, canDelete);
 }
 
 async function addExpense(){
-const date = document.getElementById('ex-date').value;
-const category = document.getElementById('ex-cat').value;
-const description = document.getElementById('ex-desc').value.trim();
-const amount = document.getElementById('ex-amount').value;
-if(!date || !amount || Number(amount) <= 0){ showToast("Enter a date and an amount."); return; }
-const list = await storeGet('settings:expenses') || [];
-const payee  = (document.getElementById('ex-payee')||{}).value || '';
-const method = (document.getElementById('ex-method')||{}).value || '';
-const ref    = (document.getElementById('ex-ref')||{}).value || '';
-const notes  = (document.getElementById('ex-notes')||{}).value || '';
-const id = 'exp_'+Date.now();
-list.push({ id, date, category, description, amount,
-payee: payee.trim(), method, ref: ref.trim(), notes: notes.trim(),
-agentId: currentAgent.id, agentName: currentAgent.name });
-await storeSet('settings:expenses', list);
-['ex-desc','ex-amount','ex-payee','ex-ref','ex-notes'].forEach(id=>{const el=document.getElementById(id); if(el) el.value='';});
-/* ⚠ After the save, never before — the route attaches to an expense id that does not
-   exist until the line above. rcpUpload reloads the screen itself. */
-const fInp = document.getElementById('ex-receipt');
-const f = fInp && fInp.files && fInp.files[0];
-if(fInp) fInp.value = '';
-if(f){ showToast("Expense logged."); await rcpUpload(id, f); return; }
-showToast("Expense logged.");
-loadExpenses();
+ if(expenseSaving)return;
+ const val=id=>(document.getElementById(id)||{}).value||'';
+ const date=val('ex-date'),amount=val('ex-amount');
+ if(!date||!amount||Number(amount)<=0)return showToast('Enter the date and amount paid.');
+ const fInp=document.getElementById('ex-receipt'),file=fInp?.files?.[0];
+ const btn=document.getElementById('ex-save');expenseSaving=true;if(btn)btn.disabled=true;
+ try{
+  if(!expenseDraftId)expenseDraftId='exp_'+crypto.randomUUID().replace(/-/g,'');
+  const result=await expenseMutation({action:'add',id:expenseDraftId,date,amount,category:val('ex-cat'),description:val('ex-desc'),payee:val('ex-payee'),method:val('ex-method'),ref:val('ex-ref'),notes:val('ex-notes'),frequency:val('ex-repeat')});
+  expenseDraftId=null;showToast('Expense saved.');
+  if(file){await rcpUpload(result.id,file);return;}
+  await loadExpenses();
+ }catch(e){showToast(e.message);}
+ finally{expenseSaving=false;if(btn)btn.disabled=false;}
 }
 
 /* ==================== RECEIPTS ON EXPENSES (index 295) ====================
@@ -9683,21 +9710,13 @@ function rcpCell(e, canEdit){
 }
 
 async function removeExpense(id){
-if(!confirm("Remove this expense?")) return;
-let list = await storeGet('settings:expenses') || [];
-/* ⚠ The file first. The row is the only thing that points at receipt:<id>, so
-   dropping the row before the blob leaves an orphan nothing can reach or delete.
-   The receipt route rewrites the array, so it is re-read afterwards. */
-const doomed = list.find(e => e.id === id);
-if(doomed && doomed.receipt && doomed.receipt.id){
-  try{ await fetch('/api/receipt/' + encodeURIComponent(doomed.receipt.id), { method:'DELETE' }); }
-  catch(e){ console.error('[receipt] could not remove the file for ' + id, e); }
-  list = await storeGet('settings:expenses') || [];
-}
-list = list.filter(e => e.id !== id);
-await storeSet('settings:expenses', list);
-showToast("Expense removed.");
-loadExpenses();
+ const row=exData.find(e=>e.id===id);
+ if(!row)return;
+ if(row.repeat||row.repeatSource)return showToast('Recurring expense history is retained. Stop the schedule in Recurring expenses.');
+ if(row.receipt)return showToast('Remove the receipt separately before removing this expense.');
+ if(!confirm('Remove this expense?'))return;
+ try{await expenseMutation({action:'remove',id});showToast('Expense removed.');await loadExpenses();}
+ catch(e){showToast(e.message);}
 }
 
 function toggleClosedDealsPanel(){
@@ -10528,9 +10547,7 @@ const commissionSummaryHtml = `<div style="border:1px solid var(--line); border-
 <div style="font-size:12px; color:var(--driftwood); margin-top:4px;">${planSummary}</div>
 ${capLine}
 </div>
-${isBroker?`<button class="btn-sm" id="plan-toggle-${agentId}" onclick="togglePlanEditor('${agentId}')">Edit plan</button>`:''}
 </div>
-${isBroker?`<div id="plan-editor-${agentId}" style="display:none; margin-top:14px; padding-top:14px; border-top:1px solid var(--line);">${planEditor(agentId, p)}</div>`:''}
 </div>
 ` + `
 <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:18px;">
@@ -10772,23 +10789,31 @@ return `<div style="margin-bottom:12px;">
 <div><div class="field-label">Fee per transaction ($)</div><input type="number" id="pl-txn-${agentId}" value="${p.transactionFee||''}" placeholder="0"></div>
 <div><div class="field-label">E&amp;O per deal ($)</div><input type="number" id="pl-eo-${agentId}" value="${p.eoFee||''}" placeholder="0"></div>
 <div><div class="field-label">Franchise fee %</div><input type="number" id="pl-fran-${agentId}" value="${p.franchisePct||''}" placeholder="0"></div>
-<div><div class="field-label">Effective from</div><input type="date" id="pl-eff-${agentId}" value="${p.effectiveDate||''}"></div>
+<div><div class="field-label">Effective from (change if needed)</div><input type="date" id="pl-eff-${agentId}" value="${earningsToday()}"></div>
 <div><div class="field-label">Note (why it changed)</div><input id="pl-note-${agentId}" value="${escapeHtml(p.planNote||'')}" placeholder="e.g. 2027 renewal, moved to 80/20"></div>
 <div><div class="field-label">Fees count toward cap?</div>
 <select id="pl-feecap-${agentId}"><option value=""${!p.feesCountTowardCap?' selected':''}>No \u2014 cap applies to split only</option><option value="1"${p.feesCountTowardCap?' selected':''}>Yes \u2014 transaction fees count too</option></select></div>
 </div>
 <button class="btn-sm primary" style="margin-top:10px;" onclick="savePlan('${agentId}')">Save as new plan version</button>
 ${planHistoryHtml(agentId)}
-<p style="font-size:11.5px; color:var(--driftwood); margin-top:8px;">Leave a field blank or 0 if it doesn't apply. Only you can see or change this.</p>`;
+<p style="font-size:11.5px; color:var(--driftwood); margin-top:8px;">Leave a field blank or 0 if it doesn't apply. Only brokerage management can edit; each agent can see their own plan.</p>`;
 }
 
+function openSelectedCommissionPlan(){
+ if(!isAdminOrOwner())return;
+ const id=document.getElementById('broker-fee-agent')?.value;
+ if(!cdData.agents.some(a=>a.id===id))return showToast('Choose an agent first.');
+ cdSelectTab('agent:'+id);
+ togglePlanEditor(id);
+ const panel=document.getElementById('plan-editor-'+id);panel?.scrollIntoView({block:'center',behavior:'smooth'});
+}
 function togglePlanEditor(agentId){
 const box = document.getElementById('plan-editor-'+agentId);
 const btn = document.getElementById('plan-toggle-'+agentId);
 if(!box) return;
 const isOpen = box.style.display !== 'none';
 box.style.display = isOpen ? 'none' : 'block';
-if(btn) btn.textContent = isOpen ? 'Edit plan' : 'Close';
+if(btn) btn.textContent = isOpen ? 'Edit Commission Plan' : 'Close plan editor';
 }
 
 async function savePlan(agentId){
@@ -10807,8 +10832,16 @@ effectiveDate: eff, planNote: v('pl-note-').trim(),
 savedAt: new Date().toISOString(), savedBy: (currentAgent && currentAgent.name) || ''
 };
 
+if(!isAdminOrOwner()||!cdData.agents.some(a=>a.id===agentId))return;
+if(taxCalendarYear(eff)===null||[version.splitPct,version.capAmount,version.teamSplitPct,version.deskFeeMonthly,version.transactionFee,version.eoFee,version.franchisePct].some(v=>v!==''&&(!Number.isFinite(Number(v))||Number(v)<0))||[version.splitPct,version.teamSplitPct,version.franchisePct].some(v=>Number(v)>100))return showToast('Enter valid plan amounts and percentages.');
 const hist = await storeGet('settings:agentPlanHistory') || {};
-const list = hist[agentId] || [];
+const list = (hist[agentId] || []).slice();
+const plans = await storeGet('settings:agentPlans') || {};
+if(!list.length&&cdData.deals.some(d=>d.agentId===agentId&&d.closeDate<eff)){
+ // Preserve the known legacy terms for existing closings before the new version.
+ list.push({...normalizePlan(plans[agentId]),effectiveDate:'1900-01-01',planNote:'Preserved prior terms (legacy baseline, date not recorded)'});
+}
+if(CLOSED_YEARS.some(y=>Number(y.year)>=Number(eff.slice(0,4))))return showToast('This change could affect a locked year. Choose a later effective date.');
 const existing = list.findIndex(x => x.effectiveDate === eff);
 if(existing >= 0){
 if(!confirm("A plan version already starts on " + eff + ". Replace it?")) return;
@@ -10817,18 +10850,17 @@ list[existing] = version;
 list.push(version);
 }
 hist[agentId] = list;
-await storeSet('settings:agentPlanHistory', hist);
-
-// keep the plain current-plan record in step for anything still reading it
-const plans = await storeGet('settings:agentPlans') || {};
-plans[agentId] = version;
-await storeSet('settings:agentPlans', plans);
-
-showToast("Plan version saved, effective " + eff + ".");
+if(!await storeSet('settings:agentPlanHistory', hist))return showToast('Plan did not save. Refresh and try again.');
+ // The dated history remains authoritative; mirror only current effective terms.
+ const active=list.slice().sort((a,b)=>a.effectiveDate.localeCompare(b.effectiveDate)).filter(p=>p.effectiveDate<=earningsToday()).at(-1);
+ if(active){plans[agentId]=active;if(!await storeSet('settings:agentPlans',plans)){showToast('Plan saved, but current-plan mirror needs a refresh.');loadClosedDeals();return;}}
+ showToast("Plan version saved, effective " + eff + ".");
 loadClosedDeals();
 }
 
 async function removePlanVersion(agentId, eff){
+if(CLOSED_YEARS.some(y=>Number(y.year)>=Number(eff.slice(0,4))))return showToast('A locked year may depend on this plan.');
+if(eff==='1900-01-01')return showToast('The preserved prior plan protects historical earnings.');
 if(!confirm("Remove the plan version starting " + eff + "? Deals in that period will fall back to the next earliest version.")) return;
 const hist = await storeGet('settings:agentPlanHistory') || {};
 hist[agentId] = (hist[agentId]||[]).filter(v => v.effectiveDate !== eff);
@@ -13979,7 +14011,7 @@ function renderBrokerEarningsSummary(year){
  const a=cdData.agents.map(x=>closedEarningsSnapshot(x.id,year));
  if(!a.length)return '<section class="whatif"><h4>Brokerage earnings</h4><p>Agent records unavailable. Refresh Transactions.</p></section>';
  const t=a.reduce((x,y)=>({earned:x.earned+y.earned,gci:x.gci+y.gci,fees:x.fees+y.fees,brokerage:x.brokerage+y.brokerage,count:x.count+y.count}),{earned:0,gci:0,fees:0,brokerage:0,count:0});
- return `<section class="whatif" aria-label="Recorded brokerage earnings"><div class="whatif-head"><div><div class="eyebrow-sm">Recorded closings</div><h4>Brokerage earnings</h4></div><label>Closing year ${yearSelector()}</label></div><div class="wi-grid">${wiStat('Gross commissions',taxReviewMoney(t.gci))}${wiStat('Brokerage commission &amp; fees',taxReviewMoney(t.brokerage+t.fees),true)}${wiStat('Agents’ calculated net',taxReviewMoney(t.earned))}${wiStat('Saved closings',t.count)}</div><p class="whatif-note">Based on recorded closed deals and applicable plans. Excludes modeled desk fees, other business expenses and taxes; not a bank-payment or tax reconciliation.</p></section>`;
+ return `<section class="whatif" aria-label="Recorded brokerage earnings"><div class="whatif-head"><div><div class="eyebrow-sm">Recorded closings</div><h4>Brokerage earnings</h4></div><label>Closing year ${yearSelector()}</label></div><div style="margin:10px 0;display:flex;gap:8px;align-items:end;flex-wrap:wrap"><label style="flex:1;min-width:160px">Select agent to edit commission plan<select id="broker-fee-agent" style="width:100%"><option value="">Choose agent</option>${cdData.agents.map(a=>`<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)}</option>`).join('')}</select></label><button type="button" class="btn-sm primary" onclick="openSelectedCommissionPlan()">Edit Commission Plan</button></div><div class="wi-grid">${wiStat('Gross commissions',taxReviewMoney(t.gci))}${wiStat('Brokerage commission &amp; fees',taxReviewMoney(t.brokerage+t.fees),true)}${wiStat('Agents’ calculated net',taxReviewMoney(t.earned))}${wiStat('Saved closings',t.count)}</div><p class="whatif-note">Based on recorded closed deals and applicable plans. Excludes modeled desk fees, other business expenses and taxes; not a bank-payment or tax reconciliation.</p></section>`;
 }
 function renderEarningsActual(agentId,showYear=true){
  const base=closedEarningsSnapshot(agentId,cdYear);
@@ -13987,7 +14019,7 @@ function renderEarningsActual(agentId,showYear=true){
  const name=cdData.agents.find(a=>a.id===agentId)?.name||'Agent';
  return `<div class="whatif-head" style="flex-wrap:wrap;gap:10px"><div><div class="eyebrow-sm">${escapeHtml(name)} · ${cdYear}</div><h4>What you've earned so far</h4></div>${showYear?`<label>Closing year ${yearSelector()}</label>`:''}</div>
  <div class="wi-grid">${wiStat('Net commissions earned',taxReviewMoney(base.earned),true)}${wiStat('Gross commissions',taxReviewMoney(base.gci))}${wiStat('Closed deals',base.count)}${wiStat('Sales volume',fmtMoney(base.volume))}</div>
- <div style="border-top:1px solid #c7d4dc;padding-top:12px;margin-top:12px"><strong>Your commission plan &amp; brokerage deductions</strong><div class="wi-grid">${wiStat('Agent commission split',plan.splitPct+'%')}${wiStat('Brokerage fee per closing',taxReviewMoney(plan.transactionFee))}${wiStat('Recorded transaction fees',taxReviewMoney(base.transactionFees))}${wiStat('Recorded brokerage split',taxReviewMoney(base.brokerage))}${wiStat('Other recorded deal fees',taxReviewMoney(base.fees-base.transactionFees))}</div><p class="whatif-note">Plan for the selected year (current terms for this year). Recorded deductions use the plan in force on each closing date. Transaction fees are separate from the percentage split, E&amp;O and franchise fees.</p></div>
+ <div style="border-top:1px solid #c7d4dc;padding-top:12px;margin-top:12px"><div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px"><strong>Your commission plan &amp; brokerage deductions</strong>${isAdminOrOwner()?`<button type="button" class="btn-sm primary" id="plan-toggle-${escapeHtml(agentId)}" data-agent-id="${escapeHtml(agentId)}" onclick="togglePlanEditor(this.dataset.agentId)">Edit Commission Plan</button>`:''}</div><div class="wi-grid">${wiStat('Agent commission split',plan.splitPct+'%')}${wiStat('Brokerage fee per closing',taxReviewMoney(plan.transactionFee))}${wiStat('Calculated transaction fees',taxReviewMoney(base.transactionFees))}${wiStat('Calculated brokerage split',taxReviewMoney(base.brokerage))}${wiStat('Other calculated deal fees',taxReviewMoney(base.fees-base.transactionFees))}</div><p class="whatif-note">Plan for the selected year (current terms for this year). Recorded deductions use the plan in force on each closing date. Transaction fees are separate from the percentage split, E&amp;O and franchise fees.</p>${isAdminOrOwner()?`<div id="plan-editor-${escapeHtml(agentId)}" style="display:none;margin:12px 0;padding:12px;border:1px solid #c6a05a;border-radius:9px;background:white">${planEditor(agentId,planFor(agentId))}</div>`:''}</div>
  <p class="whatif-note">From saved closed deals and recorded splits, referrals and per-transaction fees through ${escapeHtml(base.today)}. Excludes pending or future closings, desk fees, taxes and other expenses; calculated commissions, not confirmed cash received.</p>`;
 }
 function renderWhatIf(agentId,showYear=true,includeActual=true){

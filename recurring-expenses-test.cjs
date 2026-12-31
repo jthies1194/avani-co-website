@@ -1,0 +1,17 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),r=require('./public/recurring-expenses');
+const a={agentId:'a',name:'Owner'},b={agentId:'b',name:'Other'};
+const id='exp_'+'a'.repeat(32),today='2027-03-31',initial={action:'add',id,date:'2027-01-31',amount:'35.50',frequency:'monthly',description:'Software'};
+const saved=r.mutate([],[],a,false,initial,today);assert.equal(saved.status,200);assert.equal(saved.rows.length,1);assert.equal(saved.rows[0].amount,35.5);assert.equal(r.dateAt('2027-01-31','monthly',1),'2027-02-28');assert.equal(r.dateAt('2027-01-31','monthly',2),'2027-03-31');
+assert.equal(r.dateAt('2028-02-29','annual',1),'2029-02-28');assert.equal(r.dateAt('2027-01-31','quarterly',1),'2027-04-30');assert.equal(r.dateAt('2027-01-31','semiannual',1),'2027-07-31');
+assert.deepEqual(r.pending(saved.rows,2027,today,'a').map(x=>x.due),['2027-02-28','2027-03-31']);assert.equal(r.pending(saved.rows,2027,today,'b').length,0);assert.equal(r.pending(saved.rows,2028,today,'a').length,0);assert.equal(r.mutate(saved.rows,[],a,false,initial,today).unchanged,true);
+const p={action:'paid',id,due:'2027-02-28',date:'2027-03-01',amount:'36.25',confirmPaid:true};
+assert.equal(r.mutate(saved.rows,[],b,false,p,today).status,404);assert.equal(r.mutate(saved.rows,[{year:2027}],a,false,p,today).status,409);
+assert.equal(r.mutate(saved.rows,[],a,false,{...p,confirmPaid:false},today).status,400);assert.equal(r.mutate(saved.rows,[],a,false,{...p,date:'2027-04-01'},today).status,400);
+const paid=r.mutate(saved.rows,[],a,false,p,today);assert.equal(paid.rows.length,2);assert.equal(paid.rows[1].amount,36.25);assert.equal(paid.rows[1].date,'2027-03-01');assert.equal(paid.rows[1].repeatSource,id);assert.equal(paid.rows[1].receipt,undefined);assert.equal(paid.rows[1].ref,'');assert.equal(r.mutate(paid.rows,[],a,false,p,today).unchanged,true);
+const skip=r.mutate(paid.rows,[],a,false,{action:'skip',id,due:'2027-03-31'},today);assert.equal(skip.rows.length,2);assert.equal(r.pending(skip.rows,2027,today).length,0);
+const stop=r.mutate(skip.rows,[],a,false,{action:'stop',id},today);assert.equal(stop.rows.length,2);assert.equal(r.pending(stop.rows,2027,'2027-12-31').length,0);assert.equal(r.mutate(stop.rows,[],a,false,{action:'remove',id},today).status,409);
+assert.equal(r.mutate([],[],a,false,{...initial,date:'2027-04-01'},today).status,400);
+const html=fs.readFileSync('public/index.html','utf8'),server=fs.readFileSync('server.js','utf8');
+assert.match(html,/Confirm paid &amp; add to report/);assert.match(html,/Repeat this expense/);assert.match(html,/Edit Commission Plan/);assert.match(html,/openSelectedCommissionPlan/);assert.match(server,/compareExpenseLedger/);assert.match(server,/changeExpenseReceipt/);assert.match(server,/if\(key==='settings:expenses'\)return res.status\(409\)/);
+console.log('PASS recurring calendar, payment verification, no future or duplicated payments, no copied receipt, owner scope, locked years, skip/stop, visible controls and versioned writes.');

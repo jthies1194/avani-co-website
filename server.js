@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v301';
+const SERVER_VERSION = 'v302';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -663,6 +663,7 @@ function keyAllowedForAgent(key, sess, write) {
 
 /* Trim shared arrays down to the requesting agent's own rows. */
 function scopeValueForAgent(key, value, sess) {
+  if(key==='settings:agentPlans'||key==='settings:agentPlanHistory')return value&&typeof value==='object'&&Object.hasOwn(value,sess.agentId)?{[sess.agentId]:value[sess.agentId]}:{};
   if (!Array.isArray(value)) return value;
   if (key === 'settings:closedDeals' || key === 'settings:expenses' || key === 'settings:dealSubmissions') {
     return value.filter(v => v && v.agentId === sess.agentId);
@@ -825,6 +826,7 @@ app.post('/api/kv', async (req, res) => {
         return res.status(out.status).json(out.ok?{ok:true,...(out.id?{id:out.id}:{})}:{error:out.error});
       }catch{return res.status(503).json({error:'Could not confirm an official ledger add. Refresh before trying again.'});}
     }
+    if(key==='settings:expenses')return res.status(409).json({error:'Refresh Expenses to use the protected expense editor.'});
     const safeValue = sess && !quiz ? value : {...value};
     if (!sess || quiz) { delete safeValue._quizReceipt; delete safeValue.relationship; delete safeValue.drip; delete safeValue.unsubscribed; delete safeValue.laneLocked; delete safeValue.laneLog; delete safeValue.stageHistory; safeValue.stage='New'; }
     if((!sess||quiz)&&['quiz-buyer','quiz-seller','cash-offer','account-signup','saved-list'].includes(safeValue.source)){
@@ -865,6 +867,7 @@ app.delete('/api/kv/:key', async (req, res) => {
   if (!requireSupabase(res)) return;
   const sess = await requireSession(req, res); if (!sess) return;
   if (protectedKvKey(req.params.key)) return res.status(403).json({ error: 'Not permitted.' });
+  if(req.params.key==='settings:expenses')return res.status(409).json({error:'Use the expense editor to remove an expense.'});
   if(req.params.key==='settings:closedDeals')return res.status(409).json({error:'Official ledger is protected. Use the per-deal Remove action or the protected reset.'});
   if (!isStaff(sess) && String(req.params.key).startsWith('lead:')) {
     const { data, error } = await supabase.from(KV_TABLE).select('value').eq('key', req.params.key).maybeSingle();
@@ -14748,6 +14751,47 @@ function receiptSniff(raw) {
 /* Who is allowed to touch this receipt. Ownership is not stored on the blob — it is
    read from the expense row that points at it, so it can never drift out of step with
    the ledger. Staff see everything, the way they do with deals and commissions. */
+// Expense mutations share one versioned row, including receipt metadata.
+const recurringExpenses=require('./public/recurring-expenses');
+async function readExpenseLedger(){
+ const {data,error}=await supabase.from(KV_TABLE).select('value,updated_at').eq('key','settings:expenses').maybeSingle();
+ if(error)throw error;
+ if(!data)return {value:[],token:null};
+ if(!Array.isArray(data.value)||!data.updated_at)throw Error('Expense ledger unavailable');
+ return {value:data.value,token:data.updated_at};
+}
+async function compareExpenseLedger(token,value){
+ const stamp=nextOfficialStamp(token);
+ if(!token){
+  const {error}=await supabase.from(KV_TABLE).insert({key:'settings:expenses',value,updated_at:stamp});
+  if(error?.code==='23505')return false;if(error)throw error;return true;
+ }
+ const {data,error}=await supabase.from(KV_TABLE).update({value,updated_at:stamp}).eq('key','settings:expenses').eq('updated_at',token).select('key');
+ if(error)throw error;return data?.length===1;
+}
+app.post('/api/crm/expenses',async(req,res)=>{
+ if(!requireSupabase(res))return;
+ const sess=await requireSession(req,res);if(!sess)return;
+ try{
+  for(let i=0;i<3;i++){
+   const ledger=await readExpenseLedger(),years=await readOfficialYears();
+   if(years!==null&&!Array.isArray(years))throw Error('Year lock unavailable');
+   const result=recurringExpenses.mutate(ledger.value,years||[],sess,isStaff(sess),req.body||{},recurringExpenses.centralToday());
+   if(result.error)return res.status(result.status).json({error:result.error});
+   if(result.unchanged||await compareExpenseLedger(ledger.token,result.rows))return res.json({ok:true,id:result.id});
+  }
+  return res.status(409).json({error:'Expenses changed while saving. Refresh and retry.'});
+ }catch(e){return res.status(503).json({error:'Could not confirm expense save. Refresh before retrying.'});}
+});
+async function changeExpenseReceipt(expenseId,sess,expectedId,next){
+ for(let i=0;i<3;i++){
+  const ledger=await readExpenseLedger(),row=ledger.value.find(r=>r.id===expenseId);
+  if(!row||(!isStaff(sess)&&row.agentId!==sess.agentId)||(row.receipt?.id||'')!==expectedId)return false;
+  const changed={...row};if(next)changed.receipt=next;else delete changed.receipt;
+  if(await compareExpenseLedger(ledger.token,ledger.value.map(r=>r.id===expenseId?changed:r)))return true;
+ }
+ return false;
+}
 async function receiptOwner(id) {
   const list = await getSetting('settings:expenses');
   if (!Array.isArray(list)) return null;
@@ -14807,19 +14851,19 @@ app.post('/api/receipt', async (req, res) => {
      blurry receipt leaves the blurry one in the database for ever. */
   const previous = row.receipt && row.receipt.id;
 
-  row.receipt = { id, filename, bytes, mime: kind.mime,
+  const newReceipt = { id, filename, bytes, mime: kind.mime,
                   uploadedAt: new Date().toISOString(),
                   byId: sess.agentId, byName: sess.name || '' };
 
-  if (!await mustSet(res, 'settings:expenses', list)) {
+  if (!await changeExpenseReceipt(expenseId,sess,previous||'',newReceipt)) {
     await delSetting('receipt:' + id);
-    return;
+    return res.status(409).json({error:'Expense or receipt changed. Refresh and retry.'});
   }
   if (previous && previous !== id) await delSetting('receipt:' + previous);
 
   console.log(`[receipt] ${sess.name || sess.agentId} attached ${filename} ` +
               `(${Math.round(bytes / 1024)}kb ${kind.mime}) to expense ${expenseId}`);
-  res.json({ ok: true, receipt: row.receipt });
+  res.json({ ok: true, receipt: newReceipt });
 });
 
 /* The file itself. Inline, so it opens rather than landing in downloads where nobody
@@ -14862,8 +14906,7 @@ app.delete('/api/receipt/:id', async (req, res) => {
 
   const was = row.receipt.filename;
   const receiptRow = await getSetting('receipt:' + id);
-  delete row.receipt;
-  if (!await mustSet(res, 'settings:expenses', list)) return;
+  if(!await changeExpenseReceipt(row.id,sess,id,null))return res.status(409).json({error:'Expense or receipt changed. Refresh and retry.'});
   /* A real delete, checked. setSetting(key, null) upserts a null and leaves the row. */
   await delSetting('receipt:' + id);
   if (receiptRow && receiptRow.storagePath) await fileDel(receiptRow.storagePath);
