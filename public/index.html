@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v501">
+<meta name="build" content="index-v502">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -4998,7 +4998,7 @@ body:not(.is-staff) #sec-setup .broker-only,body:not(.is-staff) #sec-website-set
 <div class="field"><label>Name</label><input required id="su-name" name="fullname" type="text" autocomplete="name" placeholder="First and last name"></div>
 <div class="field"><label>Email</label><input type="email" required id="su-email" name="email" autocomplete="email" placeholder="you@email.com"></div>
 <div class="field"><label>Password</label><input type="password" required minlength="6" id="su-password" name="new-password" autocomplete="new-password" placeholder="At least 6 characters"></div>
-<div class="field"><div id="su-call-block"><div id="su-call-phone-wrap"><label for="su-call-phone">Phone number (required)</label><input id="su-call-phone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="Your phone number"></div><small>Your phone number helps us locate your account if you ever need sign-in assistance. Password resets use your account email. Providing your number does not authorize calls or texts. Selecting Yes, please call me separately opts you in to a requested manual callback only. It does not authorize automated calls or text messages.</small><label for="su-call-choice">Would you like a real estate agent to call and discuss your options? (optional)</label><select id="su-call-choice" onchange="accountCallbackChanged('su')" style="width:100%;padding:10px"><option value="">Choose an answer</option><option value="yes">Yes, please call me</option><option value="no">No, thanks</option></select><small>Your callback choice does not affect your account.</small><label style="display:flex;gap:7px;align-items:flex-start;margin-top:10px"><input id="su-share-viewed" type="checkbox" style="width:auto;margin-top:3px"> Share up to 20 recent homes I view with the BamaCoast broker, for up to 14 days, to help my search. (Optional; change in My Account.)</label><small><a href="/privacy.html" target="_blank" rel="noopener">Privacy information</a></small></div></div>
+<div class="field"><div id="su-call-block"><div id="su-call-phone-wrap"><label for="su-call-phone">Phone number (required)</label><input id="su-call-phone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="Your phone number"></div><small>Your phone number helps us locate your account if you ever need sign-in assistance. Password resets use your account email. Providing your number does not authorize calls or texts. Selecting Yes, please call me separately opts you in to a requested manual callback only. It does not authorize automated calls or text messages.</small><label for="su-call-choice">Would you like a real estate agent to call and discuss your options? (optional)</label><select id="su-call-choice" onchange="accountCallbackChanged('su')" style="width:100%;padding:10px"><option value="">Choose an answer</option><option value="yes">Yes, please call me</option><option value="no">No, thanks</option></select><small>Your callback choice does not affect your account.</small><div id="su-view-history-notice" data-notice="signed-in-property-history-v1" style="margin-top:10px;padding:10px;border:1px solid #d9c394;border-radius:6px;color:#173d48;background:#f5f9fb;font-size:13px;line-height:1.5"><strong>How your browsing account works</strong><br>By creating your account, you agree that the authorized BamaCoast broker can see up to 20 homes you open while signed in during the last 14 days to help with your home search. This does not authorize calls or texts. You can turn off and clear this history in My Account.</div><small><a href="/privacy.html" target="_blank" rel="noopener">Privacy information</a></small></div></div>
 <button class="submit-btn" type="submit">Create free account</button>
 </form>
 <form id="login-form" class="auth-form" onsubmit="submitClientLogin(event)">
@@ -5752,7 +5752,7 @@ function openSaveListDialog(){
               + '<label class="sl-f"><span>Password</span>'
               + '<input id="sl-pass" type="password" autocomplete="new-password" '
               + 'minlength="6" required></label>'
-              + "<div class=\"sl-f\"><div id=\"sl-call-block\"><div id=\"sl-call-phone-wrap\"><label for=\"sl-call-phone\">Phone number (required)</label><input id=\"sl-call-phone\" type=\"tel\" inputmode=\"tel\" autocomplete=\"tel\" required placeholder=\"Your phone number\"></div><small>Your phone number helps us locate your account if you ever need sign-in assistance. Password resets use your account email. Providing your number does not authorize calls or texts. Selecting Yes, please call me separately opts you in to a requested manual callback only. It does not authorize automated calls or text messages.</small><label for=\"sl-call-choice\">Would you like a real estate agent to call and discuss your options? (optional)</label><select id=\"sl-call-choice\" onchange=\"accountCallbackChanged('sl')\" style=\"width:100%;padding:10px\"><option value=\"\">Choose an answer</option><option value=\"yes\">Yes, please call me</option><option value=\"no\">No, thanks</option></select><small>Your callback choice does not affect your account.</small><label style=\"display:flex;gap:7px;align-items:flex-start;margin-top:10px\"><input id=\"sl-share-viewed\" type=\"checkbox\" style=\"width:auto;margin-top:3px\"> Share up to 20 recent homes I view with the BamaCoast broker, for up to 14 days, to help my search. (Optional; change in My Account.)</label><small><a href=\"/privacy.html\" target=\"_blank\" rel=\"noopener\">Privacy information</a></small></div></div>"
+              + "<div class=\"sl-f\"><div id=\"sl-call-block\"><div id=\"sl-call-phone-wrap\"><label for=\"sl-call-phone\">Phone number (required)</label><input id=\"sl-call-phone\" type=\"tel\" inputmode=\"tel\" autocomplete=\"tel\" required placeholder=\"Your phone number\"></div><small>Your phone number helps us locate your account if you ever need sign-in assistance. Password resets use your account email. Providing your number does not authorize calls or texts. Selecting Yes, please call me separately opts you in to a requested manual callback only. It does not authorize automated calls or text messages.</small><label for=\"sl-call-choice\">Would you like a real estate agent to call and discuss your options? (optional)</label><select id=\"sl-call-choice\" onchange=\"accountCallbackChanged('sl')\" style=\"width:100%;padding:10px\"><option value=\"\">Choose an answer</option><option value=\"yes\">Yes, please call me</option><option value=\"no\">No, thanks</option></select><small>Your callback choice does not affect your account.</small><div id=\"sl-view-history-notice\" data-notice=\"signed-in-property-history-v1\" style=\"margin-top:10px;padding:10px;border:1px solid #d9c394;border-radius:6px;color:#173d48;background:#f5f9fb;font-size:13px;line-height:1.5\"><strong>How your browsing account works</strong><br>By creating your account, you agree that the authorized BamaCoast broker can see up to 20 homes you open while signed in during the last 14 days to help with your home search. This does not authorize calls or texts. You can turn off and clear this history in My Account.</div><small><a href=\"/privacy.html\" target=\"_blank\" rel=\"noopener\">Privacy information</a></small></div></div>"
               + '<div class="sl-row"><button type="submit" class="sl-go" id="sl-submit">'
               + 'Create account &amp; keep these</button></div>'
               + '<p class="sl-say" aria-live="polite"></p>'
@@ -5841,7 +5841,7 @@ async function slAccount(ev){
   try{
     const r = await fetch(making ? '/api/client/signup' : '/api/client/login', {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify(making ? { name: name.trim(), email, password, phone:callback.phone, callback:callback.choice, shareViewed:callback.shareViewed, campaign:typeof getCampaign==='function'?getCampaign():null } : { email, password }) });
+      body: JSON.stringify(making ? { name: name.trim(), email, password, phone:callback.phone, callback:callback.choice, historyNotice:callback.historyNotice, campaign:typeof getCampaign==='function'?getCampaign():null } : { email, password }) });
     const j = await r.json();
     if(!r.ok) throw new Error(j.error || (making ? "Couldn't create the account." : "Couldn't sign in."));
     currentClient = j.client;
@@ -6510,15 +6510,14 @@ async function submitClientReset(e){
   }
 }
 function accountCallbackChanged(prefix,enabled=true){
- const choice=document.getElementById(prefix+'-call-choice'),wrap=document.getElementById(prefix+'-call-phone-wrap'),phone=document.getElementById(prefix+'-call-phone'),share=document.getElementById(prefix+'-share-viewed');
+ const choice=document.getElementById(prefix+'-call-choice'),wrap=document.getElementById(prefix+'-call-phone-wrap'),phone=document.getElementById(prefix+'-call-phone');
  if(wrap)wrap.hidden=!enabled;
  if(phone){phone.disabled=!enabled;phone.required=enabled;}
  if(choice)choice.disabled=!enabled;
- if(share)share.disabled=!enabled;
 }
 function accountCallback(prefix){
  const choice=document.getElementById(prefix+'-call-choice')?.value||'';
- return {choice:['yes','no'].includes(choice)?choice:'unanswered',phone:String(document.getElementById(prefix+'-call-phone')?.value||'').trim(),shareViewed:document.getElementById(prefix+'-share-viewed')?.checked===true};
+ return {choice:['yes','no'].includes(choice)?choice:'unanswered',phone:String(document.getElementById(prefix+'-call-phone')?.value||'').trim(),historyNotice:document.getElementById(prefix+'-view-history-notice')?.dataset?.notice||null};
 }
 async function submitClientSignup(e){
 e.preventDefault();
@@ -6527,7 +6526,7 @@ const email = document.getElementById('su-email').value.trim();
 const password = document.getElementById('su-password').value;
 const callback=accountCallback('su');if(!callbackPhoneValid(callback.phone)){showToast('Enter a valid phone number to create your account.');return;}
 try{
-const res = await fetch('/api/client/signup', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name,email,password,phone:callback.phone,callback:callback.choice,shareViewed:callback.shareViewed,campaign:typeof getCampaign==='function'?getCampaign():null})});
+const res = await fetch('/api/client/signup', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name,email,password,phone:callback.phone,callback:callback.choice,historyNotice:callback.historyNotice,campaign:typeof getCampaign==='function'?getCampaign():null})});
 const data = await res.json();
 if(!res.ok){ showToast(data.error || "Couldn't create account."); return; }
 currentClient = data.client;
@@ -6546,7 +6545,7 @@ try{lead.assignedAgentId = lead.assignedAgentId || await defaultAssigneeId();}ca
  if(_r && _r.id){ lead.referredBy = _r.name; lead.referredById = _r.id; }}
 const intakeSaved=await storeSet('lead:'+lead.id, stampLead(lead));
 if(intakeSaved)sendLeadNotification(lead);
-const callChoice=document.getElementById('su-call-choice'),callPhone=document.getElementById('su-call-phone');if(callChoice)callChoice.value='';if(callPhone)callPhone.value='';const share=document.getElementById('su-share-viewed');if(share)share.checked=false;accountCallbackChanged('su');
+const callChoice=document.getElementById('su-call-choice'),callPhone=document.getElementById('su-call-phone');if(callChoice)callChoice.value='';if(callPhone)callPhone.value='';accountCallbackChanged('su');
 closeAccountGate();
 showToast(!intakeSaved&&callback.choice==='yes'?'Account created, but we could not confirm your callback request. Call 251-229-3216 to discuss your options.':`Welcome, ${name.split(' ')[0]}! Browse and save as many homes as you'd like.`);
 renderListings();
@@ -6637,7 +6636,7 @@ async function renderClientViewSharing(){
  try{
   const response=await fetch('/api/client/'+encodeURIComponent(id)+'/view-sharing',{cache:'no-store'}),d=await response.json();if(!response.ok)throw Error();
   if(currentClient?.id!==id)return;
-  host.innerHTML='<p style="font-size:13px;color:var(--driftwood)">Share up to 20 recent homes you view for up to 14 days with the BamaCoast broker to help your search. This is optional, not permission to call or text. Turning it off clears shared home views.</p><label style="display:flex;gap:8px"><input type="checkbox" style="width:auto" id="my-share-viewed"> Share recently viewed homes</label><p id="my-share-status" aria-live="polite" style="font-size:13px"></p>';
+  host.innerHTML='<p style="font-size:13px;color:var(--driftwood)">The authorized BamaCoast broker can see up to 20 homes you view while signed in during the last 14 days when this setting is on, to help with your home search. Turning it off clears shared property references. It does not authorize calls or texts.</p><label style="display:flex;gap:8px"><input type="checkbox" style="width:auto" id="my-share-viewed"> Share recently viewed homes</label><p id="my-share-status" aria-live="polite" style="font-size:13px"></p>';
   const box=document.getElementById('my-share-viewed'),status=document.getElementById('my-share-status');box.checked=d.enabled===true;currentClient.shareViewed=box.checked;
   box.onchange=async()=>{const enabled=box.checked;box.disabled=true;status.textContent='Saving…';try{const r=await fetch('/api/client/'+encodeURIComponent(id)+'/view-sharing',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled})});const x=await r.json();if(!r.ok||x.enabled!==enabled)throw Error();if(currentClient?.id!==id)return;currentClient.shareViewed=enabled;status.textContent='Saved.';}catch{box.checked=!enabled;status.textContent='Not saved. Please retry.';}finally{box.disabled=false;}};
  }catch{if(currentClient?.id===id)host.textContent='Sharing preference unavailable. Open My Account again to retry.';}
@@ -6928,7 +6927,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v501';
+window.BUILD = 'index-v502';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -7757,7 +7756,7 @@ async function crmLoadBrowsing(host,id){
    host.append(nciText('h4',title,'ca-title'));if(!items.length){host.append(nciText('p',empty,'ca-meta'));return;}
    const ul=document.createElement('ul');ul.className='ca-history';for(const x of items)ul.append(make(x));host.append(ul);
   }
-  rows('Recently viewed homes',d.views||[],d.shared?'No shared views recorded yet.':'They have not enabled optional home-view sharing. Older activity does not identify properties.',x=>listing(x.key,x.at));
+  rows('Recently viewed homes',d.views||[],d.shared?'No shared views recorded yet.':'Individual home history is not enabled for this account. Earlier privacy choices are preserved; only future views can be shared if the client enables it.',x=>listing(x.key,x.at));
   rows('Saved favorites',d.favorites||[],'No favorites saved yet.',x=>listing(x));
   rows('Saved searches',d.searches||[],'No saved searches yet.',x=>nciText('li',x.label+(x.city&&!x.label.includes(x.city)?' · '+x.city:'')+(x.beds&&!x.label.includes(x.beds+'+ bd')?' · '+x.beds+'+ beds':'')+(x.minPrice?' · From $'+Number(x.minPrice).toLocaleString():'')+(x.maxPrice?' · Up to $'+Number(x.maxPrice).toLocaleString():'')+(x.savedAt?' · '+crmAlertDate(x.savedAt):'')));
   if(d.lookupState==='unavailable')host.append(nciText('p','Current listing details unavailable; recorded references are preserved.','ca-meta'));

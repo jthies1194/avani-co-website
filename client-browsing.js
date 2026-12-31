@@ -9,7 +9,8 @@ const detailKey=id=>'growthControl:clientViewShare:'+hash(id);
 const signalKey=id=>'growthControl:clientActivity:'+hash(id);
 const intakeKey=id=>'growthControl:clientRegistration:'+hash(id);
 function validPhone(value){const s=String(value||'').trim(),digits=s.replace(/\D/g,'');return /^\+?[0-9() .-]+$/.test(s)&&digits.length>=10&&digits.length<=15;}
-function intake(body){const phone=String(body?.phone||'').trim(),choice=body?.callback==='yes'?'yes':body?.callback==='no'?'no':'unanswered';return validPhone(phone)?{phone,choice,share:body?.shareViewed===true}:null;}
+const HISTORY_NOTICE='signed-in-property-history-v1';
+function intake(body){const phone=String(body?.phone||'').trim(),choice=body?.callback==='yes'?'yes':body?.callback==='no'?'no':'unanswered',notice=body?.historyNotice===HISTORY_NOTICE?HISTORY_NOTICE:null;return validPhone(phone)?{phone,choice,share:notice!==null||body?.shareViewed===true,...(notice?{historyNotice:notice}:{})}:null;}
 function views(rec,now){
  if(!rec?.enabled||!Array.isArray(rec.views))return [];
  const seen=new Set();return rec.views.filter(v=>keyValid(v?.key)&&Number.isFinite(v.at)&&v.at>=now-PERIOD&&v.at<=now)
@@ -25,10 +26,10 @@ function make({read,cas,insert,account,contact,resolve,now=Date.now}){
   for(let i=0;i<3;i++){const old=await read(k),next=build(old);if(next===null)return old;if(old?await cas(k,old,next):await insert(k,next))return next;}
   throw Error('Activity preferences changed. Please retry.');
  }
- async function preference(id,e,enabled){
+ async function preference(id,e,enabled,signupNotice){
   const h=accountHash(id,e),k=detailKey(id);
   if(typeof enabled!=='boolean'){const r=await read(k);return {enabled:r?.accountHash===h&&r.enabled===true};}
-  const r=await update(k,old=>({accountHash:h,enabled,consentAt:enabled?(old?.enabled&&old.accountHash===h?old.consentAt:now()):null,views:enabled&&old?.accountHash===h?views(old,now()):[]}));
+  const r=await update(k,old=>({accountHash:h,enabled,consentAt:enabled?(old?.enabled&&old.accountHash===h?old.consentAt:now()):null,views:enabled&&old?.accountHash===h?views(old,now()):[],...(old?.accountHash===h&&old?.noticeVersion===HISTORY_NOTICE?{noticeVersion:old.noticeVersion}:signupNotice===HISTORY_NOTICE&&!old?{noticeVersion:HISTORY_NOTICE}:{})}));
   return {enabled:r.enabled};
  }
  async function recordView(id,e,key){

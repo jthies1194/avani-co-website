@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v297';
+const SERVER_VERSION = 'v298';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -5029,8 +5029,8 @@ app.post('/api/client/signup', async (req, res) => {
     const token = await createClientSession(id);
     // Store the supplied number separately from outreach permission; generic KV routes cannot read this.
     let shareViewed=false;
-    try{await setSetting(clientBrowsingModule.intakeKey(id),{accountHash:clientBrowsingModule.accountHash(id,normalizedEmail),phone:registration.phone,callbackChoice:registration.choice,at:Date.now()});}catch{}
-    if(registration.share)try{shareViewed=(await clientBrowsing.preference(id,normalizedEmail,true)).enabled;}catch{}
+    try{await setSetting(clientBrowsingModule.intakeKey(id),{accountHash:clientBrowsingModule.accountHash(id,normalizedEmail),phone:registration.phone,callbackChoice:registration.choice,...(registration.historyNotice?{historyNotice:registration.historyNotice}:{}),at:Date.now()});}catch{}
+    if(registration.share)try{shareViewed=(await clientBrowsing.preference(id,normalizedEmail,true,registration.historyNotice)).enabled;}catch{}
 
     try{const c=cleanCampaign(req.body?.campaign),tag=[c?.first,c?.last].find(x=>growthTag(x?.utm_campaign));if(tag){const day=pvToday(),bucket=PV_BUFFER[day]||(PV_BUFFER[day]={paths:{},refs:{},agents:{},total:0});bucket.registrations=bucket.registrations||Object.create(null);const src=growthChannel(tag.utm_source);bucket.registrations[src]=(bucket.registrations[src]||0)+1;const ck=src+':'+tag.utm_campaign;bucket.registrationCampaigns=bucket.registrationCampaigns||Object.create(null);if(src!=='unknown'&&(Object.keys(bucket.registrationCampaigns).length<100||Object.hasOwn(bucket.registrationCampaigns,ck)))bucket.registrationCampaigns[ck]=(bucket.registrationCampaigns[ck]||0)+1;}}catch{}
     res.json({ ok: true, token, client: { id, name, email: normalizedEmail, favorites: [], savedSearches: [], shareViewed } });
