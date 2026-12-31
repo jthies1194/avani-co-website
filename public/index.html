@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v505">
+<meta name="build" content="index-v506">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -3715,7 +3715,7 @@ html,body{overflow-x:hidden;overflow-x:clip}
 </aside>
 
 <div id="crm-body">
-<div id="crm-top"><span id="workspace-crumb" class="workspace-crumb">BamaCoast / Workspace</span><a id="crm-chatgpt" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT ↗</a></div>
+<div id="crm-top"><button id="crm-back" type="button" onclick="crmNavigateBack()" aria-label="Back to previous CRM page" disabled><span aria-hidden="true">←</span> Back</button><span id="workspace-crumb" class="workspace-crumb">BamaCoast / Workspace</span><a id="crm-chatgpt" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT ↗</a></div>
 <div id="crm-inner">
 <div id="impersonation-banner" style="display:none; background:var(--marsh); color:var(--sand-light); border-radius:4px; padding:10px 14px; margin-bottom:14px; font-size:13px; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
 <span id="impersonation-text"></span>
@@ -6940,7 +6940,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v505';
+window.BUILD = 'index-v506';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -7979,7 +7979,7 @@ try{ crmMoveSetupPanels();sxLiftPanels(); }catch(e){}
 newContactInboxReset();
 try{ltQuery='';const lookup=document.getElementById('ld-search');if(lookup){lookup.value='';delete lookup.dataset.userSearch;}}catch(e){}
 newContactInboxRefresh();
-if(typeof renderCrmNav === 'function'){const target=crmPendingSection||crmRouteFromHash(location.hash)||crmSection;crmPendingSection=null;renderCrmNav();const prev=suppressHistory;suppressHistory=true;try{showCrmSection(target);}finally{suppressHistory=prev;}try{history.replaceState({crm:crmSection},'', '#'+crmSection.replace('sec-',''));}catch(e){} }
+if(typeof renderCrmNav === 'function'){const target=crmPendingSection||crmRouteFromHash(location.hash)||crmSection;crmPendingSection=null;renderCrmNav();const prev=suppressHistory;suppressHistory=true;try{showCrmSection(target);}finally{suppressHistory=prev;}try{crmNavReset(crmSection);}catch(e){} }
 if(typeof renderAgentSwitcher === 'function') renderAgentSwitcher();
 if(typeof loadCelebrations === 'function') loadCelebrations();
 if(typeof checkProfileGate === 'function') checkProfileGate();
@@ -14843,12 +14843,46 @@ function renderAgentSwitcher(){
 /* ---------- browser history ----------
    Back used to leave the site entirely. Sections now behave like pages. */
 let suppressHistory = false;
+let crmNavScope='',crmBackPending=false;
+function crmNavAllowed(id){return typeof id==='string'&&!!currentAgent&&allowedSections().some(s=>s.id===id);}
+function crmNavSyncButton(){
+ const b=document.getElementById('crm-back');if(!b)return;
+ const st=history.state||{},prior=st.crmNav===crmNavScope&&st.crm===crmSection&&st.crmDepth>0&&crmNavAllowed(st.crmPrevious),fallback=crmSection!=='sec-today'&&crmNavAllowed('sec-today');
+ b.disabled=crmBackPending||(!prior&&!fallback);
+ b.title=prior?'Back to '+crmHubPage(st.crmPrevious):fallback?'Back to Dashboard':'You are on the Dashboard';
+}
+function crmNavReset(id){
+ crmNavScope='crm-'+Date.now()+'-'+Math.random().toString(36).slice(2);crmBackPending=false;
+ try{history.replaceState({crm:id,crmNav:crmNavScope,crmDepth:0},'','#'+id.replace('sec-',''));}catch(e){}
+ crmNavSyncButton();
+}
 function pushCrmHistory(id){
-  if(suppressHistory) return;
-  try{const hash='#'+id.replace('sec-','');if(location.hash!==hash)history.pushState({crm:id},'',hash);else history.replaceState({crm:id},'',hash);}catch(e){}
+ if(suppressHistory){crmNavSyncButton();return;}
+ try{
+  const hash='#'+id.replace('sec-',''),st=history.state||{};
+  if(!crmNavScope||st.crmNav!==crmNavScope||!crmNavAllowed(st.crm)||!Number.isInteger(st.crmDepth)||st.crmDepth<0){crmNavReset(id);return;}
+  if(st.crm===id){history.replaceState(st,'',hash);}
+  else history.pushState({crm:id,crmNav:crmNavScope,crmDepth:st.crmDepth+1,crmPrevious:st.crm},'',hash);
+ }catch(e){}
+ crmNavSyncButton();
+}
+function crmNavigateBack(){
+ if(!currentAgent||crmBackPending||!document.getElementById('view-crm')?.classList.contains('active'))return;
+ const st=history.state||{};
+ // Only traverse the browser history when this entry was created by this signed-in
+ // CRM session and the immediate prior route is still permitted. Otherwise go home
+ // within the CRM, never leaving for unrelated websites or another login.
+ if(crmNavScope&&st.crmNav===crmNavScope&&st.crm===crmSection&&st.crmDepth>0&&crmNavAllowed(st.crmPrevious)){
+  crmBackPending=true;crmNavSyncButton();
+  try{history.back();}catch(e){crmBackPending=false;crmNavSyncButton();}
+  setTimeout(()=>{if(crmBackPending){crmBackPending=false;crmNavSyncButton();}},1000);
+ }else if(crmSection!=='sec-today'&&crmNavAllowed('sec-today')){
+  const prev=suppressHistory;suppressHistory=true;try{showCrmSection('sec-today');crmNavReset('sec-today');}finally{suppressHistory=prev;}
+ }
 }
 window.addEventListener('popstate', (e) => {
   const st = e.state || {};
+  crmBackPending=false;
   suppressHistory = true;
   try{
     if(st.crm){
@@ -14859,7 +14893,7 @@ window.addEventListener('popstate', (e) => {
       const target=crmRouteFromHash(location.hash);
       if(target){if(!document.getElementById('view-crm').classList.contains('active')){crmPendingSection=target;switchView('crm');}else if(currentAgent)showCrmSection(target);else crmPendingSection=target;}
     }
-  }finally{ suppressHistory = false; }
+  }finally{ suppressHistory = false;crmNavSyncButton(); }
 });
 </script>
 <script>
@@ -37193,7 +37227,12 @@ body.in-crm:not(.crm-dark) #crm-main,body.in-crm:not(.crm-dark) #crm-body{backgr
 #crm-main .crm-nav .workspace-group{color:#b2c9c5;font:700 10px/1.3 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.12em;margin:13px 10px 4px;flex:0 0 auto}
 #crm-main .workspace-link{display:flex;align-items:center;gap:8px;padding:10px 11px;color:#e5efed;text-decoration:none;border-radius:7px;min-height:40px;font-size:13px}
 #crm-main .workspace-link:hover{background:#30585b;color:white}
-#crm-main #crm-top{align-items:center;justify-content:space-between;background:white;border-bottom:1px solid #dce5e2;min-height:56px;padding:10px 24px}
+#crm-main #crm-top{position:sticky;top:0;z-index:65;align-items:center;justify-content:space-between;gap:10px;background:white;border-bottom:1px solid #dce5e2;min-height:56px;padding:10px 24px}
+#crm-main #crm-top #crm-back{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:8px 13px;border:1px solid #bfa05e;border-radius:7px;background:#203d5c;color:white;font:700 14px system-ui,sans-serif;white-space:nowrap;flex:0 0 auto;cursor:pointer}
+#crm-main #crm-top #crm-back:disabled{background:#e8eff1;color:#637779;border-color:#cbd9df;cursor:default}
+#crm-main #crm-top #crm-back:focus-visible{outline:3px solid #bf984e;outline-offset:2px}
+#crm-main #crm-top .workspace-crumb{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+#crm-main #crm-top #crm-chatgpt{flex:0 0 auto;white-space:nowrap}
 #crm-main #crm-top .workspace-crumb{font-size:13px;font-weight:700;color:#325c5b}
 #crm-main #crm-inner{max-width:1600px;padding:24px 26px 64px}
 #crm-main h1,#crm-main h2,#crm-main h3,#crm-main .sec-header h2{font-family:system-ui,sans-serif;letter-spacing:-.025em;font-weight:700}
@@ -37233,7 +37272,7 @@ body.in-crm:not(.crm-dark) #crm-main .card,body.in-crm:not(.crm-dark) #crm-main 
  #crm-main #crm-rail.workspace-open .crm-nav button,#crm-main #crm-rail.workspace-open .crm-nav .crm-ext{width:100%;flex:0 0 auto;white-space:normal}
  #crm-main #crm-rail.workspace-open .idea-row{order:10;width:100%;display:flex}
  #crm-main #crm-inner{padding:14px 12px 45px}
- #crm-main #crm-top{min-height:46px;padding:9px 14px}
+ #crm-main #crm-top{min-height:46px;padding:7px 10px;gap:7px}#crm-main #crm-top #crm-back{padding:8px 10px}#crm-main #crm-top #crm-chatgpt{padding:8px;font-size:12px}#crm-main #crm-top .workspace-crumb{font-size:12px;line-height:1.25}
  #crm-main .workspace-board{grid-auto-columns:minmax(220px,76vw);max-width:100%}
  #crm-main .lt-panel.narrow{width:auto}
 }
