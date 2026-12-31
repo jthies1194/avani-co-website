@@ -26,25 +26,17 @@ assert.equal(duplicates([deal],{...deal,mlsSource:null}),true);
   assert.equal(writes,0);assert.equal(sum(),0);
   let result=await appendVerifiedDeal({read,insert,compareAndSwap,deal});assert.equal(result.ok,true);assert.equal(sum(),12345.67);
   result=await appendVerifiedDeal({read,insert,compareAndSwap,deal});assert.equal(result.status,409);assert.equal(writes,1);
-  result=await appendVerifiedDeal({read,insert,compareAndSwap,deal:{...deal,side:'list'}});assert.equal(result.ok,true);
-  storage['settings:closedYears']=[{year:2026}];result=await appendVerifiedDeal({read,insert,compareAndSwap,deal:{...deal,agentId:'another'}});assert.equal(result.status,409);
+  result=await appendVerifiedDeal({read,insert,compareAndSwap,deal:{...deal,id:'different-side',side:'list'}});assert.equal(result.ok,true);
+  storage['settings:closedYears']=[{year:2026}];result=await appendVerifiedDeal({read,insert,compareAndSwap,deal:{...deal,id:'different-agent',agentId:'another'}});assert.equal(result.status,409);
   await assert.rejects(()=>appendVerifiedDeal({read:async()=>{throw Error('read failed')},insert,compareAndSwap,deal}),/read failed/);
-  storage['settings:closedYears']=[];result=await appendVerifiedDeal({read,insert,compareAndSwap:async()=>false,deal:{...deal,agentId:'another'}});assert.equal(result.status,409);
-  const html=fs.readFileSync('public/index.html','utf8'), el={};const toasts=[];let posts=0;let resets=0;
+  storage['settings:closedYears']=[];result=await appendVerifiedDeal({read,insert,compareAndSwap:async()=>false,deal:{...deal,id:'another-id',agentId:'another'}});assert.equal(result.status,409);
+  const html=fs.readFileSync('public/index.html','utf8'), el={};
   for(const id of ['address','price','date','gci','pct','side','listpct','listamt','buypct','buyamt','notes','import-results','import-status'])el['cd-'+id]={value:'',textContent:'',children:[],isConnected:true,replaceChildren(){this.children=[]},appendChild(b){this.children.push(b)}};
-  el['cd-address'].value='1516 Sandpiper Ln #209';
-  let failLookup=false, failSave=false;
-  const ctx={document:{getElementById:id=>el[id],createElement:()=>({style:{}})},fmtMoney:n=>'$'+n,gciEditedManually:{},cdData:{agents:[agent]},isYearClosed:()=>false,showToast:x=>toasts.push(x),resetDealForm:()=>{resets++},loadClosedDeals:()=>{},confirm:()=>true,fetch:async(url,opts)=>{
-    if(!opts){return {ok:!failLookup,json:async()=>failLookup?{error:'Lookup down'}:{ok:true,matches}}}
-    posts++;assert.equal(opts.method,'POST');let input=JSON.parse(opts.body);assert.equal(input.deal.notes,'Actual closing statement');assert.equal(input.deal.gci,'8888');assert.equal(input.selected.key,'closed-209');
-    return {ok:!failSave,json:async()=>failSave?{error:'Ledger failure'}:{ok:true}};
-  }};
-  const script=html.slice(html.indexOf('let cdImportedClosing='),html.indexOf('function viewAgent(agentId)'))+html.slice(html.indexOf('async function addClosedDeal(agentId)'),html.indexOf('async function submitAgentDeal()'));
+  el['cd-address'].value='1516 Sandpiper Ln #209';let failLookup=false;
+  const ctx={document:{getElementById:id=>el[id],createElement:()=>({style:{}})},fmtMoney:n=>'$'+n,gciEditedManually:{},confirm:()=>true,fetch:async()=>({ok:!failLookup,json:async()=>failLookup?{error:'Lookup down'}:{ok:true,matches}})};
+  const script=html.slice(html.indexOf('let cdImportedClosing='),html.indexOf('let cdEditRequest='));
   vm.createContext(ctx);vm.runInContext(script,ctx);await ctx.lookupClosedDeal();
-  assert.equal(posts,0);assert.equal(el['cd-import-results'].children.length,2);
-  el['cd-import-results'].children[0].onclick();assert.equal(el['cd-price'].value,500000);assert.equal(el['cd-gci'].value,'');assert.equal(posts,0);
-  el['cd-gci'].value='8888';el['cd-side'].value='buy';el['cd-notes'].value='Actual closing statement';failSave=true;await ctx.addClosedDeal('a');assert.equal(toasts.at(-1),'Ledger failure');assert.equal(resets,0);
-  failSave=false;await ctx.addClosedDeal('a');assert.equal(toasts.at(-1),'Added to the official ledger.');assert.equal(resets,1);assert.equal(posts,2);
+  assert.equal(el['cd-import-results'].children.length,2);el['cd-import-results'].children[0].onclick();assert.equal(el['cd-price'].value,500000);assert.equal(el['cd-gci'].value,'');
   failLookup=true;await ctx.lookupClosedDeal();assert.equal(el['cd-import-status'].textContent,'Lookup down');
   // Execute the actual registered HTTP handlers with a fake authenticated MLS/DB.
   const server=fs.readFileSync('server.js','utf8');

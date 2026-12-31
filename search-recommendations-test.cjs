@@ -105,6 +105,10 @@ function testEnv(rec,inventory,options={}){
  console.log('PASS recheck price decline/hold and feed errors do not send empty mail');
  e=testEnv({...opted,initialInventoryDoneAt:iso(time-200000),firstCloseInventoryCheckedAt:iso(time-200000)},[listing('sameDay',{OnMarketDate:'2026-12-31'})]);r=await e.pass();assert.equal(r.error,null);assert.equal(e.sent.length,1);assert.deepEqual(e.db.get(key).sentKeys,['sameDay']);
  console.log('PASS same-calendar-day new listing not silently lost');
+ // Old consented exact-only subscriptions use V2 even beyond the initial window.
+ e=testEnv({...recBase,createdAt:iso(time-20*86400000),initialInventoryDoneAt:iso(time-15*86400000),closeMatches:false},[listing('olderExact',{OnMarketDate:'2026-12-31'}),near]);
+ r=await e.pass();assert.equal(r.error,null);assert.equal(e.sent.length,1);assert.deepEqual(e.db.get(key).sentKeys,['olderExact']);assert(e.requests[0].headers['Idempotency-Key'].startsWith('growthDispatch:search-v2:'));
+ console.log('PASS older consented exact-only worker shares V2 reservation with manual sends');
  const todayDrop=listing('newAndDrop',{OnMarketDate:'2026-12-31',PriceChangeTimestamp:iso(time-1000),PreviousListPrice:365000});
  e=testEnv({...opted,initialInventoryDoneAt:iso(time-100000),firstCloseInventoryCheckedAt:iso(time-100000)},[todayDrop]);r=await e.pass();assert.equal(r.error,null);assert.equal(e.sent.length,1);assert.deepEqual(e.db.get(key).sentKeys,['newAndDrop']);assert.deepEqual(e.db.get(key).sentDrops,['newAndDrop:350000']);
  console.log('PASS a listing that is both new and reduced records both histories once');

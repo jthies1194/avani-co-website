@@ -64,12 +64,13 @@ function duplicates(deals,d) {
 }
 const textFields=['referralTo','referralDate','side','coAgent','coBrokerage','loanOfficer','lender','titleCompany','financing','referralType','referralDirection','referralEin','referralNotes','notes'];
 const numberFields=['referralAmount','listSideAmount','buySideAmount','referralPct'];
-function makeDeal(input, src, agent) {
+function makeDeal(input, src, agent, requestedId) {
+  if(requestedId!=null&&!/^deal_[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(requestedId))throw Error('Invalid closing save reference.');
   const address=clean(input.address), price=Number(input.price), date=closeDate(input.closeDate), gci=Number(input.gci);
   if (!sameAddress(address,src.address)) throw Error('Address differs from the selected closing. Search/select again or use manual entry.');
   if (!(price>0 && Number.isFinite(price)) || !date || !/^[0-9]+(?:\.[0-9]+)?$/.test(String(input.gci)) || !Number.isFinite(gci) || gci<0) throw Error('Enter the sale price, closing date and actual gross commission.');
   if (!['buy','list','both'].includes(input.side)) throw Error('Choose your transaction side.');
-  const d={id:'deal_'+crypto.randomUUID(),address,price,closeDate:date,gci,commission:gci,agentId:agent.id,agentName:agent.name,source:'broker',mlsSource:src,referralW9:input.referralW9===true};
+  const d={id:requestedId||'deal_'+crypto.randomUUID(),address,price,closeDate:date,gci,commission:gci,agentId:agent.id,agentName:agent.name,source:'broker',mlsSource:src,referralW9:input.referralW9===true};
   for (const k of textFields)d[k]=String(input[k]??'').trim().slice(0,2000);
   for (const k of numberFields) {const v=input[k];if(v===''||v==null){d[k]='';continue;}const n=Number(v);if(!Number.isFinite(n)||n<0)throw Error('Enter valid nonnegative amounts.');d[k]=n;}
   return d;
@@ -81,6 +82,7 @@ async function appendVerifiedDeal({read,insert,compareAndSwap,deal}) {
     if((years||[]).some(y=>Number(y.year)===Number(deal.closeDate.slice(0,4))))return {status:409,error:'That year is closed. Reopen it before adding a deal.'};
     const list=await read('settings:closedDeals');
     if(list!==null&&!Array.isArray(list))throw Error('Ledger is unavailable.');
+    if((list||[]).some(x=>x.id===deal.id))return {status:409,error:'This save reference is already in the ledger. Verify the saved closing.'};
     if(duplicates(list||[],deal))return {status:409,error:'This closing and transaction side are already in this agent’s ledger.'};
     const next=[...(list||[]),deal];
     if(list===null?await insert('settings:closedDeals',next):await compareAndSwap('settings:closedDeals',list,next))return {status:200,ok:true};

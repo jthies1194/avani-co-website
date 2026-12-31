@@ -73,7 +73,7 @@ async function appendOnly({readLedger,readYears,insertLedger,compareAndSwap,next
  const years=await readYears();if(years!==null&&!Array.isArray(years))throw Error('Closed-year records unavailable.');
  if(added.some(d=>!date(d.closeDate)||locked(years,d.closeDate)))return {status:409,error:'A new closing date is invalid or its year is locked.'};
  const ok=current.token==null?await insertLedger([...old,...added]):await compareAndSwap(current.token,[...old,...added]);
- return ok?{status:200,ok:true}:{status:409,error:'The ledger changed. Refresh before adding a deal.'};
+ return ok?{status:200,ok:true,...(added.length===1?{id:added[0].id}:{})}:{status:409,error:'The ledger changed. Refresh before adding a deal.'};
 }
 async function reserveAudit({readLedger,compareAndSwap,id}){
  for(let attempt=0;attempt<3;attempt++){
@@ -108,6 +108,16 @@ async function resetLedger({readLedger,deleteCAS,hasAnyAuditFiles}){
 }
 function install({app,requireSession,isStaff,requireSupabase,readLedger,readYears,compareAndSwap,hasAuditFiles}){
  const auth=async(req,res)=>{const s=await requireSession(req,res);if(!s)return null;if(!isStaff(s)){res.status(403).json({error:'Broker or admin only.'});return null;}if(!requireSupabase(res))return null;return s;};
+ // A save receipt must remain readable even if the year was just locked;
+ // document upload is permitted on retained closed deals without changing numbers.
+ app.get('/api/crm/closed-deal/:id/receipt',async(req,res)=>{
+  const staff=await auth(req,res);if(!staff)return;res.set('Cache-Control','private, no-store');
+  try{
+   const l=await readLedger(),d=findDeal(l.value,req.params.id);
+   if(!d)return res.status(404).json({error:'No saved closing found for this reference.'});
+   res.json({ok:true,deal:{id:d.id,agentId:d.agentId,address:d.address,closeDate:d.closeDate,price:d.price,gci:d.gci,side:d.side||'',mlsSource:d.mlsSource?{key:d.mlsSource.key,source:d.mlsSource.source}:null}});
+  }catch{res.status(503).json({error:'Could not verify the saved closing.'});}
+ });
  app.get('/api/crm/closed-deal/:id/edit',async(req,res)=>{
   const staff=await auth(req,res);if(!staff)return;res.set('Cache-Control','no-store');
   try{const l=await readLedger(),d=findDeal(l.value,req.params.id);if(!d)return res.status(404).json({error:'Deal not found or ambiguous.'});const years=await readYears();if(years!==null&&!Array.isArray(years))throw Error('Closed years unavailable');if(locked(years,d.closeDate))return res.status(409).json({error:'That closing year is locked.'});res.json({ok:true,deal:d,version:version(d)});}

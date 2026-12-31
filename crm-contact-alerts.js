@@ -41,4 +41,4 @@ function notePatch(old,notes,expected){
  if(current!==expected&&current!==notes)throw Object.assign(Error('This note changed since you opened it. Your draft is still here; reload the contact before overwriting.'),{status:409});
  return {...old,notes}; // No touch, stage, follow-up, or other record changes.
 }
-module.exports={mayAccess,visibleSearch,shapeSearch,notePatch,validKey};
+module.exports={mayAccess,visibleSearch,shapeSearch,notePatch,validKey,criteria};
