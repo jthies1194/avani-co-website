@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v289';
+const SERVER_VERSION = 'v290';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -4599,6 +4599,30 @@ closedDealDocuments.install({app,requireSession,isStaff,requireSupabase,
  download:async(path)=>{
   const {data,error}=await supabase.storage.from(FILE_BUCKET).download(path);
   if(error||!data)return null;return Buffer.from(await data.arrayBuffer());
+ }
+});
+
+// Private broker-only on-demand ZIP. No new storage or shareable URL.
+require('./year-end-package').install({
+ app,requireSession,requireSupabase,readLedger:readOfficialLedger,
+ readSetting:async key=>{
+  const {data,error}=await supabase.from(KV_TABLE).select('value,updated_at').eq('key',key).maybeSingle();
+  if(error)throw error;return {value:data?.value??null,token:data?.updated_at??null};
+ },
+ readAgents:async()=>{
+  const {data,error}=await supabase.from('agents').select('id,name,role').order('id');
+  if(error||!Array.isArray(data))throw Error('Agent records unavailable');return data;
+ },
+ privateBucket:async()=>{const {data,error}=await supabase.storage.getBucket(FILE_BUCKET);return !error&&data?.public===false;},
+ list:async path=>{
+  const {data,error}=await supabase.storage.from(FILE_BUCKET).list(path,{limit:100,sortBy:{column:'name',order:'asc'}});
+  if(error||!Array.isArray(data))throw Error('Cannot list private transaction documents');return data;
+ },
+ download:async path=>{const {data,error}=await supabase.storage.from(FILE_BUCKET).download(path);if(error||!data)return null;return Buffer.from(await data.arrayBuffer());},
+ readReceipt:async id=>{
+  const rec=await getSetting('receipt:'+id);
+  if(!rec||rec.storagePath&&!String(rec.storagePath).startsWith('receipts/'+id+'.'))return null;
+  return fileBytes(rec,'b64');
  }
 });
 

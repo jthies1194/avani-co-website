@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v488">
+<meta name="build" content="index-v489">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -4667,7 +4667,7 @@ body:not(.is-staff) #sec-setup .broker-only,body:not(.is-staff) #sec-website-set
 <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:16px;">
 <div id="cd-tabs" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
 <button class="btn-sm" style="margin-left:auto;" onclick="printCommissions()">&#9113; Print / PDF</button>
-<button class="btn-sm" onclick="printYearEndPackage()" title="Everything your accountant needs, in one document">&#9113; Year-end package</button>
+<div id="cd-package-launch" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"></div><button class="btn-sm" onclick="printYearEndPackage()" title="Print financial summary only">&#9113; Print financial summary</button>
 </div>
 <div id="cd-content"></div>
 </div>
@@ -6896,7 +6896,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v488';
+window.BUILD = 'index-v489';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -9618,7 +9618,7 @@ function taxNECReview({paymentYear,payments,verified,entityTreatment,backupWithh
  if(backupWithholding!==false||entityTreatment!=='reportable')return {status:'review',threshold,total,reason:'Confirm payee entity, payment treatment and withholding exceptions.'};
  return {status:cents>=threshold*100?'meets-general-threshold':'below-general-threshold',threshold,total,reason:'General threshold comparison only; confirm reporting treatment.'};
 }
-function taxReviewMoney(amount){return '$'+Number(amount).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function taxReviewMoney(amount){const n=Number(amount);return Number.isFinite(n)?'$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'Review amount';}
 function taxEstimateHint(amount,year){
  const threshold=taxNECThreshold(year);
  if(threshold===null)return 'Review: payment-year threshold unverified.';
@@ -9695,6 +9695,7 @@ if(launch){
   const button=document.createElement('button');button.type='button';button.className='btn-sm primary';button.style.cssText='font-size:15px;padding:12px 16px;width:100%;text-align:left';button.textContent='+ Import MLS Deal / Log Closing';button.onclick=()=>openClosedDealImport();launch.append(button);
  }
 }
+const yearButton=document.getElementById('cd-package-launch');if(yearButton)yearButton.innerHTML=isOwner()&&typeof yearEndDownloadControls==='function'?yearEndDownloadControls('cd-package-year'):'';
 if(!isAdminOrOwner()){ el.innerHTML = ''; return; }
 const pending = cdData.subs.filter(s => s.status === 'pending').length;
 const mk = (id,label) => `<button class="btn-sm${cdTab===id?' primary':''}" onclick="cdSelectTab('${id}')">${label}</button>`;
@@ -12365,7 +12366,7 @@ function printExpenses(){
     <td>${escapeHtml(e.method||'')}${e.ref?' #'+escapeHtml(e.ref):''}</td>
     ${!agentId?`<td>${escapeHtml(e.agentName||'')}</td>`:''}
     <td>${e.receipt && e.receipt.id ? 'Yes' : '\u2014'}</td>
-    <td class="num">${fmtMoney(e.amount)}</td></tr>`).join('');
+    <td class="num">${taxReviewMoney(e.amount)}</td></tr>`).join('');
   /* ⚠ A column, not the file. The accountant's first question about any line is
      whether there is paper behind it, and this answers that at a glance without
      trying to staple nine megabytes of JPEG into a printed table. */
@@ -12373,7 +12374,7 @@ function printExpenses(){
     `<table><thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Paid to</th><th>Method</th>
       ${!agentId?'<th>Agent</th>':''}<th>Receipt</th><th class="num">Amount</th></tr></thead>
       <tbody>${rows || '<tr><td colspan="8">No expenses recorded.</td></tr>'}</tbody>
-      <tfoot><tr><td colspan="${!agentId?7:6}">Total</td><td class="num">${fmtMoney(total)}</td></tr></tfoot>
+      <tfoot><tr><td colspan="${!agentId?7:6}">Total</td><td class="num">${taxReviewMoney(total)}</td></tr></tfoot>
     </table>`);
 }
 
@@ -12383,12 +12384,12 @@ function printCommissions(){
     const per = (cdData.agents||[]).map(a => ({agent:a, r:computeAgentYear(a.id, cdYear)}))
                  .filter(x => x.r.rows.length);
     const rows = per.map(x => `<tr><td>${escapeHtml(x.agent.name)}</td><td>${x.r.rows.length}</td>
-      <td class="num">${fmtMoney(x.r.totals.volume)}</td>
-      <td class="num">${fmtMoney(x.r.totals.gci)}</td>
-      <td class="num">${fmtMoney(x.r.totals.referral)}</td>
-      <td class="num">${fmtMoney(x.r.totals.brokerage)}</td>
-      <td class="num">${fmtMoney(x.r.totals.fees + x.r.totals.deskFees)}</td>
-      <td class="num">${fmtMoney(x.r.totals.agentNet)}</td></tr>`).join('');
+      <td class="num">${taxReviewMoney(x.r.totals.volume)}</td>
+      <td class="num">${taxReviewMoney(x.r.totals.gci)}</td>
+      <td class="num">${taxReviewMoney(x.r.totals.referral)}</td>
+      <td class="num">${taxReviewMoney(x.r.totals.brokerage)}</td>
+      <td class="num">${taxReviewMoney(x.r.totals.fees + x.r.totals.deskFees)}</td>
+      <td class="num">${taxReviewMoney(x.r.totals.agentNet)}</td></tr>`).join('');
     const sum = per.reduce((a,x)=>({v:a.v+x.r.totals.volume,g:a.g+x.r.totals.gci,
       rf:a.rf+x.r.totals.referral,b:a.b+x.r.totals.brokerage,
       f:a.f+x.r.totals.fees+x.r.totals.deskFees,n:a.n+x.r.totals.agentNet}),{v:0,g:0,rf:0,b:0,f:0,n:0});
@@ -12399,9 +12400,9 @@ function printCommissions(){
         <th class="num">Calculated agent net</th></tr></thead>
         <tbody>${rows || '<tr><td colspan="9">No closed deals recorded.</td></tr>'}</tbody>
         <tfoot><tr><td colspan="2">Totals</td>
-          <td class="num">${fmtMoney(sum.v)}</td><td class="num">${fmtMoney(sum.g)}</td>
-          <td class="num">${fmtMoney(sum.rf)}</td><td class="num">${fmtMoney(sum.b)}</td>
-          <td class="num">${fmtMoney(sum.f)}</td><td class="num">${fmtMoney(sum.n)}</td></tr></tfoot>
+          <td class="num">${taxReviewMoney(sum.v)}</td><td class="num">${taxReviewMoney(sum.g)}</td>
+          <td class="num">${taxReviewMoney(sum.rf)}</td><td class="num">${taxReviewMoney(sum.b)}</td>
+          <td class="num">${taxReviewMoney(sum.f)}</td><td class="num">${taxReviewMoney(sum.n)}</td></tr></tfoot>
       </table>
       <p style="margin-top:20px;font-size:12px;color:#5A6288;">Closing-year calculated amounts for review only. Reconcile actual payments and dates before determining any tax-reportable amount.</p>
       ${referralLedgerHtml(cdYear)}`);
@@ -12413,19 +12414,19 @@ function printCommissions(){
   const refCell = d => {
     if(!d.calc.referral) return '—';
     const dir = d.referralDirection === 'in' ? 'Received from' : 'Paid to';
-    return `${fmtMoney(d.calc.referral)}<div class="meta">${dir} ${escapeHtml(d.referralTo||'—')}`
-      + `${d.referralEin?`<br>EIN ${escapeHtml(d.referralEin)}`:''}`
+    return `${taxReviewMoney(d.calc.referral)}<div class="meta">${dir} ${escapeHtml(d.referralTo||'—')}`
+      + `${d.referralEin?`<br>TIN last four ${escapeHtml(String(d.referralEin).replace(/\D/g,'').slice(-4))}`:''}`
       + `${d.referralDate?`<br>${d.referralDate}`:''}`
       + `${d.referralNotes?`<br>${escapeHtml(d.referralNotes)}`:''}</div>`;
   };
   const rows = r.rows.map(d => `<tr><td>${escapeHtml(d.address)}${d.notes?`<div class="meta">${escapeHtml(d.notes)}</div>`:''}</td><td>${d.closeDate}</td>
-    <td class="num">${fmtMoney(d.price)}</td>
+    <td class="num">${taxReviewMoney(d.price)}</td>
     <td>${d.side==='both'?'Both':d.side==='buy'?'Buy':d.side==='list'?'List':'—'}${d.coAgent?`<div class="meta">w/ ${escapeHtml(d.coAgent)}${d.coBrokerage?' · '+escapeHtml(d.coBrokerage):''}</div>`:''}${d.loanOfficer?`<div class="meta">LO ${escapeHtml(d.loanOfficer)}${d.lender?' · '+escapeHtml(d.lender):''}</div>`:''}${d.titleCompany?`<div class="meta">${escapeHtml(d.titleCompany)}</div>`:''}</td>
-    <td class="num">${fmtMoney(d.calc.gci)}</td>
+    <td class="num">${taxReviewMoney(d.calc.gci)}</td>
     <td>${refCell(d)}</td>
-    <td class="num">${fmtMoney(d.calc.brokerage)}</td>
-    <td class="num">${fmtMoney(d.calc.fees)}</td>
-    <td class="num">${fmtMoney(d.calc.agentNet)}</td></tr>`).join('');
+    <td class="num">${taxReviewMoney(d.calc.brokerage)}</td>
+    <td class="num">${taxReviewMoney(d.calc.fees)}</td>
+    <td class="num">${taxReviewMoney(d.calc.agentNet)}</td></tr>`).join('');
   printReport(`Earnings statement — ${a.name} — ${cdYear}`,
     `<table><thead><tr><th>Property</th><th>Closed</th><th class="num">Price</th><th>Side</th>
       <th class="num">GCI</th><th>Referral</th>
@@ -12434,13 +12435,13 @@ function printCommissions(){
       <tbody>${rows || '<tr><td colspan="9">No closed deals recorded.</td></tr>'}</tbody></table>
      <div class="totals">
        <div>Closed transactions: <strong>${r.rows.length}</strong></div>
-       <div>Sales volume: <strong>${fmtMoney(t.volume)}</strong></div>
-       <div>Gross commission: <strong>${fmtMoney(t.gci)}</strong></div>
-       <div>Referrals paid out: <strong>${fmtMoney(t.refOut)}</strong></div>
-       <div>Referral fees received: <strong>${fmtMoney(t.refIn)}</strong></div>
-       <div>Paid to brokerage: <strong>${fmtMoney(t.brokerage)}</strong></div>
-       <div>Fees (transaction, E&amp;O, franchise, desk): <strong>${fmtMoney(t.fees + t.deskFees)}</strong></div>
-       <div style="font-size:15px;margin-top:8px;">Calculated net estimate: <strong>${fmtMoney(t.agentNet - t.deskFees)}</strong></div>
+       <div>Sales volume: <strong>${taxReviewMoney(t.volume)}</strong></div>
+       <div>Gross commission: <strong>${taxReviewMoney(t.gci)}</strong></div>
+       <div>Referrals paid out: <strong>${taxReviewMoney(t.refOut)}</strong></div>
+       <div>Referral fees received: <strong>${taxReviewMoney(t.refIn)}</strong></div>
+       <div>Paid to brokerage: <strong>${taxReviewMoney(t.brokerage)}</strong></div>
+       <div>Fees (transaction, E&amp;O, franchise, desk): <strong>${taxReviewMoney(t.fees + t.deskFees)}</strong></div>
+       <div style="font-size:15px;margin-top:8px;">Calculated net estimate: <strong>${taxReviewMoney(t.agentNet - t.deskFees)}</strong></div>
      </div>
      <p style="margin-top:20px;font-size:12px;color:#5A6288;">This is a summary of earnings for your records.
      It is not a tax form. Your official 1099-NEC is issued separately by the brokerage.</p>`);
@@ -14851,6 +14852,7 @@ async function print1099Worksheet(){
    <td>${escapeHtml(r.review.reason)}<br>${escapeHtml(taxEstimateHint(r.amt,year))}</td></tr>`).join('')}
   </tbody></table>
   ${referralLedgerHtml(year)}
+  ${typeof yearEndArchiveInventory!=='undefined'&&yearEndArchiveInventory?yearEndDocumentInventoryHtml(yearEndArchiveInventory,true):''}
  `);
 }
 
@@ -14860,7 +14862,7 @@ function printYearEndPackage(){
                 .filter(x => x.r.rows.length || x.r.totals.deskFees);
   const rec = closedYearRecord(year);
 
-  const money = v => fmtMoney(v || 0);
+  const money = v => taxReviewMoney(Number(v)||0);
   const sum = f => per.reduce((s,x) => s + f(x.r.totals), 0);
 
   const compensation = `
@@ -14930,6 +14932,7 @@ function printYearEndPackage(){
      ${referralLedgerHtml(year)}
      <h2 style="font-size:17px;margin:34px 0 0;">4. Transaction detail by agent</h2>
      ${perAgentDetail}
+     ${typeof yearEndArchiveInventory!=='undefined'&&yearEndArchiveInventory?yearEndDocumentInventoryHtml(yearEndArchiveInventory,false):''}
      <p style="margin-top:26px;font-size:12px;color:#5A6288;">
        Prepared from the Avani &amp; Co. CRM. This is a summary for accounting use and is not a tax filing.
        Referral and agent payments require payment-year reconciliation and entity/withholding review before any tax reporting.</p>`);
@@ -19777,12 +19780,12 @@ async function renderBrokerTaxes(el){
       <div class="tx-doc">
         <span class="ic">&#9113;</span>
         <div style="flex:1">
-          <div class="tt">Year-end package</div>
-          <div class="dd">Agent compensation, brokerage income, and full transaction
-            detail by agent for ${year}.</div>
-          <div class="acts">
-            <button class="btn-sm" onclick="printYearEndPackage()">Print</button>
-            <button class="btn-sm" onclick="emailTaxDoc('yearend')">Email to accountant</button>
+          <div class="tt">Complete year-end package</div>
+          <div class="dd">Four populated financial review reports, transaction documents and W-9s, expense receipts and a property-by-property document index.</div>
+          <div class="acts" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            ${isOwner()&&typeof yearEndDownloadControls==='function'?yearEndDownloadControls('tx-package-year'):''}
+            <button class="btn-sm" onclick="printYearEndPackage()">Print financial summary only</button>
+            <button class="btn-sm" onclick="emailTaxDoc('yearend')">Email financial report only</button>
           </div>
         </div>
       </div>
@@ -19816,7 +19819,7 @@ async function renderBrokerTaxes(el){
           border-color:var(--marsh);padding:10px 18px"
           onclick="emailTaxDoc('all')">&#9993; Send all four to my accountant</button>
         <div style="font-size:12px;color:var(--driftwood);margin-top:7px;line-height:1.5">
-          One email, four attachments. They open in any browser and print to PDF.</div>
+          One email, four financial HTML reports only. The private ZIP above includes retained documents and receipts; it is not emailed automatically.</div>
       </div>
     </div></div>
 
@@ -37101,5 +37104,6 @@ body.in-crm:not(.crm-dark) #crm-main .card,body.in-crm:not(.crm-dark) #crm-main 
 #crm-main .nci-callback{font-weight:700;color:#14543e}
 </style>
 <script src="/client-preview.js" defer></script>
+<script src="/year-end-package.js" defer></script>
 </body>
 </html>

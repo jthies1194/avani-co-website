@@ -1,1 +1,1 @@
-{"mode":"publish","release":"bc-release-20261230-client-preview-transactions-find","requestedAt":"2026-12-31T04:42:40.446006+00:00","reason":"Add private, sandboxed View as Client using real public client layout and demo data; make Transactions findable by search."}
+{"mode":"publish","release":"bc-release-20261230-complete-yearend-private-archive","requestedAt":"2026-12-31T04:56:45.426693+00:00","reason":"Private one-click complete year-end archive, automatically populated reports, transaction documents and expense receipts, verified streaming ZIP and completeness checks."}

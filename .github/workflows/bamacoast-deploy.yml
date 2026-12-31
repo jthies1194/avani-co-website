@@ -61,6 +61,9 @@ jobs:
           node crm-contact-actions-test.cjs
           node closed-new-documents-test.cjs
           node tax-year-review-test.cjs
+          node year-end-package-test.cjs
+          node year-end-report-capture-test.cjs
+          node year-end-download-ui-test.cjs
           node contact-communications-test.cjs
           node contact-profiles-test.cjs
           node contact-snooze-test.cjs
