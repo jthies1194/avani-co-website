@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v490">
+<meta name="build" content="index-v491">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -3731,7 +3731,7 @@ html,body{overflow-x:hidden;overflow-x:clip}
 
 <style>
 .new-contact-inbox[hidden]{display:none!important}
-.new-contact-inbox{background:#fff8e8;color:#173d48;border:1px solid #e7c988;border-left:5px solid #c89538;border-radius:12px;padding:13px 15px;margin:0 0 14px;box-shadow:0 3px 10px rgba(23,61,72,.07)}
+.new-contact-inbox{background:#f5f9fb;color:#173d48;border:1px solid #c8dce6;border-left:3px solid #397e9b;border-radius:12px;padding:13px 15px;margin:0 0 14px;box-shadow:0 3px 10px rgba(23,61,72,.07)}
 .new-contact-inbox .nci-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .new-contact-inbox .nci-title{font-size:19px;line-height:1.15;font-weight:800;margin:0}
 .new-contact-inbox .nci-note{margin:4px 0 10px;font-size:12px;color:#405c60;line-height:1.4}
@@ -3768,6 +3768,21 @@ html,body{overflow-x:hidden;overflow-x:clip}
 </style>
 <style>.hub-external{font:inherit;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 11px;text-decoration:none;color:#1b5570;border:1px solid #c9dae0;border-radius:6px;background:#fff}.hub-tabs button{min-height:44px}.hub-tabs{gap:7px;flex-wrap:wrap}.crm-nav button:focus-visible,.hub-tabs button:focus-visible,.hub-external:focus-visible{outline:3px solid #b99035;outline-offset:2px}#sec-maintenance{border:1px solid #e2b9b9;border-radius:8px;padding:12px}#workspace-crumb{overflow-wrap:anywhere}</style><div id="crm-hub-nav" aria-label="Workspace sections"></div>
 
+<style>
+#crm-inner:not(:has(#sec-today.on)) #new-contact-inbox{display:none!important}
+#crm-main .workspace-home{margin:0 0 20px}
+#crm-main .wh-intro{margin:12px 0 15px}
+#crm-main .wh-intro h2{font-size:25px;margin:0 0 4px;color:inherit}
+#crm-main .wh-intro p{margin:0;color:inherit;opacity:.85}
+#crm-main .wh-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:10px}
+#crm-main .wh-task{border:1px solid #cbd9dc;background:#fff;color:#173d48;text-align:left;border-radius:9px;padding:16px;display:flex;flex-direction:column;gap:6px;min-height:88px;cursor:pointer;font:inherit}
+#crm-main .wh-task:hover,#crm-main .wh-task:focus-visible{border-color:#227f87;outline:2px solid #227f87;outline-offset:1px}
+#crm-main .wh-task b{font-size:16px}#crm-main .wh-task span{font-size:12.5px;line-height:1.45;color:#405c60}
+#crm-main .wh-extra{padding:10px 14px;border:1px solid #cbd9dc;border-radius:9px;margin:16px 0}
+#crm-main .wh-extra>summary{cursor:pointer;font-weight:700;padding:5px 0;margin-bottom:4px}
+#crm-main .wh-extra[open]>summary{margin-bottom:14px}
+@media(max-width:600px){#crm-main .wh-grid{grid-template-columns:1fr}#crm-main .wh-task{min-height:72px;padding:12px}}
+</style>
 <div id="sec-today" class="crm-sec"></div>
 <div id="sec-leads" class="crm-sec">
 <!-- ⚠ THE LIST COMES FIRST. Follow-up sequences, Listing alerts and Openers used to
@@ -6896,7 +6911,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v490';
+window.BUILD = 'index-v491';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -7262,11 +7277,11 @@ showToast("Back to your broker view.");
    Never persist contact data or mark a lead contacted simply because it was viewed. */
 let nciEpoch=0, nciRequest=0, nciIdentity='', nciLeadIds=new Set(), nciDetail=false;
 let nciContacts=new Map(), crmDedicatedContactId='', crmContactFocusReturn=null, nciRenderKey='';
-let nciSnoozed=new Map(), nciRowsCache=[], nciSnoozeTimer=null;
+let nciSnoozed=new Map(), nciDue=new Map(), nciRowsCache=[], nciSnoozeTimer=null;
 const crmNoteDrafts=new Map(), crmAlertPreviewCache=new Map();
 function nciWho(){return document.getElementById('view-crm')?.classList.contains('active')&&canSeeLeads()&&!brokerIdentity&&currentAgent?.id?String(currentAgent.id)+':'+currentAgent.role:'';}
 function newContactInboxReset(){
-  nciEpoch++;nciRequest++;nciIdentity='';nciLeadIds=new Set();nciContacts.clear();nciSnoozed.clear();nciRowsCache=[];clearTimeout(nciSnoozeTimer);nciSnoozeTimer=null;nciRenderKey='';nciDetail=false;crmNoteDrafts.clear();crmAlertPreviewCache.clear();
+  nciEpoch++;nciRequest++;nciIdentity='';nciLeadIds=new Set();nciContacts.clear();nciSnoozed.clear();nciDue.clear();nciRowsCache=[];clearTimeout(nciSnoozeTimer);nciSnoozeTimer=null;nciRenderKey='';nciDetail=false;crmNoteDrafts.clear();crmAlertPreviewCache.clear();
   if(typeof ltCloseSheet==='function')ltCloseSheet();
   const el=document.getElementById('new-contact-inbox');if(el){el.replaceChildren();el.hidden=true;el.classList.remove('nci-clear');}
 }
@@ -7302,7 +7317,7 @@ async function nciSetSnooze(id,minutes,button,closeAfter){
  try{
   const d=await crmActionPost(id,'inbox-snooze',{minutes});
   if(identity!==nciWho()||epoch!==nciEpoch)return;
-  if(d.until)nciSnoozed.set(id,d.until);else nciSnoozed.delete(id);
+  if(d.until){nciSnoozed.set(id,d.until);nciDue.delete(id);}else{nciSnoozed.delete(id);nciDue.set(id,new Date().toISOString());}
   // Invalidate any older lead fetch so it cannot immediately resurrect a snoozed alert.
   nciRequest++;nciRenderKey='';
   if(identity===nciIdentity)newContactInboxRender(nciRowsCache,identity,epoch);
@@ -7315,29 +7330,37 @@ async function nciSetSnooze(id,minutes,button,closeAfter){
 function newContactInboxRender(rows,identity,epoch,snoozes){
   if(!identity||identity!==nciWho()||identity!==nciIdentity||epoch!==nciEpoch)return;
   const el=document.getElementById('new-contact-inbox');if(!el)return;
-  const now=Date.now(),today=nciDate(now),seen=new Set();
+  const now=Date.now(),windowMs=24*60*60*1000,seen=new Set();
   nciRowsCache=Array.isArray(rows)?rows:[];
-  if(Array.isArray(snoozes))nciSnoozed=new Map(snoozes.filter(e=>e&&typeof e.id==='string'&&Number.isFinite(Date.parse(e.until))).map(e=>[e.id,e.until]));
-  for(const [id,until] of nciSnoozed)if(Date.parse(until)<=now)nciSnoozed.delete(id);
+  if(Array.isArray(snoozes)){
+    nciSnoozed=new Map();nciDue=new Map();
+    for(const e of snoozes){if(!e||typeof e.id!=='string'||!Number.isFinite(Date.parse(e.until)))continue;
+      if(Date.parse(e.until)>now)nciSnoozed.set(e.id,e.until);else if(Date.parse(e.until)>now-windowMs)nciDue.set(e.id,e.until);}
+  }
+  for(const [id,until] of nciSnoozed)if(Date.parse(until)<=now){nciSnoozed.delete(id);nciDue.set(id,until);}
+  for(const [id,until] of nciDue)if(Date.parse(until)<=now-windowMs)nciDue.delete(id);
   clearTimeout(nciSnoozeTimer);nciSnoozeTimer=null;
-  const next=Math.min(...Array.from(nciSnoozed.values(),x=>Date.parse(x)));
-  if(Number.isFinite(next))nciSnoozeTimer=setTimeout(()=>{if(identity===nciWho()&&epoch===nciEpoch)newContactInboxRefresh();},Math.max(1,next-now+100));
-  const all=(Array.isArray(rows)?rows:[]).filter(l=>l&&l.id&&(!l.stage||l.stage==='New')&&!l.firstTouchAt&&!l.relationship?.mergeInto&&
+  const eligible=(Array.isArray(rows)?rows:[]).filter(l=>l&&l.id&&(!l.stage||l.stage==='New')&&!l.firstTouchAt&&!l.relationship?.mergeInto&&
     (currentAgent.role==='broker'||l.assignedAgentId===currentAgent.id)&&Number.isFinite(Date.parse(l.createdAt))&&Date.parse(l.createdAt)<=now+60000)
     .sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt))
     .filter(l=>{const id=String(l.id);if(seen.has(id))return false;seen.add(id);return true;});
+  // Only truly new contacts and deliberately snoozed follow-ups belong on the dashboard.
+  // The historical queue stays in People; no contact records or stages are modified.
+  const all=eligible.filter(l=>Date.parse(l.createdAt)>now-windowMs||nciSnoozed.has(String(l.id))||nciDue.has(String(l.id)));
   nciLeadIds=new Set(all.map(l=>String(l.id)));nciContacts=new Map(all.map(l=>[String(l.id),l]));
   const awake=all.filter(l=>!nciSnoozed.has(String(l.id))),sleeping=all.filter(l=>nciSnoozed.has(String(l.id)));
-  const recent=awake.filter(l=>nciDate(l.createdAt)===today),older=awake.filter(l=>nciDate(l.createdAt)!==today);
-  const renderKey=JSON.stringify(all.map(l=>[String(l.id),l.name,l.source,l.createdAt,!!l.doNotContact,!!l.unsubscribed,crmCallbackLabel(l),nciSnoozed.get(String(l.id))||'']));
+  const recent=awake.filter(l=>Date.parse(l.createdAt)>now-windowMs),due=awake.filter(l=>Date.parse(l.createdAt)<=now-windowMs&&nciDue.has(String(l.id)));
+  const next=Math.min(...all.flatMap(l=>[Date.parse(l.createdAt)+windowMs,Date.parse(nciSnoozed.get(String(l.id))),Date.parse(nciDue.get(String(l.id)))+windowMs].filter(t=>Number.isFinite(t)&&t>now)));
+  if(Number.isFinite(next))nciSnoozeTimer=setTimeout(()=>{if(identity===nciWho()&&epoch===nciEpoch)newContactInboxRender(nciRowsCache,identity,epoch);},Math.max(1,next-now+100));
+  const renderKey=JSON.stringify([recent.map(l=>String(l.id)),due.map(l=>String(l.id)),all.map(l=>[String(l.id),l.name,l.source,l.createdAt,!!l.doNotContact,!!l.unsubscribed,crmCallbackLabel(l),nciSnoozed.get(String(l.id))||''])]);
   // Keep identical buttons mounted when the slower dashboard read lands.
   if(nciRenderKey===renderKey && el.querySelector('.nci-head')&&!el.hidden)return;
   nciRenderKey=renderKey;
-  el.replaceChildren();el.hidden=false;el.classList.toggle('nci-clear',!awake.length);
-  const title=recent.length?recent.length+' new '+(recent.length===1?'contact':'contacts')+' today':older.length?older.length+' new '+(older.length===1?'contact':'contacts')+' awaiting first contact':'No new contacts awaiting first contact';
+  el.replaceChildren();el.hidden=false;el.classList.toggle('nci-clear',!recent.length);
+  const title=recent.length?recent.length+' new '+(recent.length===1?'contact':'contacts')+' in the last 24 hours':'No new contacts in the last 24 hours';
   nciHead(el,title);
-  if(!all.length)return;
-  if(awake.length)el.appendChild(nciText('p','Open a contact or snooze their alert. Nothing is sent or marked contacted automatically.','nci-note'));
+  const link=nciText('button','Open lead inbox','nci-refresh');link.type='button';link.onclick=()=>showCrmSection('sec-leads');el.querySelector('.nci-head').appendChild(link);
+  if(recent.length)el.appendChild(nciText('p','Open a contact or snooze until later.','nci-note'));
   function grid(list){
     const box=document.createElement('div');box.className='nci-grid';
     list.forEach(l=>{
@@ -7347,11 +7370,10 @@ function newContactInboxRender(rows,identity,epoch,snoozes){
       const callLabel=crmCallbackLabel(l);if(callLabel)p.append(nciText('small',callLabel,'nci-callback'));b.append(p,nciText('span','Open contact →','nci-open'));b.onclick=()=>newContactInboxOpen(String(l.id));const wrap=document.createElement('div');wrap.style.minWidth='0';b.style.width='100%';wrap.append(b,nciSnoozeControl(l));box.appendChild(wrap);
     });return box;
   }
-  const primary=recent.length?recent:older;
-  if(primary.length)el.appendChild(grid(primary.slice(0,4)));
-  const more=recent.length?[...recent.slice(4),...older]:older.slice(4);
-  if(more.length){const d=document.createElement('details');d.append(nciText('summary',more.length+' more awaiting first contact'),grid(more));el.appendChild(d);}
-  if(sleeping.length){const d=document.createElement('details');d.append(nciText('summary',sleeping.length+' snoozed '+(sleeping.length===1?'alert':'alerts')+' · show now'),grid(sleeping));el.appendChild(d);}
+  if(recent.length)el.appendChild(grid(recent.slice(0,2)));
+  if(recent.length>2){const d=document.createElement('details');d.append(nciText('summary','Show more recent contacts'),grid(recent.slice(2)));el.appendChild(d);}
+  if(due.length){const d=document.createElement('details');d.append(nciText('summary','Snoozed follow-ups ready'),grid(due));el.appendChild(d);}
+  if(sleeping.length){const d=document.createElement('details');d.append(nciText('summary','Snoozed contacts'),grid(sleeping));el.appendChild(d);}
 }
 async function newContactInboxRefresh(){
   const identity=nciWho();if(!identity){newContactInboxReset();return;}
@@ -8102,7 +8124,7 @@ document.getElementById('stats-row').innerHTML = `
 `;
 initStageFilters();
 
-window.__leadCount = leads.filter(l => l.stage === 'New').length;
+window.__leadCount = leads.filter(l => (!l.stage||l.stage==='New')&&!l.firstTouchAt&&!l.relationship?.mergeInto&&Date.parse(l.createdAt)>Date.now()-86400000&&Date.parse(l.createdAt)<=Date.now()+60000).length;
 DASH_LEADS = leads;
 if(crmDedicatedContactId && ltSheet){
   const target=leads.find(l=>String(l.id)===crmDedicatedContactId);
@@ -12612,10 +12634,10 @@ function icon(k){
    ⚠ An agent's own colour still wins. tabColor() checks their custom value
    first; this is only the default. */
 const CRM_GROUPS = {
-  daily:  { label:'Daily',           color:'#E8A33D' },   // sunrise
-  money:  { label:'Money',           color:'#3FB37A' },   // seagrass
-  reach:  { label:'Reaching people', color:'#36B5C6' },   // gulf
-  office: { label:'Office',          color:'#9B7BE0' },   // dusk
+  daily:  { label:'Everyday work',           color:'#E8A33D' },   // sunrise
+  money:  { label:'Money & records',           color:'#3FB37A' },   // seagrass
+  reach:  { label:'Grow your business', color:'#36B5C6' },   // gulf
+  office: { label:'Administration',          color:'#9B7BE0' },   // dusk
   me:     { label:'Me',              color:'#8C93AD' },   // slate, deliberately quiet
 };
 
@@ -12680,12 +12702,13 @@ const CRM_SECTIONS = [
 ];
 const CRM_HUBS = [
  {root:'sec-today',name:'Dashboard',group:'daily',items:[['sec-today','Overview'],['sec-calendar','Calendar']]},
- {root:'sec-leads',name:'People',group:'daily',items:[['sec-leads','Lead inbox'],['sec-lead-import','Import contacts'],['sec-growth-followups','Follow-up queue'],['sec-growth-campaigns','Follow-up sequences'],['sec-growth-alerts','Listing alerts']]},
- {root:'sec-prospect',name:'Properties',group:'daily',items:[['sec-prospect','Prospecting'],['sec-comps','Comps & CMAs'],['sec-market','Market statistics']]},
- {root:'sec-commissions',name:'Transactions',group:'money',items:[['sec-commissions','Closed transactions'],['sec-pipeline','Active deals']]},
- {root:'sec-expenses',name:'Finances',group:'money',items:[['sec-expenses','Expenses & receipts'],['sec-taxes','Tax & year-end reports']]},
- {root:'sec-campaign-center',name:'Marketing',group:'reach',items:[['sec-campaign-center','Lead sources & performance'],['sec-publishing','Social publishing & drafts'],['sec-marketing','Graphics & QR'],['sec-content','Email, articles & video'],['sec-reviews','Client reviews'],['sec-assist','AI drafting tools'],['sec-mypage','Public profile']]},
- {root:'sec-setup',name:'Brokerage & settings',group:'office',items:[['sec-setup','Notifications & links'],['sec-website-settings','Website & lead intake'],['sec-agents','Agent management'],['sec-resources','Forms & resources'],['sec-system-checks','System diagnostics'],['sec-storage','Data & storage'],['sec-maintenance','Destructive maintenance'],['sec-myprofile','My details'],['sec-password','Password']]}
+ {root:'sec-leads',name:'Contacts & leads',group:'daily',items:[['sec-leads','All contacts'],['sec-growth-followups','Follow-ups'],['sec-growth-alerts','Listing alerts'],['sec-growth-campaigns','Automated follow-up'],['sec-lead-import','Import contacts']]},
+ {root:'sec-prospect',name:'Property research',group:'daily',items:[['sec-prospect','Expired / prospecting'],['sec-comps','Comps & CMAs'],['sec-market','Market statistics']]},
+ {root:'sec-commissions',name:'Transactions',group:'money',items:[['sec-commissions','Closings, commissions & documents'],['sec-pipeline','Active deals']]},
+ {root:'sec-expenses',name:'Expenses',group:'money',items:[['sec-expenses','Business expenses & receipts']]},
+ {root:'sec-taxes',name:'Taxes & CPA',group:'money',items:[['sec-taxes','1099, year-end PDF & CPA email']]},
+ {root:'sec-campaign-center',name:'Marketing',group:'reach',items:[['sec-campaign-center','Website traffic & lead sources'],['sec-publishing','Social posts & videos'],['sec-marketing','Graphics & QR'],['sec-content','Email & articles'],['sec-reviews','Client reviews'],['sec-assist','AI writing tools'],['sec-mypage','Public profile']]},
+ {root:'sec-setup',name:'Brokerage & settings',group:'office',items:[['sec-setup','General settings'],['sec-agents','Agents & licensing'],['sec-resources','Forms & resources'],['sec-website-settings','Website & integrations'],['sec-myprofile','My profile'],['sec-password','Password'],['sec-system-checks','System checks'],['sec-storage','Storage'],['sec-maintenance','Advanced maintenance']]}
 ];
 CRM_SECTIONS.push(
  {id:'sec-lead-import',label:'Import contacts',icon:'leads',group:'daily',noAdmin:true},
@@ -14136,13 +14159,6 @@ async function renderDashboard(){
   const isBroker = isAdminOrOwner();
   const first = (currentAgent.name || '').split(' ')[0] || '';
 
-  // leads this person is responsible for
-  const mine = isBroker ? DASH_LEADS : DASH_LEADS.filter(l => l.assignedAgentId === currentAgent.id);
-  const newLeads   = mine.filter(l => l.stage === 'New');
-  const stale      = mine.filter(l => l.stage !== 'Closed' && l.stage !== 'New' && daysAgo(l.updatedAt || l.createdAt) >= 7);
-  const unassigned = isBroker ? DASH_LEADS.filter(l => !l.assignedAgentId && l.stage !== 'Closed') : [];
-  const thisWeek   = mine.filter(l => daysAgo(l.createdAt) <= 7);
-
   // earnings position
   const year = new Date().getFullYear();
   /* ⚠ This used to be one try with an empty catch. When the calculation failed —
@@ -14212,18 +14228,27 @@ async function renderDashboard(){
   /* \u26a0 Queued for after the innerHTML below, which recreates these panels every render. */
   setTimeout(() => { if(typeof pnRestore === 'function') pnRestore(); }, 0);
 
+  const reportsWasOpen=!!el.querySelector?.(".wh-extra")?.open;
   el.innerHTML = `
-    ${canSeeLeads()? `<div class="bc-dash-top bc-center"><div class="bc-head"><h2>${greeting()}, ${escapeHtml(first||'there')}.</h2><p>Your lead and follow-up priorities</p></div><div class="bc-metrics">
-      <div class="bc-metric"><b>${mine.filter(l=>l.lane==='fast'&&l.stage!=='Closed').length}</b><span>Fast-lane leads</span></div>
-      <div class="bc-metric"><b>${newLeads.length}</b><span>New inquiries</span></div>
-      <div class="bc-metric"><b>${mine.reduce((n,l)=>n+(l.drip?.reminders||[]).filter(r=>!r.completedAt).length,0)}</b><span>Campaign reminders</span></div>
-      <div class="bc-metric"><b>${mine.filter(l=>l.drip?.campaignId&&!l.drip.stopped&&!l.unsubscribed).length}</b><span>Enrolled leads</span></div>
-      </div><div class="bc-actions"><button class="btn-sm primary" onclick="showCrmSection('sec-campaign-center')">Lead Generation</button>${isOwner()?'<button class="btn-sm primary" onclick="showCrmSection(\'sec-publishing\');setTimeout(()=>document.getElementById(\'bc-google\')?.scrollIntoView({behavior:\'smooth\'}),700);">Review YouTube video</button>':''}<button class="btn-sm" onclick="showCrmSection('sec-calendar')">Calendar</button><button class="btn-sm" onclick="showCrmSection('sec-pipeline')">Deal pipeline</button><button class="btn-sm" onclick="showCrmSection('sec-marketing')">Marketing</button></div></div>`:''}
-    <div id="ce-nudge-slot"></div>
-    <div id="wn-slot"></div>
-    <div id="bf-slot"></div>
+    <div class="workspace-home">
+      <div class="wh-intro"><h2>${greeting()}, ${escapeHtml(first||'there')}.</h2><p>What would you like to work on?</p></div>
+      <div class="wh-grid">
+        ${canSeeLeads()? '<button type="button" class="wh-task" onclick="showCrmSection(&quot;sec-leads&quot;)"><b>Contacts &amp; leads</b><span>Find a client, contact them, see alerts or notes</span></button>':''}
+        <button type="button" class="wh-task" onclick="showCrmSection('sec-commissions')"><b>Closed transactions</b><span>All closings, commissions, and uploaded documents</span></button>
+        ${isAdminOrOwner()? '<button type="button" class="wh-task" onclick="openClosedDealImport()"><b>Import / log a closing</b><span>Search MLS number or address; add a deal</span></button>':''}
+        ${canSeeLeads()? '<button type="button" class="wh-task" onclick="showCrmSection(&quot;sec-pipeline&quot;)"><b>Active deals</b><span>Track contracts and pending transactions</span></button>':''}
+        <button type="button" class="wh-task" onclick="showCrmSection('sec-expenses')"><b>Business expenses</b><span>Record expenses and upload receipts</span></button>
+        <button type="button" class="wh-task" onclick="showCrmSection('sec-taxes')"><b>Taxes &amp; CPA</b><span>1099 review, year-end PDF, send to accountant</span></button>
+        <button type="button" class="wh-task" onclick="showCrmSection('sec-calendar')"><b>Calendar</b><span>Appointments, showings and closing dates</span></button>
+        ${canSeeLeads()? '<button type="button" class="wh-task" onclick="showCrmSection(&quot;sec-publishing&quot;)"><b>Social media</b><span>Scheduled posts, drafts and publishing</span></button>':''}
+      </div>
+    </div>
     <div id="bc-calendar-today"></div>
-    ${goalCardHtml(goalData)}
+    <details class="wh-extra" ${reportsWasOpen?'open':''}><summary>Follow-up tools &amp; reports</summary>
+      <div id="ce-nudge-slot"></div>
+      <div id="wn-slot"></div>
+      <div id="bf-slot"></div>
+      ${goalCardHtml(goalData)}
     <!-- \u26a0 On Today, not on a screen of their own. The broker asked for this because it
          "motivates them to see what is working" \u2014 numbers on a page nobody opens motivate
          nobody. Collapsed by default so it does not push the day's work down. -->
@@ -14263,13 +14288,7 @@ async function renderDashboard(){
       </div>
     </div>` : ''}
     <div class="dash-hero">
-      <div>
-        <div class="eyebrow-sm">${new Date().toLocaleDateString('en-US',{weekday:'long', month:'long', day:'numeric'})}</div>
-        <h2>${greeting()}${first ? ', ' + escapeHtml(first) : ''}.</h2>
-        <p>${newLeads.length
-            ? `You have <strong>${newLeads.length}</strong> new lead${newLeads.length===1?'':'s'} waiting.`
-            : 'Nothing new waiting — good place to be.'}</p>
-      </div>
+      <div><h2>Year-to-date finances</h2><p>Recorded earnings and activity</p></div>
       ${(!earn && earnFailed) ? `<div class="dash-earn">
         <div class="de-l">${isBroker ? 'Brokerage income ' + year : 'Your earnings ' + year}</div>
         <div class="de-s" style="margin-top:6px">Could not work this out just now.
@@ -14296,50 +14315,14 @@ async function renderDashboard(){
       </div>` : ''}
     </div>
 
-    <div class="dash-cards">
-      ${!canSeeLeads() ? '' : card('urgent', newLeads.length, 'New leads', newLeads.length ? 'Reach out today' : 'All caught up', "goToLeads('New')")}
-      ${!canSeeLeads() ? '' : card('warn', stale.length, 'Going cold', stale.length ? 'No contact in 7+ days' : 'Nothing stalling', "goToLeads('all')")}
-      ${(isBroker && canSeeLeads()) ? card('info', unassigned.length, 'Unassigned', unassigned.length ? 'Needs an agent' : 'All assigned', "goToLeads('all')") : ''}
-      ${!canSeeLeads() ? '' : card('calm', thisWeek.length, 'New this week', 'Last 7 days', "goToLeads('all')")}
-      ${canSeeLeads() ? '' : card('info', (cdData.agents||[]).length, 'Agents', 'Manage the team', "showCrmSection('sec-agents')")}
-      ${canSeeLeads() ? '' : card('calm', (cdData.subs||[]).filter(x=>x.status==='pending').length, 'Pending deals', 'Awaiting review', "showCrmSection('sec-commissions')")}
-    </div>
-
     <div class="dash-actions">
       ${canSeeLeads() ? `<button class="da" onclick="openLeadModal('manual')"><span>+</span> Add a lead</button>` : ''}
-      <button class="da" onclick="isAdminOrOwner()?openClosedDealImport():showCrmSection('sec-commissions')"><span>$</span> Import / log a closing</button>
-      <button class="da" onclick="showCrmSection('sec-expenses')"><span>&#8942;</span> Log an expense</button>
+      ${!canSeeLeads() ? card('calm', (cdData.subs||[]).filter(x=>x.status==='pending').length, 'Pending deals', 'Awaiting review', "showCrmSection('sec-commissions')") : ''}
       <button class="da" onclick="switchView('site')"><span>&#8981;</span> Search the MLS</button>
       ${isBroker ? `<button class="da" onclick="showCrmSection('sec-agents')"><span>&#9786;</span> Manage agents</button>` : ''}
+      ${canSeeLeads() ? `<button class="da" onclick="showCrmSection('sec-growth-followups')">Open follow-ups</button>` : ''}
     </div>
-
     <div class="dash-split">
-      ${!canSeeLeads() ? `<div class="dash-panel">
-        <h4>Admin access</h4>
-        <p class="dash-empty">You handle commissions, expenses and accounts. Client leads are kept with the
-        agents who own them, so contact details stay where they belong.</p>
-      </div>` : `<div class="dash-panel">
-        <h4>Needs a call</h4>`}
-        ${(newLeads.concat(stale)).slice(0,6).map(l => `
-          <!-- \u26a0 Was openLeadDetail(), which is defined NOWHERE in this file. An
-               x && x() guard does not save it: referencing an undeclared identifier
-               throws a ReferenceError before the && is even evaluated, so the click
-               died silently and the card looked dead. bfOpenLead is the one that
-               exists and already handles clearing a stage filter that would otherwise
-               hide the very lead being opened.
-               NOTE: no backticks in this comment - it sits inside a template literal
-               and a stray backtick ends the string. The gate caught exactly that. -->
-          <div class="dash-lead" onclick="bfOpenLead('${l.id}')">
-            <div>
-              <div class="dl-name">${escapeHtml(l.name || 'Unnamed')}</div>
-              <div class="dl-meta">${escapeHtml(l.email || l.phone || '')} &middot; ${escapeHtml(l.source || '')}
-                &middot; ${daysAgo(l.createdAt)}d ago</div>
-            </div>
-            <span class="dl-stage">${escapeHtml(l.stage || 'New')}</span>
-          </div>`).join('') || '<p class="dash-empty">No one waiting. Nice work.</p>'}
-        ${(newLeads.length + stale.length) > 6 ? `<button class="btn-sm" style="margin-top:10px;" onclick="goToLeads('all')">See all ${newLeads.length + stale.length}</button>` : ''}
-      ${canSeeLeads() ? '</div>' : ''}
-
       <div class="dash-panel">
         <h4>Set your goal</h4>
         <p class="dash-empty" style="margin-bottom:10px;">What do you want to earn this year? We'll track it here.</p>
@@ -14353,7 +14336,7 @@ async function renderDashboard(){
             : `${fmtMoney(goal - earn.net)} to go. At your average of ${fmtMoney(earn.deals ? earn.net/earn.deals : 0)} per closing,
                that is about <strong>${earn.deals && earn.net ? Math.ceil((goal - earn.net) / (earn.net/earn.deals)) : '\u2014'}</strong> more.`}</p>` : ''}
       </div>
-    </div>`;
+    </div></details>`;
   if(canSeeLeads()) loadCalendar().then(()=>{
     const host=document.getElementById('bc-calendar-today');if(!host||gen!==__dashGen)return;
     const today=new Date();const date=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0');
@@ -19701,7 +19684,7 @@ async function renderAgentTaxes(el){
           <div class="tt">My 1099 review summary</div>
           <div class="dd">Calculated closing-year earnings only. Actual payment-year totals, dates, withholding and tax treatment must be verified before a 1099 is issued.</div>
           <div class="acts">
-            <button class="btn-sm" onclick="printMy1099()">Print</button>
+            <button class="btn-sm" onclick="printMy1099()">View 1099 summary</button>
             <button class="btn-sm" onclick="emailTaxDoc('my1099')">Email to my accountant</button>
           </div>
         </div>
@@ -19771,7 +19754,7 @@ async function renderBrokerTaxes(el){
           <div class="tt">1099 review worksheet</div>
           <div class="dd">Review worksheet only, using the payment-year general threshold and highlighting missing taxpayer details. Actual payments, entity status and withholding are unverified. Recipient copies are not generated.</div>
           <div class="acts">
-            <button class="btn-sm" onclick="print1099Worksheet()">Print</button>
+            <button class="btn-sm primary" onclick="print1099Worksheet()">View 1099 worksheet</button>
             <button class="btn-sm" onclick="emailTaxDoc('1099')">Email to accountant</button>
           </div>
         </div>

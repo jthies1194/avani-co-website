@@ -16,11 +16,35 @@ const call=async(id,session,minutes)=>{let status=200,payload;const res={status(
  assert.equal(scoped(store.get(keyOf(a)),Object.values(rows),now).length,1);assert.deepEqual(scoped(store.get(keyOf(a)),[rows.other],now),[]);assert.equal(scoped(store.get(keyOf(b)),Object.values(rows),now).length,0);
  r=await call('new',broker,120);assert.equal(Date.parse(r.payload.until),t+120*60000);assert.equal(Date.parse(store.get(keyOf(a)).entries[0].until),t+30*60000);
  now=t+31*60000;assert.equal(active(store.get(keyOf(a)),now).length,0);assert.equal(active(store.get(keyOf(broker)),now).length,1);
- r=await call('new',broker,0);assert.equal(r.payload.until,null);assert.equal(active(store.get(keyOf(broker)),now).length,0);
+ r=await call('new',broker,0);assert.equal(r.payload.until,null);assert.equal(active(store.get(keyOf(broker)),now).length,0);assert.equal(scoped(store.get(keyOf(broker)),Object.values(rows),now).length,1,'explicitly resumed contact remains available without reviving historical backlog');assert.equal(scoped(store.get(keyOf(broker)),Object.values(rows),now+25*3600000).length,0,'resumed alert ages out');
  fail=true;r=await call('new',a,1440);assert.equal(r.status,409);fail=false;assert.equal(active(store.get(keyOf(a)),now).length,0);
  assert.equal(JSON.stringify(rows),leadSnapshot,'lead state and first-touch status never change');
  const server=fs.readFileSync('server.js','utf8'),html=fs.readFileSync('public/index.html','utf8');
  assert.match(server,/contactProfile\|contactSnooze/);assert.match(server,/crmContactSnooze\.scoped\(await searchRecRead\(crmContactSnooze\.keyOf\(sess\)\),leads\)/);
  assert.match(html,/Snooze alert/);assert.match(html,/Close for now/);assert.match(html,/Show now/);assert.match(html,/newContactInboxRender\(data.leads,identity,epoch,data.inboxSnoozes\)/);assert.match(html,/awake=all.filter\(l=>!nciSnoozed.has/);assert.match(html,/nciSnoozeTimer=setTimeout/);
+ // Execute the actual dashboard rendering function with synthetic contacts and a fixed clock.
+ const elements=new Map();
+ class El {
+  constructor(tag){this.tag=tag;this.children=[];this.className='';this.hidden=false;this.style={};this.textContent='';this.classList={toggle:()=>{}};}
+  append(...a){this.children.push(...a)} appendChild(e){this.children.push(e);return e} replaceChildren(...a){this.children=a}
+  setAttribute(){} querySelector(sel){return this.children.find(e=>'.'+e.className===sel)||null}
+  get text(){return [this.textContent,...this.children.map(x=>x.text||'')].join(' ')}
+ }
+ const root=new El('section');elements.set('new-contact-inbox',root);
+ const fixed=Date.parse('2026-12-31T06:40:00Z');
+ class FakeDate extends Date {static now(){return fixed}}
+ const dashboard={Date:FakeDate,document:{getElementById:id=>elements.get(id),createElement:t=>new El(t)},Map,Set,Math,JSON,Number,Array,String,nciWho:()=> 'broker:broker',nciIdentity:'broker:broker',nciEpoch:1,nciRowsCache:[],nciSnoozed:new Map(),nciDue:new Map(),nciSnoozeTimer:null,nciRenderKey:'',nciLeadIds:new Set(),nciContacts:new Map(),currentAgent:{role:'broker',id:'broker'},nciText:(tag,text,cls)=>Object.assign(new El(tag),{textContent:text,className:cls||''}),nciHead:(el,title)=>{const e=new El('div');e.className='nci-head';e.append(dashboard.nciText('h2',title));el.append(e);},nciSource:l=>l.source||'New inquiry',crmCallbackLabel:()=>'',nciSnoozeControl:()=>new El('snooze'),clearTimeout:()=>{},setTimeout:()=>1,showCrmSection:id=>dashboard.opened=id};
+ vm.createContext(dashboard);vm.runInContext(html.slice(html.indexOf('function newContactInboxRender('),html.indexOf('async function newContactInboxRefresh(')),dashboard);
+ const old=Array.from({length:265},(_,i)=>({id:'old'+i,name:'Historical '+i,createdAt:'2026-08-31T02:36:00Z',stage:'New'}));
+ dashboard.newContactInboxRender(old,'broker:broker',1,[]);
+ assert.match(root.text,/No new contacts in the last 24 hours/);assert.doesNotMatch(root.text,/Historical|265|awaiting first contact/);assert.equal(dashboard.nciContacts.size,0);
+ const fresh={id:'fresh',name:'Fresh Buyer',createdAt:'2026-12-30T23:15:00Z',stage:'New'};
+ const f2={id:'fresh2',name:'Second Buyer',createdAt:'2026-12-31T06:30:00Z',stage:'New'};
+ dashboard.newContactInboxRender([...old,fresh,f2], 'broker:broker',1,[]);
+ assert.match(root.text,/2 new contacts in the last 24 hours/);assert.match(root.text,/Fresh Buyer/);assert.doesNotMatch(root.text,/Historical/);
+ dashboard.newContactInboxRender([...old,fresh,f2], 'broker:broker',1,[{id:'fresh2',until:'2026-12-31T07:40:00Z'},{id:'old3',until:'2026-12-31T06:20:00Z'}]);
+ assert.match(root.text,/1 new contact in the last 24 hours/);assert.match(root.text,/Snoozed follow-ups ready/);assert.match(root.text,/Historical 3/);assert.doesNotMatch(root.text,/Historical 4/);assert.match(root.text,/Snoozed contacts/);
+ root.querySelector('.nci-head').children.at(-1).onclick();assert.equal(dashboard.opened,'sec-leads');
+ assert.equal(old.length,265);assert.ok(old.every(l=>l.stage==='New'&&!l.firstTouchAt));
  console.log('PASS per-agent scoped snooze, expiry, resume, merged/touched/unauthorized rejection, conflicts, no change to lead stage or first-touch data, visible UI and recheck wiring.');
 })().catch(e=>{console.error(e);process.exitCode=1});
