@@ -1,0 +1,63 @@
+name: BamaCoast one-time approved ZIP preview
+on:
+  push:
+    branches: [fresh-growth-2026-12-20]
+    paths: ['.github/workflows/bamacoast-v486-zip-preview-once.yml']
+permissions:
+  contents: read
+concurrency:
+  group: bamacoast-production
+  cancel-in-progress: false
+jobs:
+  zip-preview:
+    if: github.repository == 'jthies1194/avani-co-website' && github.ref == 'refs/heads/fresh-growth-2026-12-20' && github.event.before == '4f67facbf7ec508c855e3734a28f8d0a22cddaca' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    environment: bamacoast-production
+    timeout-minutes: 12
+    steps:
+      - name: Archive exact already approved code, never include credentials
+        run: |
+          set -euo pipefail
+          expected=4f67facbf7ec508c855e3734a28f8d0a22cddaca
+          git init .
+          git fetch --depth=2 https://github.com/jthies1194/avani-co-website.git "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD^)" = "$expected"
+          test "$(git ls-remote https://github.com/jthies1194/avani-co-website.git refs/heads/fresh-growth-2026-12-20 | cut -f1)" = "$GITHUB_SHA"
+          test "$(git rev-parse "$expected:public/index.html")" = 8d1b1d276fe7fb8278f3a3b2c5f46b0f19a878b4
+          test "$(git show "$expected:public/bamacoast-release-proof.json" | jq -r .release)" = bc-release-20261230-crm-callback-snooze-mls-contrast
+          if git ls-tree -r --name-only "$expected" | grep -Eqi '(^|/)\.env($|\.)|(^|/)node_modules/|\.pem$|\.key$'; then exit 1; fi
+          git archive --format=zip -o "$RUNNER_TEMP/BamaCoast-v486.zip" "$expected"
+          unzip -tq "$RUNNER_TEMP/BamaCoast-v486.zip"
+          test "$(stat -c%s "$RUNNER_TEMP/BamaCoast-v486.zip")" -lt 100000000
+          echo "Verified exact approved source ZIP"
+      - name: Import ZIP into existing preview only
+        env:
+          GODADDY_DEPLOY_PAT: ${{ secrets.GODADDY_DEPLOY_PAT }}
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFile} from 'node:fs/promises';
+          const HOST='https://api.godaddy.com/v1/hosting/apps/NODEJS-9zjm02aynt';
+          const token=process.env.GODADDY_DEPLOY_PAT;
+          function check(x,message){if(!x)throw Error(message)}
+          check(typeof token==='string'&&token.length>20,'Hosting credential unavailable');
+          async function req(path,method='GET',body){
+           check(/^\/(?:status|imports(?:\/[a-zA-Z0-9_-]{1,128})?)?$/.test(path)||path==='','Unexpected path');
+           let headers={Authorization:'Bearer '+token};
+           if(method==='POST')headers['Idempotency-Key']='6ef2f33b-212e-46fd-8bba-a4b498494451';
+           const response=await fetch(HOST+path,{method,headers,body,redirect:'error',signal:AbortSignal.timeout(method==='POST'?90000:20000)});
+           if(!response.ok){let issue='';try{const e=await response.json();issue=[e.code,e.name,...(Array.isArray(e.details)?e.details.map(x=>x.issue):[])].filter(x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(x)).join(',')}catch{}throw Error('GoDaddy '+method+' '+path+' HTTP '+response.status+' '+issue+'; do not retry automatically');}
+           return response.json();
+          }
+          const app=await req('');check(app.id==='NODEJS-9zjm02aynt'&&app.name==='bamacoast-backend'&&app.appType==='NODEJS'&&app.source==='ZIP','Unexpected existing app/source; stop');
+          const prior=await req('/status');check(prior.variants?.some(v=>v.variant==='PUBLISH'&&v.status==='ACTIVE'),'Production not active; stop');
+          const archive=await readFile(process.env.RUNNER_TEMP+'/BamaCoast-v486.zip');
+          const form=new FormData();form.append('file',new Blob([archive],{type:'application/zip'}),'BamaCoast-v486-approved.zip');
+          const start=await req('/imports','POST',form);check(typeof start.importId==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(start.importId)&&start.importType==='ZIP','Unexpected import response; check provider, no repeat');
+          console.log('Accepted ZIP import '+start.importId);
+          let done=false;
+          for(let i=0;i<48;i++){const v=await req('/imports/'+start.importId);check(v.importId===start.importId,'Import ID mismatch');if(v.status==='COMPLETED'){done=true;break;}check(['PENDING','IN_PROGRESS','RUNNING','BUILDING','DEPLOYING'].includes(v.status),'ZIP import ended '+String(v.status).slice(0,40));await new Promise(r=>setTimeout(r,7500));}
+          check(done,'Import still pending; inspect provider, no repeat');
+          const preview=(await req('/status')).variants?.find(v=>v.variant==='PREVIEW');check(preview?.status==='ACTIVE','ZIP import completed but preview is not active');
+          console.log('Exact approved ZIP import completed. Preview active. No production publish was requested by this workflow.');
+          NODE
