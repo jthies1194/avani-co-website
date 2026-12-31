@@ -21,6 +21,12 @@ assert.equal(run("crmHubRoot('sec-comps')"),'sec-prospect');
 assert.equal(run("crmHubRoot('sec-growth-alerts')"),'sec-leads');
 assert.equal(run("crmHubRoot('sec-marketing')"),'sec-campaign-center');
 assert.equal(run("crmHubRoot('sec-calendar')"),'sec-today');
+assert.equal(run("crmHubRoot('sec-pipeline')"),'sec-commissions');
+assert.equal(run("crmHubRoot('sec-commissions')"),'sec-commissions');
+assert.equal(run("crmHubRoot('sec-taxes')"),'sec-expenses');
+run("crmTabFavs=['sec-pipeline']");
+assert.equal(run("crmAllowedTarget('sec-commissions')"),'sec-commissions','Transactions always opens closing ledger');
+
 run("crmTabFavs=['sec-comps'];crmTabOrder=['sec-calendar','sec-marketing','sec-leads']");
 assert.equal(run("crmAllowedTarget('sec-prospect')"),'sec-comps','Pinned child preserves exact destination');
 assert.equal(run("orderedSections(CRM_SECTIONS.filter(x=>CRM_HUBS.some(h=>h.root===x.id)))[0].id"),'sec-prospect');

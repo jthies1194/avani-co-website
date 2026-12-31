@@ -1,0 +1,16 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const html=fs.readFileSync('public/index.html','utf8'),slice=(a,b)=>html.slice(html.indexOf(a),html.indexOf(b,html.indexOf(a)));
+const nodes={ 'cd-ledger-search':{value:''},'cd-ledger-year':{value:''},'cd-ledger-count':{textContent:''} };
+const rows=[{dataset:{closeYear:'2026',dealSearch:'100 coastal dr jane 123'},hidden:false},{dataset:{closeYear:'2025',dealSearch:'200 example joe'},hidden:false}];
+let staff=true;
+const ctx={isAdminOrOwner:()=>staff,cdData:{deals:[{id:'old',agentId:'b',address:'200 Example',closeDate:'2025-01-01',price:100000,gci:2500,referralEin:'123456789'},{id:'new',agentId:'a',address:'100 Coastal Dr',closeDate:'2026-11-15',price:300000,gci:6210.50,mlsSource:{listingId:'123'}}],agents:[{id:'a',name:'Jane'},{id:'b',name:'Joe'}]},taxCalendarYear:v=>Number(v.slice(0,4)),isYearClosed:y=>y===2025,escapeHtml:x=>String(x).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'),fmtMoney:n=>'$'+n,taxReviewMoney:n=>'$'+n.toFixed(2),savedDealDocButtonLabel:()=>'Transaction docs / W-9',document:{getElementById:id=>nodes[id],querySelectorAll:()=>rows}};
+vm.createContext(ctx);vm.runInContext(slice('function filterClosedTransactions(){','function viewAllAgents(){'),ctx);
+const page=ctx.viewAllClosedTransactions();
+assert.match(page,/2 saved transactions/);assert.ok(page.indexOf('100 Coastal Dr')<page.indexOf('200 Example'));assert.match(page,/MLS #123/);assert.match(page,/\$6210.50/);assert.match(page,/All years/);assert.equal((page.match(/Open \/ edit deal/g)||[]).length,1);assert.equal((page.match(/Transaction docs \/ W-9/g)||[]).length,2);assert.doesNotMatch(page,/123456789/);assert.match(page,/id="cd-edit-panel"/);assert.match(page,/id="cd-w9-panel"/);
+nodes['cd-ledger-search'].value='123';ctx.filterClosedTransactions();assert.equal(rows[0].hidden,false);assert.equal(rows[1].hidden,true);assert.equal(nodes['cd-ledger-count'].textContent,'1 matching transaction');
+nodes['cd-ledger-search'].value='';nodes['cd-ledger-year'].value='2025';ctx.filterClosedTransactions();assert.equal(rows[0].hidden,true);assert.equal(rows[1].hidden,false);
+staff=false;assert.equal(ctx.viewAllClosedTransactions(),'');
+assert.match(html,/button.textContent='\+ Import MLS Deal \/ Log Closing'/);
+assert.match(html,/if\(id === 'sec-commissions'\)\{if\(!cdFocusOnLoad\)cdTab=isAdminOrOwner\(\)\?'all':'';loadClosedDeals\(\);\}/);
+console.log('PASS: all closed deals across years and agents, newest first, search and year filter, direct edit/docs, locked year safe, staff-only, prominent import, route resets to full ledger. Synthetic data only.');

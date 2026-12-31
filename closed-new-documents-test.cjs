@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto'),importMod=require('./closed-deal-import'),editMod=require('./closed-deal-edit');
 const html=fs.readFileSync('public/index.html','utf8'),slice=(a,b)=>html.slice(html.indexOf(a),html.indexOf(b,html.indexOf(a)));
-const script=slice('function taxCalendarYear(v){','/* Walks an agent')+slice('let cdImportedClosing=','let cdEditRequest=')+slice('async function addClosedDeal(agentId){','async function submitAgentDeal()');
+const script=slice('function referralConfirmedYear(value){','function referralField(pfx,k){')+slice('function taxCalendarYear(v){','/* Walks an agent')+slice('let cdImportedClosing=','let cdEditRequest=')+slice('async function addClosedDeal(agentId){','async function submitAgentDeal()');
 const actor={role:'broker',id:'staff'},agent={id:'a',name:'Synthetic Agent'},nodes=new Map(),log=[],rows=[],docs=new Map();let saveFailure='',docFailure='',docListFailure=false,posts=0,uploads=0,confirm=true;
 class Node{constructor(){this.value='';this.checked=false;this.children=[];this.style={};this.dataset={};this.textContent='';this.isConnected=true;}replaceChildren(){this.children=[];}append(...x){this.children.push(...x)}appendChild(x){this.children.push(x)}setAttribute(){}scrollIntoView(){}focus(){}}
 const el=id=>{if(!nodes.has(id))nodes.set(id,new Node());return nodes.get(id);};
@@ -44,6 +44,16 @@ const fill=(address='100 Example Road')=>{for(const k of ['address','price','dat
 let renders=0;ctx.renderCdContent=()=>{renders++;ctx.renderNewClosedDocQueue('a');};
 const job=()=>ctx.cdNewDocJob('a'),reset=()=>{ctx.clearNewClosedDocJobs();fill();};
 (async()=>{
+ let warning='';let prompted=0;ctx.confirm=()=>{prompted++;return false;};
+ assert.equal(ctx.reviewReferralBeforeSave({referralDate:'2026-03-13'},msg=>warning=msg),true);
+ assert.equal(ctx.reviewReferralBeforeSave({referralAmount:'3937.50',referralPct:'25'},msg=>warning=msg),false);assert.match(warning,/paid or received/);
+ assert.equal(ctx.reviewReferralBeforeSave({referralAmount:'3937.50',referralDirection:'out'},msg=>warning=msg),false);assert.equal(prompted,1);
+ assert.equal(ctx.reviewReferralBeforeSave({referralAmount:'3937.50',referralDirection:'out',referralDate:'2026-08-14'},msg=>warning=msg),true);assert.equal(prompted,1);
+ assert.equal(ctx.reviewReferralBeforeSave({referralAmount:'3937.50',referralDirection:'out',referralPaymentYear:'2026'},msg=>warning=msg),true);assert.equal(prompted,1);
+ assert.equal(ctx.reviewReferralBeforeSave({referralAmount:'3937.50',referralDirection:'out',referralDate:'2026-08-14',referralPaymentYear:'2025'},msg=>warning=msg),false);assert.match(warning,/disagree/);
+ ctx.confirm=()=>confirm;
+ const example={id:'exact',agentId:'a',address:'123 Example Road',closeDate:'2026-08-14',price:450000,gci:15750,side:'buy',referralAmount:'3937.50',referralDirection:'out',referralDate:'2026-08-14',referralPaymentYear:'2026'};
+ assert.equal(ctx.cdNewReceiptMatches(example,{deal:example}),true);assert.equal(ctx.cdNewReceiptMatches({...example,referralDate:''},{deal:example}),false);assert.equal(ctx.cdNewReceiptMatches({...example,referralDirection:''},{deal:example}),false);assert.equal(ctx.cdNewReceiptMatches({...example,referralAmount:3937.5},{deal:example}),true);
  assert.match(ctx.newClosedDocQueueHtml('a'),/Optional transaction documents \/ W-9/);
  fill();ctx.renderNewClosedDocQueue('a');
  assert.match(html,/<button id="cd-save-new" type="button"/);assert.match(html,/<fieldset id="cd-new-fields"[^>]*onkeydown="preventClosedDealImplicitSave\(event\)"/);

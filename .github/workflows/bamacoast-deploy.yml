@@ -55,6 +55,7 @@ jobs:
           node closed-deal-edit-test.cjs
           node closed-deal-audit-safety-test.cjs
           node crm-navigation-unit-test.cjs
+          node transactions-ledger-test.cjs
           node crm-contact-actions-test.cjs
           node closed-new-documents-test.cjs
           node tax-year-review-test.cjs

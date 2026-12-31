@@ -86,7 +86,7 @@ function duplicates(deals,d) {
     ((x.mlsSource && d.mlsSource && x.mlsSource.source===d.mlsSource.source && x.mlsSource.key===d.mlsSource.key) ||
     (sameAddress(x.address,d.address) && closeDate(x.closeDate)===d.closeDate)));
 }
-const textFields=['referralTo','referralDate','side','coAgent','coBrokerage','loanOfficer','lender','titleCompany','financing','referralType','referralDirection','referralEin','referralNotes','notes'];
+const textFields=['referralTo','referralDate','referralPaymentYear','side','coAgent','coBrokerage','loanOfficer','lender','titleCompany','financing','referralType','referralDirection','referralEin','referralNotes','notes'];
 const numberFields=['referralAmount','listSideAmount','buySideAmount','referralPct'];
 function makeDeal(input, src, agent, requestedId) {
   if(requestedId!=null&&!/^deal_[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(requestedId))throw Error('Invalid closing save reference.');
@@ -96,6 +96,7 @@ function makeDeal(input, src, agent, requestedId) {
   if (!['buy','list','both'].includes(input.side)) throw Error('Choose your transaction side.');
   const d={id:requestedId||'deal_'+crypto.randomUUID(),address,price,closeDate:date,gci,commission:gci,agentId:agent.id,agentName:agent.name,source:'broker',mlsSource:src,referralW9:input.referralW9===true};
   for (const k of textFields)d[k]=String(input[k]??'').trim().slice(0,2000);
+  if(d.referralPaymentYear&&(!/^\d{4}$/.test(d.referralPaymentYear)||Number(d.referralPaymentYear)<1900||Number(d.referralPaymentYear)>new Date().getFullYear()||d.referralDate&&(!closeDate(d.referralDate)||closeDate(d.referralDate).slice(0,4)!==d.referralPaymentYear)))throw Error('Enter a valid referral payment year matching the date if supplied.');
   for (const k of numberFields) {const v=input[k];if(v===''||v==null){d[k]='';continue;}const n=Number(v);if(!Number.isFinite(n)||n<0)throw Error('Enter valid nonnegative amounts.');d[k]=n;}
   return d;
 }

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v486">
+<meta name="build" content="index-v487">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -9675,14 +9675,14 @@ const res = await fetch('/api/agent/list');
 const d = await res.json();
 cdData.agents = d.agents || [];
 }catch(e){ cdData.agents = []; }
-if(!cdTab||(cdTab.startsWith('agent:')&&!cdData.agents.some(a=>a.id===cdTab.slice(6))))cdTab=cdData.agents.some(a=>a.id===currentAgent?.id)?'agent:'+currentAgent.id:'all';
+if(!cdTab||(cdTab.startsWith('agent:')&&!cdData.agents.some(a=>a.id===cdTab.slice(6))))cdTab=cdFocusOnLoad&&cdData.agents.some(a=>a.id===currentAgent?.id)?'agent:'+currentAgent.id:'all';
 }else{
 cdData.agents = [currentAgent];
 cdTab = 'agent:' + currentAgent.id;
 }
 renderCdTabs();
 renderCdContent();
-if(cdFocusOnLoad){cdFocusOnLoad=false;if(crmSection==='sec-commissions')focusClosedDealImport();}
+if(cdFocusOnLoad){cdFocusOnLoad=false;if(crmSection==='sec-commissions')openClosedDealImport();}
 }
 
 function renderCdTabs(){
@@ -9692,13 +9692,13 @@ const launch=document.getElementById('cd-entry-launch');
 if(launch){
  launch.replaceChildren();launch.hidden=!isAdminOrOwner();
  if(isAdminOrOwner()){
-  const button=document.createElement('button');button.type='button';button.className='btn-sm primary';button.style.cssText='font-size:15px;padding:12px 16px;width:100%;text-align:left';button.textContent='+ Import / log a closed deal';button.onclick=()=>openClosedDealImport();launch.append(button);
+  const button=document.createElement('button');button.type='button';button.className='btn-sm primary';button.style.cssText='font-size:15px;padding:12px 16px;width:100%;text-align:left';button.textContent='+ Import MLS Deal / Log Closing';button.onclick=()=>openClosedDealImport();launch.append(button);
  }
 }
 if(!isAdminOrOwner()){ el.innerHTML = ''; return; }
 const pending = cdData.subs.filter(s => s.status === 'pending').length;
 const mk = (id,label) => `<button class="btn-sm${cdTab===id?' primary':''}" onclick="cdSelectTab('${id}')">${label}</button>`;
-el.innerHTML = mk('all','All agents')
+el.innerHTML = mk('all','All transactions')
 + cdData.agents.map(a => mk('agent:'+a.id, escapeHtml(a.name))).join('')
 + mk('pending', `Pending${pending?' ('+pending+')':''}`);
 }
@@ -9726,6 +9726,40 @@ return `<div style="border:1px solid var(--line); border-radius:4px; padding:10p
 <div style="font-family:'Fraunces',serif; font-size:18px; color:${accent||'var(--marsh)'}; margin-top:3px;">${value}</div></div>`;
 }
 
+function filterClosedTransactions(){
+ const query=String(document.getElementById('cd-ledger-search')?.value||'').trim().toLowerCase(),year=document.getElementById('cd-ledger-year')?.value||'';
+ let visible=0;
+ for(const row of document.querySelectorAll('#cd-all-ledger [data-close-year]')){
+  row.hidden=!!((year&&row.dataset.closeYear!==year)||(query&&!row.dataset.dealSearch.includes(query)));
+  if(!row.hidden)visible++;
+ }
+ const status=document.getElementById('cd-ledger-count');if(status)status.textContent=visible+' matching transaction'+(visible===1?'':'s');
+}
+function viewAllClosedTransactions(){
+ if(!isAdminOrOwner())return '';
+ const rows=(cdData.deals||[]).slice().sort((a,b)=>String(b.closeDate||'').localeCompare(String(a.closeDate||''))||String(a.address||'').localeCompare(String(b.address||'')));
+ const years=[...new Set(rows.map(d=>taxCalendarYear(d.closeDate)).filter(y=>y!==null))].sort((a,b)=>b-a);
+ const esc=v=>escapeHtml(String(v??''));
+ const list=rows.map(d=>{
+  const who=cdData.agents.find(a=>a.id===d.agentId)?.name||d.agentName||'Unassigned agent';
+  const year=taxCalendarYear(d.closeDate);
+  const locked=year!==null&&isYearClosed(year);
+  const searchable=[d.address,who,d.mlsSource?.listingId,d.closeDate].filter(Boolean).join(' ').toLowerCase();
+  return '<article class="cd-ledger-row" id="cd-deal-row-'+esc(d.id)+'" data-close-year="'+esc(year??'')+'" data-deal-search="'+esc(searchable)+'">'+
+   '<div><strong class="cd-ledger-address">'+esc(d.address||'Unnamed property')+'</strong><div class="cd-ledger-meta">'+esc(who)+' · '+esc(d.closeDate||'Closing date unavailable')+(locked?' · Year locked':'')+'</div>'+
+   (d.mlsSource?.listingId?'<div class="cd-ledger-meta">MLS #'+esc(d.mlsSource.listingId)+'</div>':'')+'</div>'+
+   '<div class="cd-ledger-amount"><small>Sale price</small><strong>'+esc(fmtMoney(d.price))+'</strong></div>'+
+   '<div class="cd-ledger-amount"><small>Gross commission</small><strong>'+esc(taxReviewMoney(Number(d.gci)||0))+'</strong></div>'+
+   '<div class="cd-ledger-actions">'+(!locked?'<button type="button" class="btn-sm primary" data-deal-id="'+esc(d.id)+'" onclick="openClosedDealEditor(this.dataset.dealId)">Open / edit deal</button>':'<span class="cd-ledger-meta">Year locked</span>')+
+   '<button type="button" class="btn-sm" data-deal-id="'+esc(d.id)+'" data-doc-count-id="'+esc(d.id)+'" onclick="openClosedDealW9(this.dataset.dealId)">'+esc(savedDealDocButtonLabel(d.id))+'</button></div></article>';
+ }).join('');
+ return '<style>#crm-main .cd-ledger-row{display:grid;grid-template-columns:minmax(180px,2fr) minmax(95px,1fr) minmax(110px,1fr) minmax(135px,1.2fr);align-items:start;gap:12px;border:1px solid #d9e6e5;border-radius:9px;padding:14px;background:#fff;color:#173d48;margin:8px 0}#crm-main .cd-ledger-row[hidden]{display:none!important}#crm-main .cd-ledger-address{color:#173d48;font-size:15px;overflow-wrap:anywhere}#crm-main .cd-ledger-meta{font-size:12px;color:#4a5b62;margin-top:4px}#crm-main .cd-ledger-amount{display:grid;gap:4px}#crm-main .cd-ledger-amount small{color:#4a5b62}#crm-main .cd-ledger-actions{display:flex;flex-wrap:wrap;gap:6px}#crm-main .cd-ledger-actions button{min-height:40px} @media(max-width:760px){#crm-main .cd-ledger-row{grid-template-columns:1fr 1fr;gap:9px}#crm-main .cd-ledger-row>div:first-child,#crm-main .cd-ledger-actions{grid-column:1/-1}#crm-main .cd-ledger-actions button{flex:1;min-width:120px}}</style>'+
+  '<h3 style="font-size:19px;margin:8px 0;">All closed transactions</h3><p>Every saved closing across the brokerage, with commission and private documents. Search or filter by closing year.</p>'+
+  '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin:12px 0;"><label style="flex:1;min-width:170px;display:grid;gap:4px;">Search address, MLS or agent<input id="cd-ledger-search" type="search" placeholder="Search transactions" oninput="filterClosedTransactions()" style="width:100%;"></label><label style="display:grid;gap:4px;">Closing year<select id="cd-ledger-year" class="stage-select" onchange="filterClosedTransactions()"><option value="">All years</option>'+years.map(y=>'<option value="'+y+'">'+y+'</option>').join('')+'</select></label></div>'+
+  '<p id="cd-ledger-count" role="status">'+rows.length+' saved transaction'+(rows.length===1?'':'s')+'</p>'+
+  '<section id="cd-edit-panel" hidden style="border:1px solid var(--line);border-radius:8px;background:white;padding:16px;margin:16px 0;"></section><section id="cd-w9-panel" hidden style="border:1px solid var(--line);border-radius:8px;background:white;padding:16px;margin:16px 0;"></section>'+
+  '<div id="cd-all-ledger">'+(list||'<p>No closed transactions saved yet. Use Import MLS Deal / Log Closing to add one.</p>')+'</div>';
+}
 function viewAllAgents(){
 const per = cdData.agents.map(a => ({ agent:a, r: computeAgentYear(a.id, cdYear) }))
 .filter(x => x.r.rows.length > 0 || x.r.totals.deskFees > 0);
@@ -9738,7 +9772,7 @@ deals:a.deals+x.r.rows.length
 
 const yearIsClosed = isYearClosed(cdYear);
 const closeRec = closedYearRecord(cdYear);
-return yearSelector()
+return viewAllClosedTransactions()+'<details style="margin:20px 0;border:1px solid var(--line);border-radius:8px;padding:12px;"><summary style="font-weight:600;cursor:pointer;">Annual commission summary &amp; year-end controls</summary><div style="margin-top:12px;"><label>Reporting year</label> '+yearSelector()
 + (isOwner() ? `<div class="year-close ${yearIsClosed?'locked':''}">
 ${yearIsClosed
   ? `<div><strong>&#128274; ${cdYear} is closed.</strong> Locked on ${new Date(closeRec.closedAt).toLocaleDateString()} by ${escapeHtml(closeRec.closedBy||'')}. These figures are final.</div>
@@ -9773,7 +9807,7 @@ return `<tr style="border-top:1px solid var(--line);">
 <td style="padding:8px;">${fmtMoney(t.brokerage)}</td>
 <td style="padding:8px;">${fmtMoney(t.fees + t.deskFees)}</td>
 <td style="padding:8px;"><strong>${fmtMoney(t.agentNet)}</strong></td></tr>`;
-}).join('')}</table></div>` : '<p style="font-size:12.5px; color:var(--driftwood);">No closed deals logged for this year yet.</p>');
+}).join('')}</table></div>` : '<p style="font-size:12.5px; color:var(--driftwood);">No closed deals logged for this year yet.</p>')+'</div></details>';
 }
 
 let cdImportedClosing=null, cdLookupVersion=0, cdImportBusy=false;
@@ -9860,7 +9894,7 @@ function queueNewClosedDealFiles(agentId,files){
 }
 function cdNewReceiptMatches(d,a){
  const x=a.deal,s=a.selected;const norm=v=>String(v||'').trim().replace(/\s+/g,' ');
- return d&&d.id===x.id&&d.agentId===x.agentId&&norm(d.address)===norm(x.address)&&d.closeDate===x.closeDate&&Number(d.price)===Number(x.price)&&Number(d.gci)===Number(x.gci)&&String(d.side||'')===String(x.side||'')&&(s?d.mlsSource?.key===s.key&&d.mlsSource?.source===s.source:!d.mlsSource);
+ return d&&d.id===x.id&&d.agentId===x.agentId&&norm(d.address)===norm(x.address)&&d.closeDate===x.closeDate&&Number(d.price)===Number(x.price)&&Number(d.gci)===Number(x.gci)&&String(d.side||'')===String(x.side||'')&&String(d.referralDirection||'')===String(x.referralDirection||'')&&String(d.referralDate||'')===String(x.referralDate||'')&&String(d.referralPaymentYear||'')===String(x.referralPaymentYear||'')&&((d.referralAmount===''||d.referralAmount==null)&&(x.referralAmount===''||x.referralAmount==null)||String(d.referralAmount??'').trim()!==''&&String(x.referralAmount??'').trim()!==''&&Number(d.referralAmount)===Number(x.referralAmount))&&(s?d.mlsSource?.key===s.key&&d.mlsSource?.source===s.source:!d.mlsSource);
 }
 async function readNewClosedReceipt(attempt){
  try{const r=await fetch('/api/crm/closed-deal/'+encodeURIComponent(attempt.deal.id)+'/receipt',{cache:'no-store'});if(r.status===404)return 'missing';const d=await r.json();if(!r.ok||!d.ok)return 'unavailable';return cdNewReceiptMatches(d.deal,attempt)?'found':'mismatch';}catch{return 'unavailable';}
@@ -10027,9 +10061,9 @@ const cdEditFields=[
  ['side','Transaction side','select',[['','Unspecified'],['buy','Buy side'],['list','List side'],['both','Both sides']]],
  ['listSideAmount','Listing side amount ($)','number'],['buySideAmount','Buying side amount ($)','number'],
  ['coAgent','Other agent','text'],['coBrokerage','Other brokerage','text'],['loanOfficer','Loan officer','text'],['lender','Lender','text'],['titleCompany','Title company / closing attorney','text'],['financing','Financing','text'],
- ['referralDirection','Referral direction','select',[['','No referral'],['out','Paid'],['in','Received']]],
- ['referralTo','Referral recipient / sender','text'],['referralType','Referral type','select',[['','Unspecified'],['pct','Percentage'],['flat','Flat fee']]],
- ['referralPct','Referral percentage','number'],['referralAmount','Actual referral amount ($)','number'],['referralDate','Referral paid/received date','date'],
+ ['referralDirection','Referral direction','select',[['','No referral / not specified'],['out','I paid a referral fee'],['in','I received a referral fee']]],
+ ['referralTo','Other brokerage / agent (paid to or received from)','text'],['referralType','Referral type','select',[['','Unspecified'],['pct','Percentage'],['flat','Flat fee']]],
+ ['referralPct','Referral percentage','number'],['referralAmount','Actual referral amount ($)','number'],['referralDate','Exact referral payment date (optional)','date'],['referralPaymentYear','Payment year (if no exact date)','text'],
  ['referralEin','Referral EIN / Tax ID','text'],['referralW9','Signed W-9 confirmed on file','checkbox'],['referralNotes','Referral notes','textarea'],['notes','Deal notes','textarea']
 ];
 function closeClosedDealEditor(){
@@ -10146,6 +10180,7 @@ async function saveClosedDealEdit(){
    if(v!==state.initial[k])changes[k]=v;
  }
  if(!Object.keys(changes).length){showToast('No financial changes. Deal editor closed.');closeClosedDealEditor();return;}
+  if(['referralDirection','referralAmount','referralPct','referralTo','referralEin','referralDate','referralPaymentYear'].some(k=>Object.hasOwn(changes,k))&&!reviewReferralBeforeSave({...state.initial,...changes},msg=>{status.textContent=msg;showToast(msg);}))return;
  if(cdW9State&&savedDocsHaveLocalFiles(cdW9State)&&!confirmDiscardSavedDocs(cdW9State))return;
  if(changes.referralW9===false||(!state.initial.referralW9&&changes.referralW9!==true&&Number(changes.referralAmount||0)>0)){
    if(!confirm('The signed W-9 is not confirmed. Save these corrections anyway?'))return;
@@ -10154,6 +10189,11 @@ async function saveClosedDealEdit(){
  try{
   const r=await fetch('/api/crm/closed-deal/'+encodeURIComponent(state.id)+'/edit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:state.version,changes})}),d=await r.json();
   if(!r.ok||!d.ok||d.deal?.id!==state.id)throw Error(d.error||'Could not confirm the update. Reopen the deal to verify.');
+   for(const k of ['referralDirection','referralDate','referralPaymentYear','referralAmount']){
+    if(!Object.hasOwn(changes,k))continue;
+    const expected=String(changes[k]??'').trim(),actual=String(d.deal[k]??'').trim();
+    if(expected!==actual&&!(k==='referralAmount'&&expected!==''&&actual!==''&&Number(expected)===Number(actual)))throw Error('The saved referral details do not match. Reopen the deal before editing again.');
+   }
   cdData.deals=cdData.deals.map(x=>x.id===state.id?d.deal:x);
   if(cdEditState===state){cdYear=Number(String(d.deal.closeDate).slice(0,4));renderCdContent();if(typeof scrollCommissionTo==='function')setTimeout(()=>scrollCommissionTo('cd-deal-row-'+d.deal.id),30);}
   showToast('Saved changes to the existing deal. Commission totals updated.');
@@ -10400,7 +10440,7 @@ html += `<h4 id="cd-log-deal" style="margin:12px 0 8px;font-size:19px;">Import /
   <input type="checkbox" id="cd-w9" style="margin-top:2px;flex:0 0 auto">
   <span><strong>Is there a W-9 on file for them?</strong> Collect the signed W-9 regardless of the amount; the annual reporting threshold depends on payment year, aggregate payments and exceptions. The W-9 records the recipient's legal name and taxpayer ID.</span>
 </label>
-<input id="cd-refdate" type="date" title="Date paid or received">
+<label style="display:grid;gap:4px;"><span>Exact referral payment date (optional)</span><input id="cd-refdate" type="date" autocomplete="off"></label><label style="display:grid;gap:4px;"><span>Payment year (if no exact date)</span><input id="cd-refyear" type="text" inputmode="numeric" maxlength="4" placeholder="YYYY" autocomplete="off"></label>
 <input id="cd-refnotes" placeholder="Referral notes (agreement #, contact, terms)" style="grid-column:1/-1;">
 </div>
 <p id="cd-refnote" style="font-size:11.5px; color:var(--driftwood); margin:6px 0 0;"></p>
@@ -10476,7 +10516,7 @@ html += `<h4 id="cd-log-deal" style="margin:20px 0 8px; font-size:16px;">Submit 
 </div>
 <input id="sub-refamt" type="number" step="0.01" min="0" placeholder="Referral amount ($)" oninput="markRefEdited('sub')"><button id="sub-ref-auto" type="button" class="btn-sm" onclick="useReferralPercentage('sub')">Use percentage calculation</button>
 <input id="sub-refein" placeholder="Their EIN / Tax ID">
-<input id="sub-refdate" type="date">
+<label style="display:grid;gap:4px;"><span>Exact referral payment date (optional)</span><input id="sub-refdate" type="date" autocomplete="off"></label><label style="display:grid;gap:4px;"><span>Payment year (if no exact date)</span><input id="sub-refyear" type="text" inputmode="numeric" maxlength="4" placeholder="YYYY" autocomplete="off"></label>
 </div>
 <p id="sub-refnote" style="font-size:11.5px; color:var(--driftwood); margin:6px 0 0;"></p>
 </div>
@@ -10643,10 +10683,13 @@ out.value = (price > 0 && pct > 0) ? Math.round(price * pct / 100) : '';
 if(typeof calcReferral === 'function') calcReferral(prefix);
 }
 function resetDealForm(prefix){
-['-address','-price','-date','-pct','-gci','-side','-listpct','-listamt','-buypct','-buyamt','-coagent','-cobrokerage','-lo','-lender','-title','-refname','-refamt','-refdate','-refpct','-refein','-refnotes','-notes','-listpct','-listamt','-buypct','-buyamt','-coagent','-cobrokerage','-lo','-lender','-title'].forEach(sfx=>{
+['-address','-price','-date','-pct','-gci','-side','-listpct','-listamt','-buypct','-buyamt','-coagent','-cobrokerage','-lo','-lender','-title','-refname','-refamt','-refdate','-refyear','-refpct','-refein','-refnotes','-notes','-listpct','-listamt','-buypct','-buyamt','-coagent','-cobrokerage','-lo','-lender','-title'].forEach(sfx=>{
 const el = document.getElementById(prefix+sfx);
 if(el) el.value = '';
 });
+const dir=document.getElementById(prefix+'-refdir');if(dir)dir.value='';
+const type=document.getElementById(prefix+'-reftype');if(type)type.value='pct';
+const w9=document.getElementById(prefix+'-w9');if(w9)w9.checked=false;
 const note = document.getElementById(prefix+'-note');
 if(note) note.value = '';
 gciEditedManually[prefix] = false;
@@ -10668,6 +10711,7 @@ if(cdImportBusy)return;
 const refName = (document.getElementById('cd-refname')||{}).value || '';
 const refAmt  = (document.getElementById('cd-refamt')||{}).value || '';
 const refDate = (document.getElementById('cd-refdate')||{}).value || '';
+const refYear = (document.getElementById('cd-refyear')||{}).value?.trim() || '';
 const refType = (document.getElementById('cd-reftype')||{}).value || 'pct';
 const refPct  = (document.getElementById('cd-refpct')||{}).value || '';
 const refDir  = (document.getElementById('cd-refdir')||{}).value || '';
@@ -10675,6 +10719,7 @@ const refEin  = (document.getElementById('cd-refein')||{}).value || '';
 // A referral without a W-9 is a 1099 problem later, so confirm it now rather
 // than at tax time. Only asked when there is actually a referral to report.
 const refW9 = !!(document.getElementById('cd-w9')||{}).checked;
+if(!reviewReferralBeforeSave({referralAmount:refAmt,referralPct:refPct,referralTo:refName,referralEin:refEin,referralDirection:refDir,referralDate:refDate,referralPaymentYear:refYear},showToast))return;
 if((parseFloat(refAmt) > 0 || refName.trim()) && !refW9){
   const go = confirm('No W-9 confirmed for this referral.\n\n'
     + 'Collect the W-9 regardless of referral amount. Reporting depends on the actual annual payments, payment year and exceptions; confirm with your accountant.\n\nSave anyway and collect the W-9 later?');
@@ -10688,7 +10733,7 @@ const refNotes= (document.getElementById('cd-refnotes')||{}).value || '';
 const dealNotes=(document.getElementById('cd-notes')||{}).value || '';
 if(job.files.length&&((job.address&&job.address!==address)||(job.date&&job.date!==closeDate))&&!confirm('These selected documents were chosen before the address or date changed. Confirm they belong to '+address+' ('+closeDate+') before saving.'))return;
 const newDeal = { id:'deal_'+crypto.randomUUID(), address, price, closeDate, gci, commission:gci,
-referralTo: refName.trim(), referralAmount: refAmt, referralDate: refDate, referralW9: refW9,
+referralTo: refName.trim(), referralAmount: refAmt, referralDate: refDate, referralPaymentYear:refYear, referralW9: refW9,
 side: (document.getElementById('cd-side')||{}).value || '',
 listSideAmount: (document.getElementById('cd-listamt')||{}).value || '',
 buySideAmount: (document.getElementById('cd-buyamt')||{}).value || '',
@@ -10712,8 +10757,9 @@ const closeDate = document.getElementById('sub-date').value;
 const gci = document.getElementById('sub-gci').value;
 const note = document.getElementById('sub-note').value.trim();
 if(!address || !price || !closeDate || !gci){ showToast("Fill in address, price, date, and commission."); return; }
-const subs = await storeGet('settings:dealSubmissions') || [];
 const g = id => (document.getElementById('sub-'+id)||{}).value || '';
+if(!reviewReferralBeforeSave({referralAmount:g('refamt'),referralPct:g('refpct'),referralTo:g('refname'),referralEin:g('refein'),referralDirection:g('refdir'),referralDate:g('refdate'),referralPaymentYear:g('refyear').trim()},showToast))return;
+const subs = await storeGet('settings:dealSubmissions') || [];
 subs.push({ id:'sub_'+Date.now(), address, price, closeDate, gci, note,
 side: g('side'), listSideAmount: g('listamt'), buySideAmount: g('buyamt'),
 coAgent: g('coagent').trim(), coBrokerage: g('cobrokerage').trim(),
@@ -10721,7 +10767,7 @@ loanOfficer: g('lo').trim(), lender: g('lender').trim(),
 titleCompany: g('title').trim(), financing: g('financing'),
 referralDirection: g('refdir'), referralTo: g('refname').trim(),
 referralType: g('reftype'), referralPct: g('refpct'),
-referralAmount: g('refamt'), referralEin: g('refein').trim(), referralDate: g('refdate'),
+referralAmount: g('refamt'), referralEin: g('refein').trim(), referralDate: g('refdate'), referralPaymentYear:g('refyear').trim(),
 agentId: currentAgent.id, agentName: currentAgent.name, status:'pending', submittedAt: new Date().toISOString() });
 await storeSet('settings:dealSubmissions', subs);
 resetDealForm('sub');
@@ -10745,7 +10791,7 @@ loanOfficer:sub.loanOfficer||'', lender:sub.lender||'', titleCompany:sub.titleCo
 financing:sub.financing||'',
 referralDirection:sub.referralDirection||'', referralTo:sub.referralTo||'',
 referralType:sub.referralType||'', referralPct:sub.referralPct||'',
-referralAmount:sub.referralAmount||'', referralEin:sub.referralEin||'', referralDate:sub.referralDate||'',
+referralAmount:sub.referralAmount||'', referralEin:sub.referralEin||'', referralDate:sub.referralDate||'', referralPaymentYear:sub.referralPaymentYear||'',
 notes:sub.note||'',
 agentId:sub.agentId, agentName:sub.agentName, source:'agent-approved' });
 if(!existing&&!await storeSet('settings:closedDeals', list)){showToast('Could not confirm adding this submission. Refresh before retrying.');return;}
@@ -12404,6 +12450,24 @@ function printCommissions(){
 /* One calculator for new official, agent submission and edit forms.
    Actual manual amounts are independent per form and never overwritten on open. */
 const referralOverrides=Object.create(null);
+function referralConfirmedYear(value){
+ const v=String(value??'').trim();return /^\d{4}$/.test(v)&&Number(v)>=1900&&Number(v)<=new Date().getFullYear()?Number(v):null;
+}
+function referralRecordedYear(d){
+ const explicit=referralConfirmedYear(d.referralPaymentYear),dateYear=taxCalendarYear(d.referralDate);
+ if(d.referralPaymentYear&&explicit===null||d.referralDate&&dateYear===null||explicit!==null&&dateYear!==null&&explicit!==dateYear)return null;
+ return dateYear??explicit;
+}
+function reviewReferralBeforeSave(d,notify){
+ const has=Number(d.referralAmount)>0||Number(d.referralPct)>0||String(d.referralTo||'').trim()||String(d.referralEin||'').trim()||String(d.referralDirection||'').trim();
+ if(!has)return true;
+ if(!['in','out'].includes(d.referralDirection)){notify('Select whether the referral was paid or received. If there is no referral, clear the referral amount and details.');return false;}
+ if(d.referralPaymentYear&&referralConfirmedYear(d.referralPaymentYear)===null){notify('Enter the four-digit year the referral was actually paid or received.');return false;}
+ if(d.referralDate&&taxCalendarYear(d.referralDate)===null){notify('Enter a valid actual referral payment date.');return false;}
+ if(d.referralDate&&d.referralPaymentYear&&referralRecordedYear(d)===null){notify('The payment year and exact date disagree. Correct either field.');return false;}
+ if(referralRecordedYear(d)===null)return confirm('No actual payment year is recorded. Save the referral as unpaid or payment year unknown for later review?');
+ return true;
+}
 function referralField(pfx,k){
  const cde={type:'referralType',pct:'referralPct',amt:'referralAmount',gci:'gci',dir:'referralDirection',note:'refnote'};
  const normal={type:'reftype',pct:'refpct',amt:'refamt',gci:'gci',dir:'refdir',note:'refnote'};
@@ -12456,24 +12520,29 @@ function showRefNote(pfx='cd'){
 <script>
 /* Referral ledger — who we paid, who paid us, and their tax ID. This is the
    trail your accountant needs when issuing or reconciling 1099s. */
+function hasReferralActivity(d){
+ const nonblank=v=>String(v??'').trim()!=='';
+ const amount=v=>nonblank(v)&&(!Number.isFinite(Number(v))||Number(v)!==0);
+ return amount(d.referralAmount)||amount(d.referralPct)||nonblank(d.referralTo)||nonblank(d.referralDirection)||nonblank(d.referralEin);
+}
 function referralLedgerHtml(year){
  const rows=[],unassigned=[];
  (cdData.deals||[]).forEach(d=>{
   const amt=Number(d.referralAmount);
-  if((d.referralAmount==null||d.referralAmount===''||amt===0)&&!d.referralTo&&!d.referralDirection&&!d.referralDate&&!d.referralEin)return;
-  const recordedYear=taxCalendarYear(d.referralDate);
-  const row={dir:d.referralDirection==='in'?'Received':d.referralDirection==='out'?'Paid':'Direction unknown',who:d.referralTo||'Unknown',ein:d.referralEin||'',date:recordedYear===null?'Payment date unknown':d.referralDate,closing:d.closeDate||'Unknown',amt:Number.isFinite(amt)&&amt>=0&&d.referralAmount!==''&&d.referralAmount!=null?amt:null,property:d.address||'',agent:d.agentName||'',notes:d.referralNotes||''};
+  if(!hasReferralActivity(d))return; // A date by itself does not establish a referral.
+  const recordedYear=referralRecordedYear(d);
+  const row={dir:d.referralDirection==='in'?'Received':d.referralDirection==='out'?'Paid':'Direction unknown',who:d.referralTo||'Unknown',ein:d.referralEin||'',date:recordedYear===null?'Payment year unknown':d.referralDate||String(recordedYear)+' (year confirmed; date not required)',closing:d.closeDate||'Unknown',amt:Number.isFinite(amt)&&amt>=0&&d.referralAmount!==''&&d.referralAmount!=null?amt:null,property:d.address||'',agent:d.agentName||'',notes:d.referralNotes||''};
   if(recordedYear===null)unassigned.push(row);else if(recordedYear===year)rows.push(row);
  });
  if(!rows.length&&!unassigned.length)return '';
  rows.sort((a,b)=>a.date.localeCompare(b.date));
  const sum=dir=>rows.filter(r=>r.dir===dir&&r.amt!==null).reduce((n,r)=>n+r.amt,0);
- const table=entries=>`<table><thead><tr><th>Recorded payment date</th><th>Direction</th><th>Payee / recipient</th><th>TIN last four</th><th>Property / closing date</th><th>Agent</th><th>Notes</th><th class="num">Recorded amount</th></tr></thead><tbody>${entries.map(r=>`<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.dir)}</td><td>${escapeHtml(r.who)}</td><td>${r.ein?escapeHtml(String(r.ein).replace(/\D/g,'').slice(-4)):'Unknown'}</td><td>${escapeHtml(r.property)}<br>${escapeHtml(r.closing)}</td><td>${escapeHtml(r.agent)}</td><td>${escapeHtml(r.notes)}</td><td class="num">${r.amt===null?'Unknown':taxReviewMoney(r.amt)}</td></tr>`).join('')}</tbody></table>`;
+ const table=entries=>`<table><thead><tr><th>Recorded payment date / year</th><th>Direction</th><th>Payee / recipient</th><th>TIN last four</th><th>Property / closing date</th><th>Agent</th><th>Notes</th><th class="num">Recorded amount</th></tr></thead><tbody>${entries.map(r=>`<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.dir)}</td><td>${escapeHtml(r.who)}</td><td>${r.ein?escapeHtml(String(r.ein).replace(/\D/g,'').slice(-4)):'Unknown'}</td><td>${escapeHtml(r.property)}<br>${escapeHtml(r.closing)}</td><td>${escapeHtml(r.agent)}</td><td>${escapeHtml(r.notes)}</td><td class="num">${r.amt===null?'Unknown':taxReviewMoney(r.amt)}</td></tr>`).join('')}</tbody></table>`;
  return `<h2 style="font-size:17px;margin:34px 0 0;">Referral review — recorded payment year ${year}</h2>
- <p>Recorded referral amounts with an explicit payment date in this year. These are not reconciled payments; confirm actual amounts, payee identity, entity classification and withholding. ${escapeHtml(taxNECThresholdText(year))}</p>
- ${rows.length?table(rows):'<p>No referrals with a recorded payment date in this year.</p>'}
+ <p>Recorded referral amounts with an explicit payment date or confirmed payment year. These are not reconciled payments; confirm actual amounts, payee identity, entity classification and withholding. ${escapeHtml(taxNECThresholdText(year))}</p>
+ ${rows.length?table(rows):'<p>No referrals with a recorded payment date or year in this year.</p>'}
  <p>Recorded paid out: ${taxReviewMoney(sum('Paid'))} · recorded received: ${taxReviewMoney(sum('Received'))}. Unknown amounts or directions are not included.</p>
- ${unassigned.length?'<h3>Unassigned payment year — review all undated referrals</h3><p>No payment date was recorded or the date is invalid. These amounts are not included in payment-year totals; the closing date is only a reference.</p>'+table(unassigned):''}
+ ${unassigned.length?'<h3>Unassigned payment year — review referrals without a confirmed year</h3><p>The actual payment year is missing or conflicts with the date. These amounts are not included in payment-year totals; the closing date is only a reference.</p>'+table(unassigned):''}
  <p>Aggregate eligible payments to each payee across the actual payment year, not per referral. Collect W-9 documentation and review withholding or other exceptions even below the general threshold.</p>`;
 }
 
@@ -12612,8 +12681,8 @@ const CRM_HUBS = [
  {root:'sec-today',name:'Dashboard',group:'daily',items:[['sec-today','Overview'],['sec-calendar','Calendar']]},
  {root:'sec-leads',name:'People',group:'daily',items:[['sec-leads','Lead inbox'],['sec-lead-import','Import contacts'],['sec-growth-followups','Follow-up queue'],['sec-growth-campaigns','Follow-up sequences'],['sec-growth-alerts','Listing alerts']]},
  {root:'sec-prospect',name:'Properties',group:'daily',items:[['sec-prospect','Prospecting'],['sec-comps','Comps & CMAs'],['sec-market','Market statistics']]},
- {root:'sec-pipeline',name:'Transactions',group:'money',items:[['sec-pipeline','Active deals']]},
- {root:'sec-commissions',name:'Finances',group:'money',items:[['sec-commissions','Closed deals & approvals'],['sec-expenses','Expenses & receipts'],['sec-taxes','Tax & year-end reports']]},
+ {root:'sec-commissions',name:'Transactions',group:'money',items:[['sec-commissions','Closed transactions'],['sec-pipeline','Active deals']]},
+ {root:'sec-expenses',name:'Finances',group:'money',items:[['sec-expenses','Expenses & receipts'],['sec-taxes','Tax & year-end reports']]},
  {root:'sec-campaign-center',name:'Marketing',group:'reach',items:[['sec-campaign-center','Lead sources & performance'],['sec-publishing','Social publishing & drafts'],['sec-marketing','Graphics & QR'],['sec-content','Email, articles & video'],['sec-reviews','Client reviews'],['sec-assist','AI drafting tools'],['sec-mypage','Public profile']]},
  {root:'sec-setup',name:'Brokerage & settings',group:'office',items:[['sec-setup','Notifications & links'],['sec-website-settings','Website & lead intake'],['sec-agents','Agent management'],['sec-resources','Forms & resources'],['sec-system-checks','System diagnostics'],['sec-storage','Data & storage'],['sec-maintenance','Destructive maintenance'],['sec-myprofile','My details'],['sec-password','Password']]}
 ];
@@ -12634,6 +12703,7 @@ function crmHubPage(id){return crmHubFor(id)?.items.find(x=>x[0]===id)?.[1]||CRM
 function crmAllowedTarget(root){
  const allowed=new Set(allowedSections().map(x=>x.id)),hub=crmHubFor(root);
  // Old saved pins may name a former root. Keep the shortcut's original destination.
+ if(root==='sec-commissions'&&allowed.has(root))return root; // Transactions always opens the ledger.
  const fav=(crmTabFavs||[]).find(id=>allowed.has(id)&&crmHubRoot(id)===root);
  return fav||hub?.items.find(x=>allowed.has(x[0]))?.[0]||root;
 }
@@ -13490,7 +13560,7 @@ function showCrmSection(id){
   // load fresh data for whichever section just opened
   try{
     if(id === 'sec-leads') loadLeads();
-    if(id === 'sec-commissions') loadClosedDeals();
+    if(id === 'sec-commissions'){if(!cdFocusOnLoad)cdTab=isAdminOrOwner()?'all':'';loadClosedDeals();}
     if(id === 'sec-expenses')    loadExpenses();
     if(id === 'sec-agents'){ loadAgents(); if(typeof renderAdminRequests === 'function') renderAdminRequests(); }
     try{ sxRenderPanels(id); }catch(e){}
@@ -13915,7 +13985,7 @@ async function renderMyProfileSection(){
 const SECTION_META = {
   'sec-comps':      { eyebrow:'Sold data', title:'Comparable sales',    blurb:'What similar homes actually sold for, from closed sales in the feed \u2014 so you can work a listing appointment without leaving the CRM.' },
   'sec-leads':      { eyebrow:'Pipeline',   title:'Leads',            blurb:'Everyone who has reached out. Assign them, move them through your stages, and keep notes as you go.' },
-  'sec-commissions':{ eyebrow:'Earnings',   title:'Closed deals & commissions', blurb:'Every closing, split out by plan, cap, referrals and fees \u2014 with a calculator to model what more closings would be worth.' },
+  'sec-commissions':{ eyebrow:'Transactions', title:'Closed transactions', blurb:'All saved closings, import a new MLS deal, view commissions and transaction documents.' },
   'sec-expenses':   { eyebrow:'Your costs', title:'Business expenses', blurb:'Track what you spend running your business, so you know what you actually keep after expenses.' },
   'sec-agents':     { eyebrow:'Your team',  title:'Agents',           blurb:'Add agents, set their commission plans, keep their details on file, and preview the CRM as they see it.' },
   'sec-reviews':    { eyebrow:'Reputation',  title:'Client reviews & testimonials', blurb:'Request client reviews, approve testimonials and manage imported Google reviews.' },
@@ -23186,8 +23256,7 @@ async function renderPipelineSection(){
     <div class="card"><div style="padding:18px">
       <p style="margin:0 0 14px;font-size:14px;color:var(--driftwood);max-width:640px;line-height:1.55">
         Your own record of what you're working on \u2014 dates, who's involved, where it stands.
-        Separate from the brokerage ledger, so keep submitting closings for commission the
-        way you always have.</p>
+        Active pipeline is separate from the official closed transaction ledger, available under Closed transactions.</p>
       <div class="pl-stages">
         ${PL_STAGES.map(s => `
           <button class="pl-stage ${plFilter===s.k?'on':''}" onclick="plShow('${s.k}')">
@@ -23196,7 +23265,7 @@ async function renderPipelineSection(){
           </button>`).join('')}
       </div>
       <button class="btn-sm primary" onclick="plOpen()">+ Add a deal</button>
-      ${isAdminOrOwner()?'<button class="btn-sm" onclick="openClosedDealImport()">Import a closed MLS deal to commissions</button>':''}
+      ${isAdminOrOwner()?'<button class="btn-sm" onclick="openClosedDealImport()">Import MLS Deal / Log Closing</button>':''}
     </div></div>
 
     <div class="card" style="margin-top:14px"><div style="padding:18px">

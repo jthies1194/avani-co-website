@@ -25,6 +25,11 @@ function updateDeal(old,input,staff){
  if(!['','out','in'].includes(d.referralDirection||''))throw Error('Select a valid referral direction.');
  if(!['','pct','flat'].includes(d.referralType||''))throw Error('Select a valid referral type.');
  if(Object.hasOwn(input,'referralDate')){d.referralDate=input.referralDate===''?'':date(input.referralDate);if(input.referralDate!==''&&!d.referralDate)throw Error('Enter a valid referral date.');}
+ if(Object.hasOwn(input,'referralPaymentYear')){
+  const y=String(input.referralPaymentYear??'').trim();if(y&&(!/^\d{4}$/.test(y)||Number(y)<1900||Number(y)>new Date().getFullYear()))throw Error('Enter a valid actual payment year.');
+  d.referralPaymentYear=y;
+ }
+ if((Object.hasOwn(input,'referralDate')||Object.hasOwn(input,'referralPaymentYear'))&&d.referralDate&&d.referralPaymentYear&&String(d.referralDate).slice(0,4)!==String(d.referralPaymentYear))throw Error('The referral payment date and year disagree.');
  if(Object.hasOwn(input,'referralW9')){if(typeof input.referralW9!=='boolean')throw Error('Invalid W-9 status.');d.referralW9=input.referralW9;}
  const changesAmounts=['gci','listSideAmount','buySideAmount','side'].some(k=>String(old[k]??'')!==String(d[k]??''));
  if(d.side==='both'&&changesAmounts&&(d.listSideAmount!==''||d.buySideAmount!=='')){
@@ -67,6 +72,7 @@ async function appendOnly({readLedger,readYears,insertLedger,compareAndSwap,next
  if(!added.length)return {status:200,ok:true};
  if(added.some(d=>Object.hasOwn(d,'auditArchiveLocked')||Object.hasOwn(d,'auditArchiveLockedAt')||Object.hasOwn(d,'mlsSource')))return {status:400,error:'Verified MLS and audit metadata require their dedicated endpoints.'};
  if(added.some(d=>!String(d.address||'').trim()||!(Number(d.price)>0)||!Number.isFinite(Number(d.price))||d.gci==null||d.gci===''||!Number.isFinite(Number(d.gci))||Number(d.gci)<0))return {status:400,error:'Enter actual closing price and gross commission.'};
+ for(const d of added){const y=String(d.referralPaymentYear??'').trim();if(y&&(!/^\d{4}$/.test(y)||Number(y)<1900||Number(y)>new Date().getFullYear()||d.referralDate&&(!date(d.referralDate)||date(d.referralDate).slice(0,4)!==y)))return {status:400,error:'Enter a valid referral payment year matching the date if supplied.'};}
  const prior=old.slice();
  for(const d of added){if(duplicates(prior,d))return {status:409,error:'That closing and transaction side are already in the ledger.'};prior.push(d);}
 
@@ -115,7 +121,7 @@ function install({app,requireSession,isStaff,requireSupabase,readLedger,readYear
   try{
    const l=await readLedger(),d=findDeal(l.value,req.params.id);
    if(!d)return res.status(404).json({error:'No saved closing found for this reference.'});
-   res.json({ok:true,deal:{id:d.id,agentId:d.agentId,address:d.address,closeDate:d.closeDate,price:d.price,gci:d.gci,side:d.side||'',mlsSource:d.mlsSource?{key:d.mlsSource.key,source:d.mlsSource.source}:null}});
+   res.json({ok:true,deal:{id:d.id,agentId:d.agentId,address:d.address,closeDate:d.closeDate,price:d.price,gci:d.gci,side:d.side||'',referralDirection:d.referralDirection||'',referralDate:d.referralDate||'',referralPaymentYear:d.referralPaymentYear||'',referralAmount:d.referralAmount??'',mlsSource:d.mlsSource?{key:d.mlsSource.key,source:d.mlsSource.source}:null}});
   }catch{res.status(503).json({error:'Could not verify the saved closing.'});}
  });
  app.get('/api/crm/closed-deal/:id/edit',async(req,res)=>{
