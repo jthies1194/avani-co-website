@@ -5,6 +5,17 @@ const existing=[{id:'old',email:'existing@example.invalid',assignedAgentId:owner
 const planned=m.plan([{email:' Existing@example.invalid '},{email:'new@example.invalid'},{email:' NEW@example.invalid '},{email:'shared@example.invalid'},{email:'invalid'}],existing,owner);
 assert.deepEqual(planned.map(r=>r.status),['duplicate','ready','duplicate','ready','invalid']);
 assert.equal(planned[1].lead.email,'new@example.invalid');assert.equal(planned[1].lead.assignedAgentId,owner);assert.equal(planned[1].lead.drip,undefined);assert.equal(planned[1].lead.consentAt,undefined);
+const base={name:'Example',email:'example@example.invalid',assignedAgentId:owner,source:'dotloop',stage:'New',notes:''};
+const primary={...base,id:'a',createdAt:'2026-08-31T00:00:00Z'},copy={...base,id:'z',createdAt:'2026-08-31T00:01:00Z'};
+const different=[{...copy,id:'notes',notes:'Preserve'},{...copy,id:'otherowner',assignedAgentId:other},{...copy,id:'differentemail',email:'different@example.invalid'},{...copy,id:'differentname',name:'Another'},{...copy,id:'otherSource',source:'quiz-buyer'},{...copy,id:'noOwner',assignedAgentId:''},{...copy,id:'activity',firstTouchAt:'2026-09-01'}];
+assert.deepEqual(m.distinctImportedContacts([copy,...different,primary]).map(x=>x.id),[...different.map(x=>x.id),'a']);
+assert.deepEqual(m.distinctImportedContacts([primary,copy]).map(x=>x.id),['a']);
+assert.equal(copy.id,'z');assert.equal(copy.notes,'');
+const server=fs.readFileSync('server.js','utf8');
+assert.match(server,/contactSnooze\|contactDuplicateArchive/);
+assert.match(server,/distinctImportedContacts\(await crmLeadRows\(sess\)\)/);
+assert.match(server,/contactDuplicateArchive:'\+String\(key\)\.slice\(5\)/);
+assert.match(fs.readFileSync('client-relationships.js','utf8'),/contactGroups\(require\('.\/dotloop-import'\)\.distinctImportedContacts/);
 const routes={};let rows=[...existing],reads=0,writes=0,failRead=false,failWrite=false;
 m.install({app:{post:(p,f)=>routes[p]=f},requireSession:async(req,res)=>{if(!req.session){res.status(401).json({});return null;}return req.session;},bboAuthorized:s=>['broker','agent'].includes(s.role),read:async s=>{reads++;if(failRead)throw Error('read');return rows.filter(x=>x.assignedAgentId===s.agentId)},insert:async l=>{if(failWrite)throw Error('write');if(rows.some(x=>x.id===l.id))return false;rows.push(l);writes++;return true;}});
 const session={role:'agent',agentId:owner};

@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v293';
+const SERVER_VERSION = 'v294';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -592,7 +592,7 @@ function publicReadAllowed(key) {
 }
 
 function protectedKvKey(key) {
-  return /^(session|clientSession|clientReset|agentHR|trackerTok|ohTok|ssTok|doc|dripDispatch|prospectPrefs|growthSub|growthDispatch|growthControl|growthGuide|contactMail|contactProfile|contactSnooze):/i.test(String(key || ''));
+  return /^(session|clientSession|clientReset|agentHR|trackerTok|ohTok|ssTok|doc|dripDispatch|prospectPrefs|growthSub|growthDispatch|growthControl|growthGuide|contactMail|contactProfile|contactSnooze|contactDuplicateArchive):/i.test(String(key || ''));
 }
 function adminBlocked(key) {
   const k = String(key || '');
@@ -803,6 +803,11 @@ app.post('/api/kv', async (req, res) => {
       const {data:existing,error:readError}=await supabase.from(KV_TABLE).select('value').eq('key',key).maybeSingle();
       if(readError)return res.status(503).json({error:'Could not verify contact.'});
       if(existing?.value?.relationship?.mergeInto)return res.status(409).json({error:'Consolidated contact is preserved; edit its primary record instead.'});
+    }
+    if(String(key).startsWith('lead:')){
+      const {data:archived,error:archiveError}=await supabase.from(KV_TABLE).select('key').eq('key','contactDuplicateArchive:'+String(key).slice(5)).maybeSingle();
+      if(archiveError)return res.status(503).json({error:'Could not verify contact identity. Please refresh.'});
+      if(archived)return res.status(409).json({error:'Duplicate import copy was archived. Refresh Contacts to open the original record.'});
     }
     const quiz = quizSubmission !== undefined;
     if (quiz && (!/^lead:lead_qz_[0-9a-f]{32}$/.test(String(key)) ||
@@ -10480,7 +10485,7 @@ app.get('/api/crm/leads', async (req,res) => {
   const sess=await requireSession(req,res); if(!sess)return;
   if(sess.role==='admin')return res.status(403).json({error:'Not permitted.'});
   try {
-   const leads=await crmLeadRows(sess);let inboxSnoozes;
+   const leads=require('./dotloop-import').distinctImportedContacts(await crmLeadRows(sess));let inboxSnoozes;
    try{inboxSnoozes=crmContactSnooze.scoped(await searchRecRead(crmContactSnooze.keyOf(sess)),leads);}catch(e){}
    res.set('Cache-Control','no-store');res.json({leads,inboxSnoozes});
   } catch(e){res.status(500).json({error:'Could not load leads.'});}
@@ -18727,6 +18732,7 @@ const STORAGE_KINDS = {
   'agentDeals:':     { label: 'Deals',                note: 'Deals, and any files attached inside them. Remove a file from the deal itself.', file: true },
   'agent:':          { label: 'Agent accounts' },
   'contactMail:':    { label: 'Client communication ledger', note: 'Private communication records; managed per contact only.' },
+  'contactDuplicateArchive:': {label:'Protected duplicate import copies',note:'Original data preserved for recovery; excluded from active CRM.'},
   'lead:':           { label: 'Leads',                note: 'Everyone who has ever contacted the site' },
   'settings:':       { label: 'Site settings',        note: 'Configuration for the whole site' },
 };
@@ -18734,7 +18740,7 @@ const STORAGE_KINDS = {
 /* Deleting one of these to free space would destroy the thing itself, not a copy of
    it. Each has its own panel that knows how to take a record apart properly. */
 const STORAGE_PROTECTED = ['settings:', 'lead:', 'agent:', 'agentHR:', 'agentDeals:',
-                           'agentProfile:', 'agentPublic:', 'agentAlerts:', 'contactMail:'];
+                           'agentProfile:', 'agentPublic:', 'agentAlerts:', 'contactMail:', 'contactDuplicateArchive:'];
 
 /* The longest known prefix wins, so 'cmafile:' is never read as 'cma'. An unknown key
    is grouped by whatever sits before its first colon, which is how a prefix added

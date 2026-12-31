@@ -37,4 +37,19 @@ function install({app,requireSession,bboAuthorized,read,insert}){
  app.post('/api/crm/dotloop-import/preview',handle(false));
  app.post('/api/crm/dotloop-import/commit',handle(true));
 }
-module.exports={plan,install};
+// An old bulk import generated new IDs on each pass. Collapse only byte-equivalent
+// same-owner Dotloop copies (ignoring ID and original creation timestamp). Do not
+// hide a different name, contact method, notes, activity, consent, or assignment.
+function distinctImportedContacts(rows){
+ const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
+ const groups=new Map(),other=[];
+ for(const row of rows||[]){
+  if(!row||!row.id||row.source!=='dotloop'||!row.assignedAgentId||!validEmail(row.email)||row.relationship?.mergeInto){other.push(row);continue;}
+  const {id,createdAt,...data}=row;
+  const key=JSON.stringify(canonical(data)),prior=groups.get(key);
+  if(!prior||String(row.id)<String(prior.id))groups.set(key,row);
+ }
+ const chosen=new Set([...groups.values(),...other]);
+ return (rows||[]).filter(r=>chosen.has(r));
+}
+module.exports={plan,install,distinctImportedContacts};

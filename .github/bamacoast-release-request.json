@@ -1,1 +1,1 @@
-{"mode":"publish","release":"bc-release-20261231-military-va-guide","requestedAt":"2026-12-31T11:26:00Z","reason":"Publish comprehensive military homebuyer resource with direct contact and downloadable guide; homepage and footer navigation."}
+{"mode":"publish","release":"bc-release-20261231-dotloop-dedup","requestedAt":"2026-12-31T11:51:45.056264+00:00","reason":"Correct duplicate legacy Dotloop import copies; protect recoverable archives and prevent stale writes."}
