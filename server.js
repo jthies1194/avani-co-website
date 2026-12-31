@@ -18740,7 +18740,7 @@ const STORAGE_KINDS = {
 /* Deleting one of these to free space would destroy the thing itself, not a copy of
    it. Each has its own panel that knows how to take a record apart properly. */
 const STORAGE_PROTECTED = ['settings:', 'lead:', 'agent:', 'agentHR:', 'agentDeals:',
-                           'agentProfile:', 'agentPublic:', 'agentAlerts:', 'contactMail:', 'contactDuplicateArchive:'];
+                           'contactDuplicateArchive:', 'agentProfile:', 'agentPublic:', 'agentAlerts:', 'contactMail:'];
 
 /* The longest known prefix wins, so 'cmafile:' is never read as 'cma'. An unknown key
    is grouped by whatever sits before its first colon, which is how a prefix added
