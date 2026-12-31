@@ -1,1 +1,1 @@
-{"mode":"publish","release":"bc-release-20261231-coast-compass-attribution","requestedAt":"2026-12-31T13:37:52.599315+00:00","reason":"Follow-up fixes for approved Coast Compass: preserve sanitized campaign origin, hide demo-only restore, and label DNC checks pending."}
+{"mode":"publish","release":"bc-release-20261231-shared-callback-safeguards","requestedAt":"2026-12-31T16:43:00.683454+00:00","reason":"Fix the already-approved Coast Compass callback hold on both CRM calling surfaces. No change to public intake or existing consent records."}
