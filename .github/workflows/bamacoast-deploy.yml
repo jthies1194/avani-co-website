@@ -28,6 +28,7 @@ jobs:
           node growth-distribution-test.cjs
           node growth-editorial-test.cjs
           node growth-editorial-next-test.cjs
+          node va-homebuyer-guide-test.cjs
           node growth-instagram-bio-test.cjs
           node growth-instagram-correction-test.cjs
           node deployment-prep/godaddy-release-test.cjs

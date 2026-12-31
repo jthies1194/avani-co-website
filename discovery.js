@@ -1,7 +1,7 @@
 'use strict';
 const crypto=require('node:crypto');
 const ORIGIN='https://bamacoast.com';
-const VERSION='2026-12-20.4';
+const VERSION='2026-12-31.1';
 const KEY=crypto.createHash('sha256').update('bamacoast.com public indexnow ownership v1').digest('hex').slice(0,32);
 const esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 const pages=[
@@ -16,7 +16,7 @@ const pages=[
  ['price-reductions','Recently reduced Baldwin County homes','Compare the current asking price with other similar homes. A price change is not a guarantee of value or seller flexibility.','reductions'],
  ['acreage','Land and acreage in Baldwin County','Before buying land, investigate access, utilities, survey boundaries, flood exposure, zoning, septic feasibility and any restrictions.','land'],
  ['relocation','Moving to the Alabama Gulf Coast','Compare travel times, flood zones, insurance quotes, property types and local services. Visit the areas you are considering and ask for a personalized itinerary.'],
- ['va-buyers','VA home-buying preparation','Ask a VA-approved lender about eligibility, funding fee exemptions, appraisal and closing costs. Compare lenders and request written estimates. Jimmy Thies is a Marine Corps veteran and real estate broker; the brokerage is not a lender.'],
+ ['va-buyers','Military relocation & VA homebuyer guide for Alabama’s Gulf Coast','Understand VA purchase benefits, Guard and Reserve eligibility, full entitlement and closing costs. Talk with Jimmy Thies, Marine Corps veteran, certified Military Relocation Professional and qualifying broker. Real estate guidance only; your chosen lender determines financing.'],
  ['sell-your-home','Sell your home in Baldwin County, AL: request a free home valuation','What could your home sell for in today’s market? Jimmy Thies, local real estate broker, can prepare a comparative market analysis based on recent comparable sales, current competing inventory, condition and your timing. No obligation. A broker opinion is not an appraisal.','seller'],
  ['market-reports','Personalized Baldwin County market updates','Choose your area and property type. Ask for comparable listings, recent sales and changes relevant to your plans rather than relying on a countywide average.','report'],
  ['payment-calculator','Home payment calculator','Enter your own loan terms, local taxes, insurance and association dues. Compare scenarios with a qualified lender. Estimates exclude items you do not enter; no quoted rate or lender offer.','payment'],
@@ -38,6 +38,7 @@ function render(p,rows,disclaimer,credit,privateMode,fetchState){
  const body=p?p.body:'Find new construction, possible builder incentives, relocation information, property updates and practical tools for buying or selling in Baldwin County.';
  const pathname=p?p.path:'/discover';
  const campaign='bamacoast_growth_'+(p?pathFor(p):'buyer')+'_'+new Date().toISOString().slice(0,10);
+ if(p?.slug==='va-buyers')return require('./va-homebuyer-guide').render({origin:ORIGIN,disclaimer,privateMode,campaign,trackingScript:clientScript});
  const tiles=pages.filter(x=>!p||x.slug!==p.slug).map(x=>'<a class="tile" data-track href="'+x.path+'"><h3>'+esc(x.title)+'</h3><p>'+esc(x.body)+'</p></a>').join('');
  const listings=rows.map(r=>'<article class="listing">'+(r.photo?'<img loading="lazy" alt="'+esc(r.address)+'" src="'+esc(r.photo)+'">':'')+'<strong>'+cash(r.price)+'</strong><p>'+esc(r.address)+'</p><small>'+esc(r.facts)+' · '+esc(r.credit)+'</small><br><a data-track href="/?listing='+encodeURIComponent(r.key)+'">View property details →</a></article>').join('');
  const cta=p?.kind==='seller'?'Request my free home valuation':p?.kind==='family'?'Alert me to 5+ bedroom homes up to $400K':'Get personalized property alerts';
