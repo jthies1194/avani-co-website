@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v295';
+const SERVER_VERSION = 'v296';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -8074,7 +8074,7 @@ function quizOriginTouch(o){
  let path=String(o.landedOn||'').split(/[?#]/)[0];
  if(!/^\/(?:[A-Za-z0-9_./-]{0,199})$/.test(path)||path.startsWith('//')||/\b(?:unsub|claim|reset|feedv)\b/i.test(path))path='';
  // Only paths intentionally published on this website. Avoid arbitrary tokens/IDs.
- if(path!=='/'&&!/^\/(?:listing|list|discover|insights|search|instagram|blog|home)(?:\/[A-Za-z0-9_./-]+)?$/.test(path))path='';
+ if(path!=='/'&&!/^\/(?:listing|list|discover|insights|search|instagram|blog|home|coast-compass)(?:\/[A-Za-z0-9_./-]+)?$/.test(path))path='';
  const out={utm_source:source,landedOn:path};
  for(const k of ['utm_medium','utm_campaign','utm_content']){const val=label(o[k]);if(val)out[k]=val;}
  if(typeof o.at==='string'&&Number.isFinite(Date.parse(o.at)))out.at=new Date(o.at).toISOString();
@@ -18716,13 +18716,14 @@ require('./coast-compass-server').install({
    const id=original[0]?.id||'lead_cc_'+crypto.createHash('sha256').update(JSON.stringify([owner.id,email])).digest('hex');
    const now=new Date().toISOString(),existing=await searchRecRead('lead:'+id);
    const detail={criteria:c,verifiedEmailAt:now,updatedAt:now,phoneProvided:!!contact.phone,phoneUnverified:contact.phone||''};
+   const campaign=require('./coast-compass-server').mergeCompassCampaign(existing?.campaign,contact.campaign);
    if(existing){
     if(String(existing.assignedAgentId||'')!==String(owner.id)||String(existing.email||'').trim().toLowerCase()!==email)return;
     // Retain existing consent, phone, source, and prior callback requests.
-    const next={...existing,coastCompass:{...existing.coastCompass,...detail},...(contact.name&&!existing.name?{name:contact.name}:{})};
+    const next={...existing,campaign,coastCompass:{...existing.coastCompass,...detail},...(contact.name&&!existing.name?{name:contact.name}:{})};
     if(!await searchRecCAS('lead:'+id,existing,next))throw Error('Could not record search. Try again.');
    }else{
-    const lead={id,name:contact.name||'Verified home search',email,phone:'',callbackRequest:{choice:'no',at:now},source:'coast-compass',message:'Verified Coast Compass home search. No callback or listing alerts requested yet.',stage:'New',createdAt:now,assignedAgentId:owner.id,notes:'',coastCompass:detail};
+    const lead={id,name:contact.name||'Verified home search',email,phone:'',callbackRequest:{choice:'no',at:now},source:'coast-compass',campaign,landingPage:'/coast-compass/',message:'Verified Coast Compass home search. No callback or listing alerts requested yet.',stage:'New',createdAt:now,assignedAgentId:owner.id,notes:'',coastCompass:detail};
     const {error}=await supabase.from(KV_TABLE).insert({key:'lead:'+id,value:lead,updated_at:now});
     if(error&&error.code!=='23505')throw Error('Could not record search.');
    }
@@ -18738,15 +18739,15 @@ require('./coast-compass-server').install({
    const representation={yes:'working',no:'not-working',unsure:'unsure'}[prefs.represented];
    const callbackAllowed=!guarded&&!dnc&&representation==='not-working'&&prefs.callback==='yes';
    const details={criteria:c,representation,callback:callbackAllowed,requestedAlerts:prefs.frequency,verifiedEmailAt:now,updatedAt:now,callbackConsent:callbackAllowed?{text:prefs.callbackText,phone:prefs.phone,at:now,source:'coast-compass',phoneVerified:false,registryChecked:false}:null};
-   const existing=await searchRecRead('lead:'+leadId);
+   const existing=await searchRecRead('lead:'+leadId),campaign=require('./coast-compass-server').mergeCompassCampaign(existing?.campaign,prefs.campaign);
    if(existing){
      if(String(existing.assignedAgentId||'')!==String(owner.id)||String(existing.email||'').toLowerCase()!==email)throw Error('Contact ownership changed.');
-     const next={...existing,coastCompass:{...existing.coastCompass,...details},...(prefs.name&&(!existing.name||existing.name==='Verified home search')?{name:prefs.name}:{}),...(representation!=='not-working'?{quiz:{...existing.quiz,representation}}:{}),
+     const next={...existing,campaign,coastCompass:{...existing.coastCompass,...details},...(prefs.name&&(!existing.name||existing.name==='Verified home search')?{name:prefs.name}:{}),...(representation!=='not-working'?{quiz:{...existing.quiz,representation}}:{}),
       ...(callbackAllowed?{phone:prefs.phone,callbackRequest:{choice:'yes',at:now}}:existing.source==='coast-compass'?{callbackRequest:{choice:'no',at:now}}:{})};
      if(!await searchRecCAS('lead:'+leadId,existing,next))throw Error('Contact changed; please try again.');
    }else{
      const lead={id:leadId,name:prefs.name||'Verified home search',email,phone:callbackAllowed?prefs.phone:'',
-       source:'coast-compass',message:'Verified Coast Compass search. '+(callbackAllowed?'Requested callback. ':'')+'See saved search preferences.',stage:'New',createdAt:now,assignedAgentId:owner.id,notes:'',
+       source:'coast-compass',campaign,landingPage:'/coast-compass/',message:'Verified Coast Compass search. '+(callbackAllowed?'Requested callback. ':'')+'See saved search preferences.',stage:'New',createdAt:now,assignedAgentId:owner.id,notes:'',
        quiz:{representation},callbackRequest:{choice:callbackAllowed?'yes':'no',at:now},coastCompass:details};
      const {error}=await supabase.from(KV_TABLE).insert({key:'lead:'+leadId,value:lead,updated_at:now});
      if(error)throw Error('Could not save verified contact. Please try again.');

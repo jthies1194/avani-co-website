@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v494">
+<meta name="build" content="index-v495">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -6916,7 +6916,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v494';
+window.BUILD = 'index-v495';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -7562,9 +7562,10 @@ function crmAlertEditor(container,id,search,version,initial,newEligible=false){
 }
 function crmContactButtons(l){
  const phone=String(l.phone||'').replace(/[^0-9+]/g,''),mail=String(l.email||'').trim(),guard=!!(l.doNotContact||l.unsubscribed||l.relationship?.mergeInto||quizRepresentationHold(l)),validPhone=/^\+?\d{7,16}$/.test(phone),validEmail=/^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/.test(mail);
- const compass=l.source==='coast-compass',callAllowed=!compass||l.callbackRequest?.choice==='yes'&&l.coastCompass?.callbackConsent?.phone===l.phone&&!l.doNotCall&&!l.dnc&&!l.phoneOptOut;
+ const compass=l.source==='coast-compass'||!!l.coastCompass?.callbackConsent,callAllowed=!compass||l.callbackRequest?.choice==='yes'&&l.coastCompass?.callbackConsent?.phone===l.phone&&!l.doNotCall&&!l.dnc&&!l.phoneOptOut;
+ const registryPending=compass&&callAllowed&&l.coastCompass?.callbackConsent?.registryChecked!==true;
  const button=(v,label)=>'<button type="button" class="btn-sm" data-copy-contact="'+escapeHtml(v)+'" onclick="crmCopyContact(this)">'+label+'</button>';
- return '<div class="lt-btns">'+(!guard&&validPhone&&callAllowed?'<a class="btn-sm primary" href="tel:'+escapeHtml(phone)+'">Call number</a>':'')+(!guard&&validEmail?'<a class="btn-sm primary" href="mailto:'+encodeURIComponent(mail).replace(/%40/g,'@')+'">Open email app</a>':'')+(validPhone&&callAllowed?button(phone,'Copy phone'):'')+(validEmail?button(mail,'Copy email'):'')+'</div><p class="ca-meta">'+(guard?'Outreach is restricted; contact information remains available for your records.':'Call/email opens your device app if configured. Copy the details if it does not. Log the actual interaction separately.')+(compass?(callAllowed?' Callback explicitly requested; phone is not verified. Check Do Not Call restrictions before calling.':' No callback permission; do not call or text.'):'')+'</p>';
+ return '<div class="lt-btns">'+(!guard&&validPhone&&callAllowed&&!registryPending?'<a class="btn-sm primary" href="tel:'+escapeHtml(phone)+'">Call number</a>':'')+(!guard&&validEmail?'<a class="btn-sm primary" href="mailto:'+encodeURIComponent(mail).replace(/%40/g,'@')+'">Open email app</a>':'')+(validPhone&&callAllowed?button(phone,registryPending?'Copy number for DNC check':'Copy phone'):'')+(!guard&&registryPending?'<a class="btn-sm" href="https://telemarketing.donotcall.gov/" target="_blank" rel="noopener noreferrer">DNC registry ↗</a>':'')+(validEmail?button(mail,'Copy email'):'')+'</div><p class="ca-meta">'+(guard?'Outreach is restricted; contact information remains available for your records.':'Call/email opens your device app if configured. Copy the details if it does not. Log the actual interaction separately.')+(compass?(callAllowed?' Callback requested · DNC check pending. Phone ownership is unverified. Check applicable registry and internal restrictions before manually calling.':' No callback permission; do not call or text.'):'')+'</p>';
 }
 function crmProfileSearchName(value){
  const name=String(value||'').trim().replace(/\s+/g,' ');
@@ -15532,7 +15533,7 @@ function quizOriginTouch(o){
  let path=String(o.landedOn||'').split(/[?#]/)[0];
  if(!/^\/(?:[A-Za-z0-9_./-]{0,199})$/.test(path)||path.startsWith('//')||/\b(?:unsub|claim|reset|feedv)\b/i.test(path))path='';
  // Only paths intentionally published on this website. Avoid arbitrary tokens/IDs.
- if(path!=='/'&&!/^\/(?:listing|list|discover|insights|search|instagram|blog|home)(?:\/[A-Za-z0-9_./-]+)?$/.test(path))path='';
+ if(path!=='/'&&!/^\/(?:listing|list|discover|insights|search|instagram|blog|home|coast-compass)(?:\/[A-Za-z0-9_./-]+)?$/.test(path))path='';
  const out={utm_source:source,landedOn:path};
  for(const k of ['utm_medium','utm_campaign','utm_content']){const val=label(o[k]);if(val)out[k]=val;}
  if(typeof o.at==='string'&&Number.isFinite(Date.parse(o.at)))out.at=new Date(o.at).toISOString();

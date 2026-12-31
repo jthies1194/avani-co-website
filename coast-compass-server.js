@@ -3,6 +3,14 @@ const crypto=require('node:crypto'),M=require('./public/coast-compass/compass-ma
 const CALLBACK_TEXT='I confirm this is my phone number and request one live call from Avani & Co Real Estate | Southern Sands about my home search. No automated calls or texts. Consent is optional and may be withdrawn.';
 const PREFIX='coastCompass:',TTL=10*60*1000,SESSION=30*60*1000,HOUR=60*60*1000;
 function err(status,message){return Object.assign(new Error(message),{status})}
+function cleanCompassCampaign(value,now=Date.now()){
+ const label=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_. -]{0,119}$/.test(x)&&!/[A-Za-z0-9]{40,}/.test(x)?x:'';
+ const source=label(value?.utm_source).toLowerCase();
+ const out={utm_source:/^[a-z0-9][a-z0-9_.-]{0,119}$/.test(source)?source:'unknown',landedOn:'/coast-compass/',at:new Date(now).toISOString()};
+ for(const k of ['utm_medium','utm_campaign','utm_content']){const val=label(value?.[k]);if(val)out[k]=val;}
+ return out;
+}
+function mergeCompassCampaign(existing,touch){const legacy=existing?.first||(!existing?.last&&existing?.utm_source?existing:null);return {first:legacy||touch,last:touch.utm_source==='unknown'&&existing?.last?existing.last:touch};}
 const normEmail=x=>typeof x==='string'?x.trim().toLowerCase():'';
 const emailOK=x=>x.length<=160&&/^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/.test(x);
 const nonce=()=>crypto.randomBytes(32).toString('hex');
@@ -32,13 +40,13 @@ function make({db,sendCode,query,secret,now=()=>Date.now(),newCode=()=>String(cr
   }throw err(409,'Verification was changed. Please try again.');
  }
  async function session(token){if(!validNonce(token))throw err(401,'Verify your email to view listings.');const s=await db.read(PREFIX+'session:'+hmac('session',token));if(!s||s.expiresAt<=now()||!emailOK(s.email))throw err(401,'Your verification expired. Enter a new code.');return s}
- async function matches(token,raw,contact,recordSearch){let s=await session(token);await rate('search',s.email,30);let c;try{c=M.pickCriteria(raw||{},areas)}catch(e){throw err(400,e.message)}const r=await query(c);if(!r||!Array.isArray(r.rows))throw err(503,'Current listings are temporarily unavailable.');
+ async function matches(token,raw,contact,recordSearch,campaign){let s=await session(token);await rate('search',s.email,30);let c;try{c=M.pickCriteria(raw||{},areas)}catch(e){throw err(400,e.message)}const r=await query(c);if(!r||!Array.isArray(r.rows))throw err(503,'Current listings are temporarily unavailable.');
   const homes=r.rows.map(row=>M.fromListing(row,areas)).filter(Boolean);
   const found=M.match(homes,c,12);
   if(recordSearch){
    const name=typeof contact?.name==='string'?contact.name.trim().slice(0,100):'',phone=typeof contact?.phone==='string'?contact.phone.trim().slice(0,40):'';
    if(phone&&!/^\+?\d{10,15}$/.test(phone.replace(/[\s().-]/g,'')))throw err(400,'Enter a valid phone number or leave it blank.');
-   await recordSearch(s.email,c,{name,phone});
+   await recordSearch(s.email,c,{name,phone,campaign:cleanCompassCampaign(campaign,now())});
   }
   return {...found,partial:!!r.partial};
  }
@@ -47,7 +55,7 @@ function make({db,sendCode,query,secret,now=()=>Date.now(),newCode=()=>String(cr
   if(!['yes','no','unsure'].includes(represented)||!['none','daily','instant','weekly'].includes(frequency)||!['yes','no'].includes(callback)||callback==='yes'&&!/^\+?\d{10,15}$/.test(phone.replace(/[\s().-]/g,'')))throw err(400,'Check your agent status, alerts, and callback details.');
   if(frequency!=='none'&&raw.alertConsent!==true)throw err(400,'Please confirm that you want listing alert emails.');
   if(callback==='yes'&&raw.callbackConsent!==true)throw err(400,'Please confirm the requested callback.');
-  return savePreferences(s.email,c,{name,represented,frequency,callback,phone:callback==='yes'?phone:'',alertConsent:raw.alertConsent===true,callbackConsent:raw.callbackConsent===true,callbackText:callback==='yes'?CALLBACK_TEXT:null});
+  return savePreferences(s.email,c,{name,campaign:cleanCompassCampaign(raw.campaign,now()),represented,frequency,callback,phone:callback==='yes'?phone:'',alertConsent:raw.alertConsent===true,callbackConsent:raw.callbackConsent===true,callbackText:callback==='yes'?CALLBACK_TEXT:null});
  }
  return {request,verify,matches,save,session};
 }
@@ -58,7 +66,7 @@ function install({app,db,sendCode,query,secret,savePreferences,recordSearch,ipOf
  function run(fn){return async(req,res)=>{noStore(res);if(!svc)return res.status(503).json({error:'Verification is temporarily unavailable.'});try{res.json(await fn(req,svc))}catch(e){res.status(e.status||503).json({error:e.status?e.message:'Could not complete this request. Please try again.'})}}}
  app.post('/api/coast-compass/request-code',run((r,s)=>s.request(r.body?.email,ipOf(r))));
  app.post('/api/coast-compass/verify-code',run((r,s)=>s.verify(r.body?.challenge,r.body?.code,ipOf(r))));
- app.post('/api/coast-compass/matches',run((r,s)=>s.matches(bearer(r),r.body?.criteria,r.body?.contact,recordSearch)));
+ app.post('/api/coast-compass/matches',run((r,s)=>s.matches(bearer(r),r.body?.criteria,r.body?.contact,recordSearch,r.body?.campaign)));
  app.post('/api/coast-compass/save',run((r,s)=>s.save(bearer(r),r.body,savePreferences)));
 }
-module.exports={make,install,PREFIX,areas};
+module.exports={make,install,PREFIX,areas,cleanCompassCampaign,mergeCompassCampaign};

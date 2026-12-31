@@ -1,1 +1,1 @@
-{"mode":"publish","release":"bc-release-20261231-coast-compass-verified","requestedAt":"2026-12-31T13:20:30.410795+00:00","reason":"Approved Coast Compass live property pins, strict area matching, verified email intake and consent-scoped alerts."}
+{"mode":"publish","release":"bc-release-20261231-coast-compass-attribution","requestedAt":"2026-12-31T13:37:52.599315+00:00","reason":"Follow-up fixes for approved Coast Compass: preserve sanitized campaign origin, hide demo-only restore, and label DNC checks pending."}
