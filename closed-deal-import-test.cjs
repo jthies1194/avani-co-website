@@ -31,12 +31,12 @@ assert.equal(duplicates([deal],{...deal,mlsSource:null}),true);
   await assert.rejects(()=>appendVerifiedDeal({read:async()=>{throw Error('read failed')},insert,compareAndSwap,deal}),/read failed/);
   storage['settings:closedYears']=[];result=await appendVerifiedDeal({read,insert,compareAndSwap:async()=>false,deal:{...deal,id:'another-id',agentId:'another'}});assert.equal(result.status,409);
   const html=fs.readFileSync('public/index.html','utf8'), el={};
-  for(const id of ['address','price','date','gci','pct','side','listpct','listamt','buypct','buyamt','notes','import-results','import-status'])el['cd-'+id]={value:'',textContent:'',children:[],isConnected:true,replaceChildren(){this.children=[]},appendChild(b){this.children.push(b)}};
-  el['cd-address'].value='1516 Sandpiper Ln #209';let failLookup=false;
+  for(const id of ['address','price','date','gci','pct','side','listpct','listamt','buypct','buyamt','notes','import-results','import-status','reftype','refpct','refamt','refdir','refnote'])el['cd-'+id]={value:'',textContent:'',children:[],style:{},isConnected:true,replaceChildren(){this.children=[]},appendChild(b){this.children.push(b)}};
+  el['cd-address'].value='1516 Sandpiper Ln #209';el['cd-reftype'].value='pct';el['cd-refpct'].value='25';el['cd-gci'].value='10000';let failLookup=false;
   const ctx={document:{getElementById:id=>el[id],createElement:()=>({style:{}})},fmtMoney:n=>'$'+n,gciEditedManually:{},confirm:()=>true,fetch:async()=>({ok:!failLookup,json:async()=>failLookup?{error:'Lookup down'}:{ok:true,matches}})};
-  const script=html.slice(html.indexOf('let cdImportedClosing='),html.indexOf('let cdEditRequest='));
-  vm.createContext(ctx);vm.runInContext(script,ctx);await ctx.lookupClosedDeal();
-  assert.equal(el['cd-import-results'].children.length,2);el['cd-import-results'].children[0].onclick();assert.equal(el['cd-price'].value,500000);assert.equal(el['cd-gci'].value,'');
+  const script=html.slice(html.indexOf('const referralOverrides='),html.indexOf('</script>',html.indexOf('const referralOverrides=')))+html.slice(html.indexOf('let cdImportedClosing='),html.indexOf('let cdEditRequest='));
+  vm.createContext(ctx);vm.runInContext(script,ctx);ctx.calcReferral('cd');assert.equal(el['cd-refamt'].value,'2500.00');await ctx.lookupClosedDeal();
+  assert.equal(el['cd-import-results'].children.length,2);el['cd-import-results'].children[0].onclick();assert.equal(el['cd-price'].value,500000);assert.equal(el['cd-gci'].value,'');assert.equal(el['cd-refamt'].value,'');
   failLookup=true;await ctx.lookupClosedDeal();assert.equal(el['cd-import-status'].textContent,'Lookup down');
   // Execute the actual registered HTTP handlers with a fake authenticated MLS/DB.
   const server=fs.readFileSync('server.js','utf8');

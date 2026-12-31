@@ -68,7 +68,7 @@ function testEnv(rec,inventory,options={}){
   bboQuote:t=>"'"+t+"'",searchToken:()=> 'synthetic-feed-token',slugify:s=>s,
   PUBLIC_ORIGIN:'https://example.invalid',BROKERAGE_NAME:'Fixture Realty',BROKERAGE_PHONE:'555-555-5555',BROKERAGE_ADDRESS:'Fixture Address',GROWTH_IDX_CREDIT:'Fixture IDX',GROWTH_ACCURACY:'Verify listing information.',
   listingCredit:r=>'Listed by '+r.ListOfficeName,listingCardHtml:r=>'<p>fixture '+r.ListingKey+'</p>',growthCheckTemplate:()=>true,
-  process:{env:{RESEND_API_KEY:'fixture-only'}},
+  process:{env:{RESEND_API_KEY:'fixture-only'}},contactMailBegin:async()=>[],contactMailFinish:async()=>{},
   fetch:async(url,req)=>{assert.equal(url,'https://api.resend.com/emails');assert.equal(req.method,'POST');requests.push(copy(req));sent.push(JSON.parse(req.body));if(options.networkError)throw Error('synthetic network uncertainty');return {ok:!options.httpError,status:options.httpError?422:200,text:async()=> 'synthetic provider rejection',json:async()=>{if(options.invalidJson)throw Error('bad JSON');return options.accepted===false?{}:Object.hasOwn(options,'response')?options.response:{id:receiptId};}}}
 
  };

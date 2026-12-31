@@ -56,6 +56,9 @@ jobs:
           node crm-navigation-unit-test.cjs
           node crm-contact-actions-test.cjs
           node closed-new-documents-test.cjs
+          node tax-year-review-test.cjs
+          node contact-communications-test.cjs
+          node referral-calculation-test.cjs
   release:
     needs: tests
     environment: bamacoast-production

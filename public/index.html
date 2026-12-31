@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v481">
+<meta name="build" content="index-v482">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -3760,7 +3760,7 @@ html,body{overflow-x:hidden;overflow-x:clip}
 .crm-contact-alerts .ca-history a{font-weight:700;color:#175f6a;text-decoration:underline}
 .crm-contact-alerts .ca-status{font-weight:800;font-size:14px;color:#206d56}
 .crm-contact-alerts .ca-status.paused{color:#815b16}
-.ca-edit-field{display:flex;flex-direction:column;gap:4px;margin:8px 0;font-size:12px;font-weight:700}.ca-edit-field input,.ca-edit-field select,.ca-edit-field textarea{width:100%;box-sizing:border-box;font:inherit;padding:7px;min-height:38px}.ca-edit-check{display:flex;align-items:flex-start;gap:6px;margin:8px 0;font-size:12px}.ca-edit-check input,.ca-history input[type=checkbox]{width:auto;flex:0 0 auto;min-width:18px;min-height:18px}.ca-edit-actions{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.crm-alert-edit,.crm-interaction{border:1px solid #d1e4df;padding:9px;border-radius:7px;margin:9px 0}.crm-note-editor{margin:8px 0}.crm-note-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:7px}
+.ca-edit-field{display:flex;flex-direction:column;gap:4px;margin:8px 0;font-size:12px;font-weight:700}.ca-edit-field input,.ca-edit-field select,.ca-edit-field textarea{width:100%;box-sizing:border-box;font:inherit;padding:7px;min-height:38px}.ca-edit-check{display:flex;align-items:flex-start;gap:6px;margin:8px 0;font-size:12px}.ca-edit-check input,.ca-history input[type=checkbox]{width:auto;flex:0 0 auto;min-width:18px;min-height:18px}.ca-edit-actions{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.crm-alert-edit,.crm-interaction{border:1px solid #d1e4df;padding:9px;border-radius:7px;margin:9px 0}.ca-communication-row{padding:9px 0;border-top:1px solid #ccdcd9;overflow-wrap:anywhere}.ca-communication-status{display:block;font-size:12px;color:#276651}.ca-communication-status.warning{color:#9c2727}.ca-communications .ca-title{margin:5px 0}.crm-note-editor{margin:8px 0}.crm-note-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:7px}
 .crm-note-editor textarea{box-sizing:border-box;width:100%;min-height:60px;resize:vertical}
 .crm-note-status{font-size:12px;color:var(--driftwood);overflow-wrap:anywhere}
 .crm-note-status.saved{color:#167248;font-weight:700}.crm-note-status.error{color:#ad2929;font-weight:700}
@@ -6877,7 +6877,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v481';
+window.BUILD = 'index-v482';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -7445,7 +7445,7 @@ async function crmActionPost(id,path,body){
 function crmReloadAlertPanel(node,id){
  const host=node.closest('.ca-content');if(!host)return;
  for(const k of [...crmAlertPreviewCache.keys()])if(k.startsWith(id+'|'))crmAlertPreviewCache.delete(k);
- crmLoadLeadAlerts(host,id);
+ crmLoadLeadAlerts(host,id);const timeline=node.closest('#lt-sheet-body')?.querySelector('.ca-communications')||node.closest('#lt-panel')?.querySelector('.ca-communications');if(timeline)crmLoadCommunications(timeline,id);
 }
 function crmAlertEditor(container,id,search,version,initial,newEligible=false){
  const edit=nciText('button',search?'Edit alert criteria':'Set home search preferences','btn-sm');edit.type='button';container.append(edit);
@@ -7539,6 +7539,40 @@ async function crmPreviewLeadOptions(host,id,searchId,button){
   if(!same())return;request.state='ready';request.data=d;request.at=Date.now();paint();
  }catch(err){if(same()){request.state='error';paint();}}
 }
+
+async function crmLoadCommunications(host,id){
+ if(!host||!host.isConnected)return;
+ if(!nciWho()||previewing()){host.textContent='Exit preview to view actual communications.';return;}
+ const identity=nciWho(),epoch=nciEpoch,valid=()=>host.isConnected&&identity===nciWho()&&epoch===nciEpoch;
+ host.replaceChildren(nciText('p','Checking communication history…','ca-meta'));
+ try{
+  const r=await fetch('/api/crm/lead/'+encodeURIComponent(id)+'/communications',{cache:'no-store'}),d=await r.json();
+  if(!r.ok||d.ok!==true||!Array.isArray(d.events))throw Error(d.error||'History unavailable.');
+  if(!valid())return;
+  host.replaceChildren(nciText('h4','Communication timeline','ca-title'),nciText('p','Provider acceptance is not inbox delivery. Earlier history may be incomplete. Calls, texts and outside email apps are shown only when manually logged.','ca-meta'));
+  if(d.ledgerCapped)host.append(nciText('p','The newest 2,000 ledger records are shown; older records may not be included.','ca-meta'));
+  if(d.sharedEmail)host.append(nciText('p','This email is shared by multiple contact records. Unlinked email-only history is withheld to protect privacy.','ca-meta'));
+  const refresh=nciText('button','Refresh communication history','btn-sm');refresh.type='button';refresh.onclick=()=>crmLoadCommunications(host,id);host.append(refresh);
+  if(!d.events.length){host.append(nciText('p','No communication records found. That is not proof that nothing has been sent.','ca-meta'));return;}
+  const label={accepted:'Provider accepted · delivery not confirmed',recorded:'Historically recorded · provider receipt unavailable','needs-review':'NOT CONFIRMED — DO NOT RESEND',attempted:'Attempt recorded — outcome unverified; do not resend',rejected:'Provider rejected · not confirmed sent','not-sent':'Not sent', 'manual-log':'Manually logged interaction'};
+  const make=e=>{
+   const row=document.createElement('article');row.className='ca-communication-row';
+   const status=nciText('strong',label[e.state]||'Outcome unknown','ca-communication-status');if(['needs-review','attempted','rejected'].includes(e.state))status.classList.add('warning');
+   row.append(status,nciText('p',e.subject||'Communication','ca-title'),nciText('p',e.at?crmAlertDate(e.at):'Date not retained','ca-meta'));
+   if(e.summary)row.append(nciText('p',e.summary,'ca-meta'));
+   if(e.items?.length){row.append(nciText('p',(e.state==='needs-review'||e.state==='attempted'?'Intended':'Recorded')+' listing references ('+e.items.length+')','ca-meta'));const list=document.createElement('ul');list.className='ca-history';
+    for(const x of e.items){const li=document.createElement('li'),link=nciText('a','Listing '+x.key);link.href='/listing/'+encodeURIComponent(x.key);link.target='_blank';link.rel='noopener noreferrer';li.append(link,document.createTextNode((x.price?' · $'+Number(x.price).toLocaleString():'')+(x.drop?' · price reduction':x.kind==='close'?' · close match':'')+(x.misses?.length?' · Differs: '+x.misses.join('; '):'')));list.append(li);}row.append(list);
+   }
+   if(e.providerEmailId)row.append(nciText('small','Provider receipt: '+e.providerEmailId,'ca-meta'));
+   return row;
+  };
+  const pending=d.events.filter(x=>['needs-review','attempted'].includes(x.state)),rest=d.events.filter(x=>!pending.includes(x));
+  if(pending.length){host.append(nciText('h4','Needs delivery verification','ca-title'),...pending.map(make));}
+  const list=document.createElement('div');list.className='ca-history-list';list.append(...rest.slice(0,8).map(make));host.append(list);
+  if(rest.length>8){const detail=document.createElement('details');detail.append(nciText('summary','View '+(rest.length-8)+' older records'),...rest.slice(8).map(make));host.append(detail);}
+ }catch(e){if(!valid())return;host.replaceChildren(nciText('p','Communication history unavailable. Do not assume that nothing has been sent.','ca-meta'));const retry=nciText('button','Retry communication history','btn-sm');retry.type='button';retry.onclick=()=>crmLoadCommunications(host,id);host.append(retry);}
+}
+
 async function crmLoadLeadAlerts(host,id){
  if(!host)return;
  if(!nciWho()||previewing()){host.textContent='Exit preview to review the actual alerts.';return;}
@@ -9072,13 +9106,13 @@ function exSelectTab(id){ exTab = id; renderExTabs(); renderExContent(); }
 
 function expensesFor(agentId, year){
 return exData
-.filter(e => (!agentId || e.agentId === agentId) && new Date(e.date).getFullYear() === year)
+.filter(e => (!agentId || e.agentId === agentId) && taxCalendarYear(e.date) === year)
 .sort((a,b) => new Date(b.date) - new Date(a.date));
 }
 function sumExpenses(list){ return list.reduce((t,e) => t + (Number(e.amount)||0), 0); }
 
 function exYearSelector(){
-const years = Array.from(new Set(exData.map(e => new Date(e.date).getFullYear())));
+const years = Array.from(new Set(exData.map(e => taxCalendarYear(e.date)).filter(y=>y!==null)));
 if(!years.includes(exYear)) years.push(exYear);
 return `<select class="stage-select" style="margin-bottom:14px;" onchange="exYear=Number(this.value); renderExContent();">${years.sort((a,b)=>b-a).map(y=>`<option value="${y}" ${y===exYear?'selected':''}>${y}</option>`).join('')}</select>`;
 }
@@ -9446,11 +9480,48 @@ const agentGross = afterTeam - brokerage;
 return { gci, referral, refOut, refIn, team, brokerage, franchise, fees, agentGross, agentNet: agentGross - fees, capped, capSaved };
 }
 
+/* Calendar dates are not instants: Jan 1 in Central must remain Jan 1.
+   Reject invalid date-only strings and never guess a payment year. */
+function taxCalendarYear(v){
+ if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return null;
+ const d=new Date(v+'T00:00:00Z');
+ return Number.isFinite(+d)&&d.toISOString().slice(0,10)===v?Number(v.slice(0,4)):null;
+}
+function taxNECThreshold(paymentYear){
+ const y=Number(paymentYear);
+ return Number.isInteger(y)&&y>=2020&&y<=2025?600:y===2026?2000:null;
+}
+function taxNECThresholdText(year){
+ const n=taxNECThreshold(year);
+ return n===null?'General threshold not yet verified for this payment year; check current IRS instructions.':'General 1099-NEC threshold for payments made in '+year+': '+fmtMoney(n)+' total per payee for the year.';
+}
+function taxNECReview({paymentYear,payments,verified,entityTreatment,backupWithholding}){
+ const threshold=taxNECThreshold(paymentYear);
+ if(threshold===null)return {status:'review',threshold:null,total:null,reason:'Payment-year threshold not verified; check IRS instructions.'+(backupWithholding===true?' Backup withholding requires review regardless of amount.':'')};
+ if(verified!==true||!Array.isArray(payments))return {status:backupWithholding===true?'backup-withholding-review':'review',threshold,total:null,reason:'Actual annual payments and dates have not been reconciled.'+(backupWithholding===true?' Backup withholding requires review regardless of amount.':'')};
+ let cents=0;
+ for(const p of payments){
+  const y=taxCalendarYear(p.date),amt=Number(p.amount);
+  if(y===null||p.amount==null||String(p.amount).trim()===''||!Number.isFinite(amt)||amt<0||!Number.isSafeInteger(Math.round(amt*100))||Math.abs(amt*100-Math.round(amt*100))>1e-6)return {status:'review',threshold,total:null,reason:'Missing or invalid payment date or amount.'+(backupWithholding===true?' Backup withholding requires review regardless of amount.':'')};
+  if(y===Number(paymentYear))cents+=Math.round(amt*100);
+ }
+ const total=cents/100;
+ if(backupWithholding===true)return {status:'backup-withholding-review',threshold,total,reason:'Backup withholding must be reviewed even when total is below the general threshold.'};
+ if(backupWithholding!==false||entityTreatment!=='reportable')return {status:'review',threshold,total,reason:'Confirm payee entity, payment treatment and withholding exceptions.'};
+ return {status:cents>=threshold*100?'meets-general-threshold':'below-general-threshold',threshold,total,reason:'General threshold comparison only; confirm reporting treatment.'};
+}
+function taxReviewMoney(amount){return '$'+Number(amount).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function taxEstimateHint(amount,year){
+ const threshold=taxNECThreshold(year);
+ if(threshold===null)return 'Review: payment-year threshold unverified.';
+ return Number(amount)>=threshold?'Estimate meets the general threshold if actually paid in this year.':'Estimate below the general threshold if actually paid in this year; exceptions and other payments may apply.';
+}
+
 /* Walks an agent's deals oldest-first so the cap accumulates correctly. */
 function computeAgentYear(agentId, year){
 const plan = planFor(agentId);   // current terms, for the header summary
 const list = cdData.deals
-.filter(d => d.agentId === agentId && new Date(d.closeDate).getFullYear() === year)
+.filter(d => d.agentId === agentId && taxCalendarYear(d.closeDate) === year)
 .sort((a,b) => new Date(a.closeDate) - new Date(b.closeDate));
 let ytdPaid = 0;
 const rows = list.map(d => {
@@ -9526,7 +9597,7 @@ else if(cdTab.startsWith('agent:')){ el.innerHTML = viewAgent(cdTab.slice(6)); r
 }
 
 function yearSelector(){
-const years = Array.from(new Set(cdData.deals.map(d=>new Date(d.closeDate).getFullYear())));
+const years = Array.from(new Set(cdData.deals.map(d=>taxCalendarYear(d.closeDate)).filter(y=>y!==null)));
 if(!years.includes(cdYear)) years.push(cdYear);
 return `<select class="stage-select" onchange="cdYear=Number(this.value); renderCdContent();" style="margin-bottom:14px;">${years.sort((a,b)=>b-a).map(y=>`<option value="${y}" ${y===cdYear?'selected':''}>${y}</option>`).join('')}</select>`;
 }
@@ -9562,7 +9633,7 @@ ${yearIsClosed
 ${statBox('Sales volume', fmtMoney(g.volume))}
 ${statBox('Gross commission', fmtMoney(g.gci))}
 ${statBox('Brokerage kept', fmtMoney(g.brokerage + g.fees + g.desk), 'var(--marsh)')}
-${statBox('Paid to agents', fmtMoney(g.agentNet))}
+${statBox('Calculated agent net', fmtMoney(g.agentNet))}
 ${statBox('Closed deals', g.deals)}
 </div>
 <p style="font-size:11.5px; color:var(--driftwood); margin-bottom:12px;">"Brokerage kept" includes company split, transaction/E&amp;O/franchise fees, and desk fees.</p>`
@@ -9600,20 +9671,32 @@ function cdNewDocJob(agentId){
  return cdNewDocJobs.get(key);
 }
 function cdNewJobActive(j){return isAdminOrOwner()&&String(currentAgent?.id||'')===j.owner&&cdNewDocJobs.get(j.key)===j;}
-function clearNewClosedDocJobs(){cdNewDocJobs.clear();}
+function clearNewClosedDocJobs(){cdNewDocJobs.clear();try{savedDealDocCache.clear();savedDealDocRequests.clear();}catch(e){}}
 function newClosedDocQueueHtml(agentId){
  return '<div style="grid-column:1/-1;border:1px solid var(--line);border-radius:8px;padding:12px;margin-top:8px;background:#fff;"><strong>Optional transaction documents / W-9</strong><p style="font-size:12px;margin:6px 0;">Choose your files now or attach them later from the saved deal. Your files stay in this browser until the deal is saved, then upload privately. Up to 9 MB per file, 40 files / 50 MB per deal.</p><div id="cd-new-doc-queue" data-agent-id="'+escapeHtml(String(agentId))+'"></div></div>';
 }
 function renderNewClosedDocQueue(agentId){
  const host=document.getElementById('cd-new-doc-queue');if(!host||host.dataset.agentId!==String(agentId)||!isAdminOrOwner())return;
  const j=cdNewDocJob(agentId);host.replaceChildren();
- const add=document.getElementById('cd-save-new');if(add){add.disabled=j.busy||!!j.savedId||!!j.attempt;add.textContent=j.busy?'Working…':j.savedId?'Deal saved':j.attempt?'Check pending save below':'Save deal'+(j.files.length?' & upload documents':'');}
+ const add=document.getElementById('cd-save-new');if(add){add.disabled=j.busy||!!j.savedId||!!j.attempt;add.hidden=!!j.savedId;add.style.display=j.savedId?'none':'';add.textContent=j.busy?'Working…':j.attempt?'Check pending save below':'Save deal'+(j.files.length?' & upload documents':'');}
+ const fields=document.getElementById('cd-new-fields');if(fields){fields.disabled=j.busy||!!j.attempt||!!j.savedId;fields.hidden=!!j.savedId;fields.style.display=j.savedId?'none':'';}
+ const top=document.getElementById('cd-new-state');if(top){
+  top.replaceChildren();
+  const status=document.createElement('p');status.setAttribute('role','status');status.style.margin='4px 0 8px';
+  status.textContent=j.savedId?'Saved: '+(j.savedAddress||'previous transaction')+'. '+(j.busy?'Finishing selected documents…':'Ready for your next transaction.'):j.attempt?'Save pending verification. Do not enter a second copy. Check the pending save below.':'Enter the full transaction below. Nothing is saved until you choose Save deal.';
+  top.append(status);
+  if(j.savedId){
+   const next=document.createElement('button');next.type='button';next.className='btn-sm primary';next.textContent=j.files.some(f=>f.status!=='saved')?'Finish later / start another deal':'Start another deal';next.disabled=j.busy;next.onclick=()=>startAnotherClosedDeal(j);top.append(next);
+  }
+ }
  const make=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
  const button=(text,fn)=>{const b=make('button',text);b.type='button';b.className='btn-sm';b.disabled=j.busy;b.onclick=fn;return b;};
  if(!j.savedId&&!j.attempt){
   const picker=make('input');picker.type='file';picker.multiple=true;picker.accept='application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp';picker.disabled=j.busy;picker.setAttribute('aria-label','Choose optional transaction documents');
   picker.onchange=()=>{queueNewClosedDealFiles(agentId,Array.from(picker.files||[]));picker.value='';};
-  const label=make('label','Add files (PDF, JPG, PNG or WEBP)');label.style.display='block';label.append(picker);host.append(label);
+  const label=make('label','Choose files (PDF, JPG, PNG or WEBP)');label.style.display='block';label.append(picker);
+  const drop=make('div','Drag and drop transaction documents here, or use the file picker below.');drop.style.cssText='border:2px dashed var(--marsh);border-radius:8px;padding:16px;margin-bottom:8px;background:#f7faf9;';drop.setAttribute('aria-label','Drop optional transaction documents');
+  drop.ondragover=event=>event.preventDefault();drop.ondrop=event=>{event.preventDefault();if(!j.busy)queueNewClosedDealFiles(agentId,Array.from(event.dataTransfer?.files||[]));};drop.append(label);host.append(drop);
  }
  for(const [i,entry] of j.files.entries()){
   const row=make('div');row.style.cssText='display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere;';
@@ -9630,7 +9713,21 @@ function renderNewClosedDocQueue(agentId){
   if(j.files.some(f=>f.status==='unknown'))host.append(button('Check upload status',()=>checkNewClosedDocStatus(agentId)));
   if(j.files.some(f=>f.status==='failed'))host.append(button('Retry confirmed failures',()=>retryNewClosedDocs(agentId)));
   host.append(button('Open saved transaction documents',async()=>{if(!cdData.deals.some(d=>d.id===j.savedId))await loadClosedDeals();if(cdData.deals.some(d=>d.id===j.savedId))openClosedDealW9(j.savedId);else showToast('Refresh Commissions, then open Transaction docs / W-9 on the saved deal.');}));
-  host.append(button(j.files.some(f=>f.status!=='saved')?'Finish later / start another deal':'Start another deal',()=>{if(j.files.some(f=>f.status!=='saved')&&!confirm('Keep the saved deal and any uploaded files? Remaining selected files will be discarded from this browser; you can attach them later from Transaction docs / W-9.'))return;cdNewDocJobs.delete(j.key);renderNewClosedDocQueue(agentId);}));
+  host.append(button(j.files.some(f=>f.status!=='saved')?'Finish later / start another deal':'Start another deal',()=>startAnotherClosedDeal(j)));
+ }
+}
+function startAnotherClosedDeal(j){
+ if(!cdNewJobActive(j)||j.busy||!j.savedId)return;
+ if(j.files.some(f=>f.status!=='saved')&&!confirm('Keep the saved deal and any uploaded files? Remaining selected files will be discarded from this browser; you can attach them later from Transaction docs / W-9.'))return;
+ cdNewDocJobs.delete(j.key);
+ if(cdTab==='agent:'+j.agentId){
+  renderCdContent();
+  document.getElementById('cd-address')?.focus();
+ }
+}
+function preventClosedDealImplicitSave(event){
+ if(event.key==='Enter'&&event.target?.tagName==='INPUT'&&['text','number','search','email','tel'].includes(event.target.type)){
+  event.preventDefault();event.stopPropagation();
  }
 }
 function queueNewClosedDealFiles(agentId,files){
@@ -9669,7 +9766,7 @@ async function writeNewClosedDeal(attempt){
 }
 async function completeNewClosedDeal(j){
  if(!cdNewJobActive(j))return;
- j.savedId=j.attempt.deal.id;j.message='Official ledger saved. Uploading selected files privately…';
+ j.savedId=j.attempt.deal.id;j.savedAddress=j.attempt.deal.address;j.message='Official ledger saved. Uploading selected files privately…';
  const savedDate=j.attempt.deal.closeDate;j.attempt=null;
  if(cdTab==='agent:'+j.agentId){resetDealForm('cd');clearCdImport();cdYear=Number(savedDate.slice(0,4));}
  renderNewClosedDocQueue(j.agentId);
@@ -9748,6 +9845,7 @@ function editClosedDealAddress(){
     document.getElementById('cd-date').value='';
     for(const id of ['cd-pct','cd-gci','cd-listamt','cd-listpct','cd-buyamt','cd-buypct'])document.getElementById(id).value='';
     gciEditedManually.cd=false;
+    if(typeof calcReferral==='function')calcReferral('cd');
     document.getElementById('cd-import-status').textContent='Address changed. Search again or enter the actual closing figures manually.';
   }
 }
@@ -9775,6 +9873,7 @@ async function lookupClosedDeal(){
         document.getElementById('cd-date').value=m.closeDate;
         for(const id of ['cd-pct','cd-gci','cd-listamt','cd-listpct','cd-buyamt','cd-buypct'])document.getElementById(id).value='';
         gciEditedManually.cd=false;
+    if(typeof calcReferral==='function')calcReferral('cd');
         results.replaceChildren();
         status.textContent='Selected: MLS '+m.listingId+' ('+m.sourceLabel+'), closed '+m.closeDate+' at '+fmtMoney(m.price)+'. Enter the actual commission and transaction side from your closing statement. Nothing is saved yet.';
       };
@@ -9804,14 +9903,69 @@ const cdEditFields=[
 ];
 function closeClosedDealEditor(){
  if(cdEditSaving)return;
- ++cdEditRequest;cdEditState=null;
+ const id=cdEditState?.id;++cdEditRequest;cdEditState=null;
  const host=document.getElementById('cd-edit-panel');if(host){host.hidden=true;host.innerHTML='';}
+ if(id&&typeof scrollCommissionTo==='function')scrollCommissionTo('cd-deal-row-'+id);
+}
+/* Private saved document list: lazy per deal, never load every ledger row. */
+const savedDealDocCache=new Map(),savedDealDocRequests=new Map();
+function nextSavedDealDocRequest(id){const key=savedDealDocKey(id),n=(savedDealDocRequests.get(key)||0)+1;savedDealDocRequests.set(key,n);return n;}
+function savedDealDocKey(id){return String(currentAgent?.id||'')+'|'+String(id);}
+function savedDealDocButtonLabel(id){
+ const c=savedDealDocCache.get(savedDealDocKey(id));
+ return c?'Transaction docs ('+c.length+') / W-9':'Transaction docs / W-9';
+}
+function renderRetainedDocSummary(id,files,host){
+ if(!host||!isAdminOrOwner())return;
+ host.replaceChildren();
+ const p=document.createElement('p');p.textContent='Saved documents ('+files.length+')';host.append(p);
+ if(!files.length){const empty=document.createElement('p');empty.textContent='No documents attached yet.';host.append(empty);return;}
+ const cats={w9:'W-9',closing:'Settlement / closing statement',contract:'Contract',addenda:'Addenda',disclosure:'Disclosure',other:'Other'};
+ for(const f of files){
+  const row=document.createElement('p'),b=document.createElement('button');b.type='button';b.className='btn-sm';
+  b.textContent='Download '+(cats[f.category]||'Document');b.onclick=()=>downloadClosedW9(id,f.id);
+  row.append(b,document.createTextNode(' · '+(String(f.uploadedAt||'').slice(0,10)||'Date unavailable')+' · '+(Number(f.size)/1048576).toFixed(2)+' MB'));host.append(row);
+ }
+}
+function rememberSavedDealDocs(id,files){
+ if(!isAdminOrOwner()||!Array.isArray(files))return;
+ savedDealDocCache.set(savedDealDocKey(id),files);
+ for(const b of document.querySelectorAll?.('[data-doc-count-id]')||[])if(b.dataset.docCountId===String(id))b.textContent=savedDealDocButtonLabel(id);
+ renderRetainedDocSummary(id,files,document.getElementById('cd-retained-'+id));
+ if(cdEditState?.id===id)renderRetainedDocSummary(id,files,document.getElementById('cde-existing-docs'));
+}
+async function refreshSavedDealDocSummary(id,host){
+ if(!isAdminOrOwner())return;
+ const owner=String(currentAgent?.id||''),revision=nextSavedDealDocRequest(id);
+ if(host)host.textContent='Loading saved private documents…';
+ try{
+  const r=await fetch('/api/crm/closed-deal/'+encodeURIComponent(id)+'/documents',{cache:'no-store'}),d=await r.json();
+  if(!isAdminOrOwner()||String(currentAgent?.id||'')!==owner||savedDealDocRequests.get(savedDealDocKey(id))!==revision)return;
+  if(!r.ok||!d.ok||!Array.isArray(d.files))throw Error(d.error||'Unable to load retained documents.');
+  rememberSavedDealDocs(id,d.files);if(host)renderRetainedDocSummary(id,d.files,host);
+ }catch(e){if(host&&isAdminOrOwner()&&String(currentAgent?.id||'')===owner&&savedDealDocRequests.get(savedDealDocKey(id))===revision)host.textContent='Could not verify saved documents. Open Transaction docs / W-9 to retry.';}
+}
+
+function savedDocsHaveLocalFiles(state){return !!state?.files?.some(f=>f.status!=='saved');}
+function confirmDiscardSavedDocs(state){
+ return !savedDocsHaveLocalFiles(state)||confirm('Discard selected local files without uploading? Any files already attached to the deal stay private and retained. Check saved documents later if an earlier upload was uncertain.');
+}
+function cancelSavedClosedDocSelection(){
+ const state=cdW9State;if(!savedClosedDocActive(state)||cdW9Saving||!confirmDiscardSavedDocs(state))return;
+ state.files=state.files.filter(f=>f.status==='saved');
+ const picker=document.getElementById('cdw9-file');if(picker)picker.value='';
+ state.message='Local selection discarded. No new upload started.';renderSavedClosedDocQueue();
 }
 function closeClosedDealW9(){
- if(cdW9Saving)return;
+ const state=cdW9State;
+ if(cdW9Saving){if(state){state.message='Upload or status check in progress. Return after it finishes.';renderSavedClosedDocQueue();}return;}
+ if(state&&!confirmDiscardSavedDocs(state))return;
  ++cdW9Request;cdW9State=null;
  const host=document.getElementById('cd-w9-panel');if(host){host.hidden=true;host.innerHTML='';}
+ const edit=document.getElementById('cd-edit-panel');
+ if(state?.returnToEdit&&cdEditState?.id===state.id&&edit){edit.hidden=false;edit.scrollIntoView({block:'start',behavior:'smooth'});}else if(state&&typeof scrollCommissionTo==='function')scrollCommissionTo('cd-deal-row-'+state.id);
 }
+function openClosedDealW9FromEdit(){if(cdEditState&&!cdEditSaving)return openClosedDealW9(cdEditState.id,true);}
 function resetClosedDealPanels(){
  ++cdEditRequest;cdEditState=null;
  ++cdW9Request;cdW9State=null;
@@ -9826,17 +9980,23 @@ function renderClosedDealEditor(data){
    let input=type==='select'?'<select id="'+id+'">'+options.map(([value,text])=>'<option value="'+safe(value)+'" '+(value===v?'selected':'')+'>'+safe(text)+'</option>').join('')+'</select>':
      type==='textarea'?'<textarea id="'+id+'" rows="3">'+safe(v)+'</textarea>':
      '<input id="'+id+'" type="'+type+'" '+(type==='checkbox'?(v?'checked':''):'value="'+safe(v)+'"')+(type==='number'?' step="0.01" min="0"':'')+'>';
+   if(['gci','referralPct','referralAmount','referralType','referralDirection'].includes(k)){
+     const event=type==='select'?'onchange':'oninput',handler=k==='referralAmount'?"markRefEdited('cde')":"calcReferral('cde')";
+     input=input.replace(/^(<input|<select)/,'$1 '+event+'="'+handler+'"');
+   }
    return '<label style="display:grid;gap:4px;'+(type==='textarea'?'grid-column:1/-1;':'')+'"><span>'+safe(label)+'</span>'+input+'</label>';
  }).join('');
  const source=deal.mlsSource;
  const sourceHtml=source?'<p class="notice">Original imported MLS facts (read-only): '+safe(source.address)+' · '+safe(source.sourceLabel)+' · MLS '+safe(source.listingId)+' · '+safe(source.closeDate)+' · '+safe(fmtMoney(source.price))+'. Corrections below change the ledger only, not the original MLS record.</p>':'';
  cdEditState={id:deal.id,version:data.version,initial};
- host.innerHTML='<h3>Edit saved closed deal</h3><p>Update the closing figures and notes. This updates the same deal and recalculates commission and tax totals. It does not create a new entry.</p>'+sourceHtml+'<div class="setup-grid">'+fields+'</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;"><button type="button" class="btn-sm primary" id="cde-save" onclick="saveClosedDealEdit()">Save changes</button><button type="button" class="btn-sm" id="cde-cancel" onclick="closeClosedDealEditor()">Cancel</button></div><p id="cde-status" role="status"></p>';
- host.hidden=false;host.scrollIntoView({block:'start',behavior:'smooth'});
+ initSavedReferralCalculator(deal);
+ host.innerHTML='<h3>Edit saved closed deal</h3><p>Update the closing figures and notes, then Save changes &amp; close. Documents / W-9 is separate: uploading paperwork does not save your financial edits. You can return here without uploading.</p>'+sourceHtml+'<div id="cde-existing-docs" role="status">Loading saved private documents…</div><div class="setup-grid">'+fields+'<div style="grid-column:1/-1;"><button id="cde-ref-auto" type="button" class="btn-sm" onclick="useReferralPercentage(\'cde\')">Use percentage calculation</button><p id="cde-refnote" role="status"></p></div></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;"><button type="button" class="btn-sm primary" id="cde-save" onclick="saveClosedDealEdit()">Save changes &amp; close</button><button type="button" class="btn-sm" id="cde-cancel" onclick="closeClosedDealEditor()">Cancel / close without saving</button><button type="button" class="btn-sm" onclick="openClosedDealW9FromEdit()">Documents / W-9</button></div><p id="cde-status" role="status"></p>';
+ host.hidden=false;showRefNote('cde');host.scrollIntoView({block:'start',behavior:'smooth'});if(typeof refreshSavedDealDocSummary==='function')refreshSavedDealDocSummary(deal.id,document.getElementById('cde-existing-docs'));
 }
 async function openClosedDealEditor(id){
  if(!isAdminOrOwner()||cdEditSaving)return;
  if(cdEditState&&!confirm('Discard unsaved changes and open this deal?'))return;
+ if(cdW9State){if(cdW9Saving)return;closeClosedDealW9();if(cdW9State)return;}
  const host=document.getElementById('cd-edit-panel');if(!host)return;
  const n=++cdEditRequest;cdEditState=null;host.hidden=false;host.textContent='Loading saved closing…';
  try{
@@ -9854,7 +10014,8 @@ async function saveClosedDealEdit(){
    const el=document.getElementById('cde-'+k),v=type==='checkbox'?el.checked:el.value;
    if(v!==state.initial[k])changes[k]=v;
  }
- if(!Object.keys(changes).length){status.textContent='No changes to save.';return;}
+ if(!Object.keys(changes).length){showToast('No financial changes. Deal editor closed.');closeClosedDealEditor();return;}
+ if(cdW9State&&savedDocsHaveLocalFiles(cdW9State)&&!confirmDiscardSavedDocs(cdW9State))return;
  if(changes.referralW9===false||(!state.initial.referralW9&&changes.referralW9!==true&&Number(changes.referralAmount||0)>0)){
    if(!confirm('The signed W-9 is not confirmed. Save these corrections anyway?'))return;
  }
@@ -9863,26 +10024,30 @@ async function saveClosedDealEdit(){
   const r=await fetch('/api/crm/closed-deal/'+encodeURIComponent(state.id)+'/edit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:state.version,changes})}),d=await r.json();
   if(!r.ok||!d.ok||d.deal?.id!==state.id)throw Error(d.error||'Could not confirm the update. Reopen the deal to verify.');
   cdData.deals=cdData.deals.map(x=>x.id===state.id?d.deal:x);
-  if(cdEditState===state){cdYear=Number(String(d.deal.closeDate).slice(0,4));renderCdContent();}
+  if(cdEditState===state){cdYear=Number(String(d.deal.closeDate).slice(0,4));renderCdContent();if(typeof scrollCommissionTo==='function')setTimeout(()=>scrollCommissionTo('cd-deal-row-'+d.deal.id),30);}
   showToast('Saved changes to the existing deal. Commission totals updated.');
  }catch(e){if(cdEditState===state)status.textContent=e.message;else showToast(e.message);}
  finally{cdEditSaving=false;save.disabled=cancel.disabled=false;}
 }
-async function openClosedDealW9(id){
+async function openClosedDealW9(id,fromEdit=false){
  if(!isAdminOrOwner()||cdW9Saving)return;
  const host=document.getElementById('cd-w9-panel');if(!host)return;
  const deal=cdData.deals.find(x=>x.id===id);if(!deal)return;
- const n=++cdW9Request;cdW9State={id};host.hidden=false;
- host.innerHTML='<h3>Private closed transaction documents</h3><p>'+escapeHtml(String(deal.address||''))+' · '+escapeHtml(String(deal.closeDate||''))+'</p><p>Only brokers and administrators can access these audit files. Upload up to 40 files / 50 MB per deal. Your current free plan includes 1 GB of file storage; we reserve some space and will stop uploads before that limit. Keep your own audit backup. Uploading paperwork does not change financial figures or confirm a signed W-9.</p><label>Document category <select id="cdw9-category"><option value="w9">W-9</option><option value="closing">Settlement / closing statement</option><option value="contract">Contract</option><option value="addenda">Addenda</option><option value="disclosure">Disclosure</option><option value="other">Other</option></select></label><label>Choose a file (PDF, JPG, PNG or WEBP, max 9 MB) <input type="file" id="cdw9-file" accept="application/pdf,image/jpeg,image/png,image/webp"></label><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;"><button type="button" class="btn-sm primary" id="cdw9-upload" onclick="uploadClosedDealW9()">Upload document privately</button><button type="button" class="btn-sm" id="cdw9-close" onclick="closeClosedDealW9()">Close</button></div><p id="cdw9-status" role="status"></p><div id="cdw9-list"></div>';
- host.scrollIntoView({block:'start',behavior:'smooth'});await refreshClosedW9(n);
+ if(cdW9State&&!confirmDiscardSavedDocs(cdW9State))return;
+ const returnToEdit=!!cdEditState&&cdEditState.id===id;
+ const n=++cdW9Request;cdW9State={id,owner:String(currentAgent?.id||''),returnToEdit,files:[],message:''};host.hidden=false;
+ if(returnToEdit){const edit=document.getElementById('cd-edit-panel');if(edit)edit.hidden=true;}
+ host.innerHTML='<h3>Private closed transaction documents</h3><p>'+escapeHtml(String(deal.address||''))+' · '+escapeHtml(String(deal.closeDate||''))+'</p><p>Only brokers and administrators can access these audit files. Financial changes are saved separately in Edit deal; return without uploading whenever you wish. Upload up to 40 files / 50 MB per deal. Your current free plan includes 1 GB of file storage; we reserve some space and will stop uploads before that limit. Keep your own audit backup. Uploading paperwork does not change financial figures or confirm a signed W-9.</p><label>Document category <select id="cdw9-category"><option value="w9">W-9</option><option value="closing">Settlement / closing statement</option><option value="contract">Contract</option><option value="addenda">Addenda</option><option value="disclosure">Disclosure</option><option value="other">Other</option></select></label><div aria-label="Drop private transaction files" ondragover="event.preventDefault()" ondrop="dropSavedClosedDealFiles(event)" style="border:2px dashed var(--marsh);border-radius:8px;padding:16px;margin:8px 0;background:#f7faf9;"><strong>Drag and drop your transaction files here.</strong><p>Or choose files from your device. Nothing uploads until you press Upload.</p><label>Choose files (PDF, JPG, PNG or WEBP, max 9 MB each) <input type="file" id="cdw9-file" multiple accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp" onchange="pickSavedClosedDealFiles(this)"></label></div><div id="cdw9-queue"></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;"><button type="button" class="btn-sm primary" id="cdw9-upload" onclick="uploadClosedDealW9()">Upload selected documents</button><button type="button" class="btn-sm" id="cdw9-check" onclick="checkSavedClosedDocStatus()">Check upload status</button><button type="button" class="btn-sm" id="cdw9-cancel-files" onclick="cancelSavedClosedDocSelection()">Cancel selected files</button><button type="button" class="btn-sm" id="cdw9-close" onclick="closeClosedDealW9()">Close / return to deal</button></div><p id="cdw9-status" role="status"></p><div id="cdw9-list"></div>';
+ renderSavedClosedDocQueue();host.scrollIntoView({block:'start',behavior:'smooth'});await refreshClosedW9(n);
 }
 async function refreshClosedW9(n=cdW9Request){
  const state=cdW9State;if(!state)return;
- const list=document.getElementById('cdw9-list');if(!list)return;list.textContent='Loading private files…';
+ const list=document.getElementById('cdw9-list');if(!list)return;const revision=nextSavedDealDocRequest(state.id);list.textContent='Loading private files…';
  try{
   const r=await fetch('/api/crm/closed-deal/'+encodeURIComponent(state.id)+'/documents',{cache:'no-store'}),d=await r.json();
-  if(n!==cdW9Request)return;
-  if(!r.ok||!d.ok)throw Error(d.error||'Unable to load private files.');
+  if(n!==cdW9Request||!savedClosedDocActive(state))return;
+  if(!r.ok||!d.ok||!Array.isArray(d.files))throw Error(d.error||'Unable to load private files.');
+  if(savedDealDocRequests.get(savedDealDocKey(state.id))===revision)rememberSavedDealDocs(state.id,d.files);
   list.replaceChildren();
   const mb=v=>(Number(v)/1048576).toFixed(2)+' MB',labels={w9:'W-9',closing:'Settlement / closing statement',contract:'Contract',addenda:'Addenda',disclosure:'Disclosure',other:'Other'};
   const usage=document.createElement('p');usage.textContent=mb(d.dealBytes)+' / '+mb(d.dealLimit)+' on this deal · '+mb(d.storageBytes)+' / '+mb(d.storageLimit)+' reserved BamaCoast project storage budget (all buckets).';list.append(usage);
@@ -9893,20 +10058,80 @@ async function refreshClosedW9(n=cdW9Request){
   }
  }catch(e){if(n===cdW9Request)list.textContent=e.message;}
 }
+function savedClosedDocActive(state){return state&&cdW9State===state&&isAdminOrOwner()&&String(currentAgent?.id||'')===state.owner;}
+function dropSavedClosedDealFiles(event){event.preventDefault();queueSavedClosedDealFiles(Array.from(event.dataTransfer?.files||[]));}
+function pickSavedClosedDealFiles(input){queueSavedClosedDealFiles(Array.from(input.files||[]));input.value='';}
+function renderSavedClosedDocQueue(){
+ const state=cdW9State,host=document.getElementById('cdw9-queue');if(!state||!host)return;
+ host.replaceChildren();
+ const make=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
+ const cats={w9:'W-9',closing:'Settlement / closing statement',contract:'Contract',addenda:'Addenda',disclosure:'Disclosure',other:'Other'};
+ for(const [i,entry] of state.files.entries()){
+  const row=make('div');row.style.cssText='display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere;';
+  row.append(make('span',entry.name+' · '+(entry.size/1048576).toFixed(2)+' MB'));
+  const sel=make('select');sel.setAttribute('aria-label','Category for '+entry.name);for(const [v,t] of Object.entries(cats)){const opt=make('option',t);opt.value=v;sel.append(opt);}sel.value=entry.category;sel.disabled=cdW9Saving||entry.status==='saved'||entry.status==='unknown';sel.onchange=()=>entry.category=sel.value;row.append(sel);
+  row.append(make('small',entry.message||'Ready for explicit upload'));
+  if(entry.status!=='saved'&&entry.status!=='unknown'){
+   const remove=make('button','Remove');remove.type='button';remove.className='btn-sm';remove.disabled=cdW9Saving;remove.onclick=()=>{state.files.splice(i,1);renderSavedClosedDocQueue();};row.append(remove);
+  }
+  host.append(row);
+ }
+ const status=document.getElementById('cdw9-status');if(status)status.textContent=state.message||'Choose or drop documents, select categories, then press Upload. Nothing sent by dropping files.';
+ const upload=document.getElementById('cdw9-upload'),close=document.getElementById('cdw9-close'),cancel=document.getElementById('cdw9-cancel-files'),check=document.getElementById('cdw9-check');
+ if(upload){upload.disabled=cdW9Saving;upload.textContent=cdW9Saving?'Working…':'Upload selected documents';}
+ if(close){close.disabled=cdW9Saving;close.textContent=cdW9Saving?'Close after this finishes':'Close / return to deal';}
+ if(cancel)cancel.disabled=cdW9Saving||!savedDocsHaveLocalFiles(state);
+ if(check)check.disabled=cdW9Saving||!state.files.some(f=>f.status==='unknown');
+
+}
+function queueSavedClosedDealFiles(files){
+ const state=cdW9State;if(!savedClosedDocActive(state)||cdW9Saving)return;
+ const category=document.getElementById('cdw9-category')?.value||'w9';let rejected=0;
+ for(const f of files){
+  const remaining=state.files.filter(x=>x.status!=='saved');
+  if(!f||!f.size||f.size>9*1048576||!(/\.(pdf|jpe?g|png|webp)$/i.test(f.name)||['application/pdf','image/jpeg','image/png','image/webp'].includes(f.type))||remaining.length>=40||remaining.reduce((n,x)=>n+x.size,0)+f.size>50*1048576){rejected++;continue;}
+  state.files.push({file:f,name:String(f.name||'Document'),size:f.size,category,status:'ready',message:''});
+ }
+ state.message=rejected?rejected+' file(s) not added; check type and 9 MB / 40-file / 50 MB limits.':'Selected locally. Choose categories and press Upload.';
+ renderSavedClosedDocQueue();
+}
+async function checkSavedClosedDocStatus(){
+ const state=cdW9State;if(!savedClosedDocActive(state)||cdW9Saving)return;cdW9Saving=true;
+ try{for(const e of state.files.filter(x=>x.status==='unknown'))await reconcileNewClosedFile({savedId:state.id},e,true);}
+ finally{cdW9Saving=false;if(savedClosedDocActive(state)){state.message='Private file status checked. You can retry confirmed failures.';renderSavedClosedDocQueue();}}
+}
 async function uploadClosedDealW9(){
- const state=cdW9State;if(!state||cdW9Saving)return;
- const fileInput=document.getElementById('cdw9-file'),f=fileInput.files[0],status=document.getElementById('cdw9-status'),button=document.getElementById('cdw9-upload'),close=document.getElementById('cdw9-close');
- if(!f){status.textContent='Choose a document first.';return;}
- if(f.size>9*1024*1024){status.textContent='Choose a PDF, JPG, PNG or WEBP of 9 MB or less.';return;}
- cdW9Saving=true;button.disabled=close.disabled=true;status.textContent='Uploading privately…';
+ const state=cdW9State;if(!savedClosedDocActive(state)||cdW9Saving)return;
+ const fileInput=document.getElementById('cdw9-file'),button=document.getElementById('cdw9-upload'),close=document.getElementById('cdw9-close');
+ // Legacy picker/direct invocation still goes through the same local queue.
+ if(fileInput?.files?.length){queueSavedClosedDealFiles(Array.from(fileInput.files));fileInput.value='';}
+ if(!state.files.some(e=>e.status==='ready'||e.status==='failed')){state.message='Choose a document first, or check unknown upload status.';renderSavedClosedDocQueue();return;}
+ cdW9Saving=true;button.disabled=close.disabled=true;state.message='Uploading privately…';renderSavedClosedDocQueue();
  try{
-  const dataBase64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Could not read the file.'));reader.readAsDataURL(f);});
-  const r=await fetch('/api/crm/closed-deal/'+encodeURIComponent(state.id)+'/documents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dataBase64,category:document.getElementById('cdw9-category').value})}),d=await r.json();
-  if(!r.ok||!d.ok)throw Error(d.error||'Could not confirm document upload.');
-  fileInput.value='';status.textContent=d.duplicate?'This file was already attached.':'Document uploaded privately.';showToast(status.textContent);
-  if(cdW9State===state)await refreshClosedW9();
- }catch(e){status.textContent=e.message;}
- finally{cdW9Saving=false;button.disabled=close.disabled=false;}
+  for(const entry of state.files){
+   if(!savedClosedDocActive(state))break;
+   if(entry.status!=='ready'&&entry.status!=='failed')continue;
+   try{
+    await hashNewClosedFile(entry);
+    if(entry.status==='failed'){
+     const list=await newClosedFilesList({savedId:state.id});
+     if(list===null){entry.status='unknown';entry.message='Could not verify existing files; check status.';continue;}
+     if(list.some(f=>f.checksum===entry.checksum)){markNewClosedFileSaved(entry,'Already attached');continue;}
+    }
+    entry.status='uploading';entry.message='Uploading privately…';renderSavedClosedDocQueue();
+    const dataBase64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Could not read the file.'));reader.readAsDataURL(entry.file);});
+    if(!savedClosedDocActive(state))break;
+    let r,d;
+    try{r=await fetch('/api/crm/closed-deal/'+encodeURIComponent(state.id)+'/documents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dataBase64,category:entry.category})});d=await r.json();}
+    catch{await reconcileNewClosedFile({savedId:state.id},entry);continue;}
+    if(r.ok&&d.ok&&String(d.id||'').split('-')[1]===entry.checksum)markNewClosedFileSaved(entry,d.duplicate?'Already attached (same file)':'Attached privately');
+    else if([400,403,404,409,413].includes(r.status)){entry.status='failed';entry.message=d.error||'Not uploaded';}
+    else await reconcileNewClosedFile({savedId:state.id},entry);
+   }catch(e){entry.status='failed';entry.message=e.message||'Could not read the file.';}
+   finally{if(cdW9State===state)renderSavedClosedDocQueue();}
+  }
+  if(savedClosedDocActive(state)){const count=state.files.filter(f=>f.status==='saved').length;state.message=count+'/'+state.files.length+' files attached. '+(count===state.files.length?'Document upload complete.':'Retry confirmed failures or check unknown status.');showToast(count===1&&state.files.length===1?'Document uploaded privately.':state.message);await refreshClosedW9();}
+ }finally{cdW9Saving=false;button.disabled=close.disabled=false;if(cdW9State===state)renderSavedClosedDocQueue();}
 }
 async function downloadClosedW9(dealId,fileId){
  try{
@@ -9916,6 +10141,7 @@ async function downloadClosedW9(dealId,fileId){
  }catch(e){showToast(e.message);}
 }
 
+function scrollCommissionTo(id){const el=document.getElementById(id);if(!el)return;if(el.tagName==='DETAILS')el.open=true;el.scrollIntoView({block:'start',behavior:'smooth'});}
 function viewAgent(agentId){
 const agent = cdData.agents.find(a=>a.id===agentId) || {name:'Agent'};
 const r = computeAgentYear(agentId, cdYear);
@@ -9949,14 +10175,14 @@ ${statBox('Fees paid', fmtMoney(t.fees + t.deskFees))}
 ${statBox('Take-home', fmtMoney(t.agentNet - t.deskFees), 'var(--marsh)')}
 </div>`;
 
-if(isBroker)html+='<section id="cd-edit-panel" hidden style="border:1px solid var(--line);border-radius:8px;background:white;padding:16px;margin:16px 0;"></section><section id="cd-w9-panel" hidden style="border:1px solid var(--line);border-radius:8px;background:white;padding:16px;margin:16px 0;"></section>';
-html += r.rows.length ? `<div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:12.5px;">
+const savedPanelsHtml=isBroker?'<section id="cd-edit-panel" hidden style="border:1px solid var(--line);border-radius:8px;background:white;padding:16px;margin:16px 0;"></section><section id="cd-w9-panel" hidden style="border:1px solid var(--line);border-radius:8px;background:white;padding:16px;margin:16px 0;"></section>':'';
+const savedDealsHtml = r.rows.length ? `<div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:12.5px;">
 <tr style="text-align:left; color:var(--driftwood); font-size:11px; text-transform:uppercase;">
 <th style="padding:6px 8px;">Property</th><th style="padding:6px 8px;">Closed</th><th style="padding:6px 8px;">Price</th>
 <th style="padding:6px 8px;">GCI</th><th style="padding:6px 8px;">Referral</th><th style="padding:6px 8px;">Team</th><th style="padding:6px 8px;">Brokerage</th>
 <th style="padding:6px 8px;">Fees</th><th style="padding:6px 8px;">Net</th>${isBroker?'<th></th>':''}</tr>
-${r.rows.map(d=>`<tr style="border-top:1px solid var(--line);">
-<td style="padding:8px;"><span style="cursor:pointer;text-decoration:underline dotted;" onclick="toggleDealDetail('${d.id}')" title="Show the full breakdown">${escapeHtml(d.address)}</span>${d.side==='both'?' <span class="agent-role-tag" style="background:var(--coral);color:#3A2A08;">\u2605 both sides</span>':d.side?` <span class="agent-role-tag">${d.side==='buy'?'buy':'list'} side</span>`:''}${d.coAgent?`<div style="font-size:11px;color:var(--driftwood);">w/ ${escapeHtml(d.coAgent)}${d.coBrokerage?' \u00b7 '+escapeHtml(d.coBrokerage):''}</div>`:''} ${isBroker?`<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;">${isYearClosed(Number(String(d.closeDate).slice(0,4)))?'':`<button type="button" class="btn-sm" data-deal-id="${escapeHtml(String(d.id))}" onclick="openClosedDealEditor(this.dataset.dealId)">Edit deal</button>`}<button type="button" class="btn-sm" data-deal-id="${escapeHtml(String(d.id))}" onclick="openClosedDealW9(this.dataset.dealId)">Transaction docs / W-9</button></div>`:''}</td>
+${r.rows.map(d=>`<tr id="cd-deal-row-${escapeHtml(String(d.id))}" style="border-top:1px solid var(--line);">
+<td style="padding:8px;"><span style="cursor:pointer;text-decoration:underline dotted;" onclick="toggleDealDetail('${d.id}')" title="Show the full breakdown">${escapeHtml(d.address)}</span>${d.side==='both'?' <span class="agent-role-tag" style="background:var(--coral);color:#3A2A08;">\u2605 both sides</span>':d.side?` <span class="agent-role-tag">${d.side==='buy'?'buy':'list'} side</span>`:''}${d.coAgent?`<div style="font-size:11px;color:var(--driftwood);">w/ ${escapeHtml(d.coAgent)}${d.coBrokerage?' \u00b7 '+escapeHtml(d.coBrokerage):''}</div>`:''} ${isBroker?`<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;">${isYearClosed(Number(String(d.closeDate).slice(0,4)))?'':`<button type="button" class="btn-sm" data-deal-id="${escapeHtml(String(d.id))}" onclick="openClosedDealEditor(this.dataset.dealId)">Edit deal</button>`}<button type="button" class="btn-sm" data-deal-id="${escapeHtml(String(d.id))}" data-doc-count-id="${escapeHtml(String(d.id))}" onclick="openClosedDealW9(this.dataset.dealId)">${escapeHtml(savedDealDocButtonLabel(d.id))}</button></div>`:''}</td>
 <td style="padding:8px;">${d.closeDate}</td>
 <td style="padding:8px;">${fmtMoney(d.price)}</td>
 <td style="padding:8px;">${fmtMoney(d.calc.gci)}</td>
@@ -9969,12 +10195,13 @@ ${isBroker?`<td style="padding:8px;">${isYearClosed(cdYear)?'<span title="Year c
 <tr id="dd-${d.id}" class="deal-detail" style="display:none;"><td colspan="${isBroker?9:8}">${dealDetailHtml(d)}</td></tr>`).join('')}
 </table></div>` : '<p style="font-size:12.5px; color:var(--driftwood);">No closed deals logged for this year yet.</p>';
 
+html += '<nav aria-label="Commission tasks" style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;"><button type="button" class="btn-sm primary" onclick="scrollCommissionTo(\'cd-log-deal\')">'+(isBroker?'Log a closed deal':'Submit a deal')+'</button><button type="button" class="btn-sm" onclick="scrollCommissionTo(\'cd-saved-deals\')">Saved deals</button><button type="button" class="btn-sm" onclick="scrollCommissionTo(\'cd-earnings-calculator\')">Earnings calculator</button></nav>';
 if(isBroker){
-html += renderWhatIf(agentId);
-gciEditedManually['cd'] = false; refEditedManually = false;
+gciEditedManually['cd'] = false; resetReferralCalculator('cd');
 setTimeout(()=>{ try{ pickSide(''); }catch(e){} }, 20);
-html += `<h4 style="margin:20px 0 8px; font-size:13px;">Log a closed deal (official)</h4>
-<div class="setup-grid">
+html += `<h4 id="cd-log-deal" style="margin:20px 0 8px; font-size:16px;">Log a closed deal (official)</h4>
+<div id="cd-new-state" style="margin-bottom:10px;"></div>
+<fieldset id="cd-new-fields" class="setup-grid" style="min-width:0;border:0;margin:0;padding:0;" onkeydown="preventClosedDealImplicitSave(event)" aria-label="New closed deal details">
 <div style="grid-column:1/-1;"><div class="field-label">Import a closed sale from MLS by address (optional)</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;"><input id="cd-address" placeholder="Street address, including unit if applicable" style="flex:1;min-width:180px;" oninput="editClosedDealAddress()"><button class="btn-sm" type="button" onclick="lookupClosedDeal()">Search closed listings</button></div><div id="cd-import-status" role="status" style="font-size:12px;line-height:1.45;padding:6px 0;"></div><div id="cd-import-results"></div></div>
 <input id="cd-price" type="number" placeholder="Sale price ($)" oninput="calcGci('cd')" onchange="calcGci('cd')">
 <input id="cd-date" type="date">
@@ -10031,15 +10258,13 @@ html += `<h4 style="margin:20px 0 8px; font-size:13px;">Log a closed deal (offic
 </select>
 <input id="cd-refpct" type="number" step="0.01" placeholder="25" oninput="calcReferral()" style="flex:1;">
 </div>
-<input id="cd-refamt" type="number" placeholder="Referral amount ($)" oninput="markRefEdited()">
+<input id="cd-refamt" type="number" step="0.01" min="0" placeholder="Referral amount ($)" oninput="markRefEdited()"><button id="cd-ref-auto" type="button" class="btn-sm" onclick="useReferralPercentage('cd')">Use percentage calculation</button>
 <input id="cd-refein" placeholder="Their EIN / Tax ID (from W-9)">
 <label id="cd-w9-wrap" style="display:flex;align-items:flex-start;gap:8px;font-size:12.5px;
   line-height:1.45;color:var(--driftwood);grid-column:1/-1;padding:8px 10px;
   background:#FBF6EA;border-left:3px solid #E6C381;border-radius:0 6px 6px 0;cursor:pointer">
   <input type="checkbox" id="cd-w9" style="margin-top:2px;flex:0 0 auto">
-  <span><strong>Is there a W-9 on file for them?</strong> A referral of $600 or more
-  generally needs a 1099-NEC, and the W-9 is where the EIN and the correct legal name
-  come from. Chasing it after the money moves is much harder.</span>
+  <span><strong>Is there a W-9 on file for them?</strong> Collect the signed W-9 regardless of the amount; the annual reporting threshold depends on payment year, aggregate payments and exceptions. The W-9 records the recipient's legal name and taxpayer ID.</span>
 </label>
 <input id="cd-refdate" type="date" title="Date paid or received">
 <input id="cd-refnotes" placeholder="Referral notes (agreement #, contact, terms)" style="grid-column:1/-1;">
@@ -10050,15 +10275,17 @@ html += `<h4 style="margin:20px 0 8px; font-size:13px;">Log a closed deal (offic
 <div class="field-label">Deal notes</div>
 <input id="cd-notes" placeholder="Anything worth remembering about this transaction">
 </div>
+</fieldset>
+<div class="setup-grid">
 ${newClosedDocQueueHtml(agentId)}
-<button id="cd-save-new" class="btn-sm primary" onclick="addClosedDeal('${agentId}')" style="grid-column:1/-1;">Save deal</button>
+<button id="cd-save-new" type="button" class="btn-sm primary" onclick="addClosedDeal('${agentId}')" style="grid-column:1/-1;">Save deal</button>
 </div>
 <p style="font-size:11.5px; color:var(--driftwood); margin-top:6px;">Splits and fees are calculated automatically from this agent's plan.</p>`;
 }else{
-html += renderWhatIf(agentId);
-html += `<h4 style="margin:20px 0 8px; font-size:13px;">Submit a deal for the broker to review</h4>
-<p style="font-size:12px; color:var(--driftwood); margin-bottom:10px;">If a closing is missing above, submit it here. It won't change any totals until the broker approves it.</p>
-<div class="setup-grid">
+gciEditedManually['sub']=false;resetReferralCalculator('sub');
+html += `<h4 id="cd-log-deal" style="margin:20px 0 8px; font-size:16px;">Submit a deal for the broker to review</h4>
+<p style="font-size:12px; color:var(--driftwood); margin-bottom:10px;">Submit a closing here before reviewing your saved records below. It won't change any totals until the broker approves it.</p>
+<div class="setup-grid" onkeydown="preventClosedDealImplicitSave(event)">
 <input id="sub-address" placeholder="Property address">
 <input id="sub-price" type="number" placeholder="Sale price ($)" oninput="calcGci('sub')" onchange="calcGci('sub')">
 <input id="sub-date" type="date">
@@ -10113,14 +10340,14 @@ html += `<h4 style="margin:20px 0 8px; font-size:13px;">Submit a deal for the br
 <option value="pct">% of gross</option><option value="flat">Flat fee</option></select>
 <input id="sub-refpct" type="number" step="0.01" placeholder="25" oninput="calcReferral('sub')" style="flex:1;">
 </div>
-<input id="sub-refamt" type="number" placeholder="Referral amount ($)" oninput="markRefEdited('sub')">
+<input id="sub-refamt" type="number" step="0.01" min="0" placeholder="Referral amount ($)" oninput="markRefEdited('sub')"><button id="sub-ref-auto" type="button" class="btn-sm" onclick="useReferralPercentage('sub')">Use percentage calculation</button>
 <input id="sub-refein" placeholder="Their EIN / Tax ID">
 <input id="sub-refdate" type="date">
 </div>
 <p id="sub-refnote" style="font-size:11.5px; color:var(--driftwood); margin:6px 0 0;"></p>
 </div>
 <input id="sub-note" placeholder="Note for the broker (optional)" style="grid-column:1/-1;">
-<button class="btn-sm primary" onclick="submitAgentDeal()" style="grid-column:1/-1;">Submit for review</button>
+<button type="button" class="btn-sm primary" onclick="submitAgentDeal()" style="grid-column:1/-1;">Submit for review</button>
 </div>`;
 const mine = cdData.subs.filter(x=>x.agentId===currentAgent.id);
 if(mine.length){
@@ -10131,6 +10358,8 @@ html += `<h4 style="margin:18px 0 8px; font-size:13px;">Your submissions</h4>` +
 </div></div>`).join('');
 }
 }
+html += `<h4 id="cd-saved-deals" style="margin:24px 0 8px;font-size:16px;">Saved closed deals</h4><button type="button" class="btn-sm" onclick="scrollCommissionTo('cd-log-deal')" style="margin-bottom:8px;">Back to log a deal</button>`+savedPanelsHtml+savedDealsHtml;
+html += `<details id="cd-earnings-calculator" style="margin-top:20px;border:1px solid var(--line);border-radius:8px;padding:12px;"><summary style="cursor:pointer;font-weight:600;">Earnings calculator (optional)</summary>${renderWhatIf(agentId)}</details>`;
 return html;
 }
 
@@ -10189,7 +10418,7 @@ if(btn) btn.textContent = isOpen ? 'Edit plan' : 'Close';
 
 async function savePlan(agentId){
 {const eff = (document.getElementById('pl-eff-'+agentId)||{}).value || '';
- const y = eff ? new Date(eff).getFullYear() : 0;
+ const y = taxCalendarYear(eff);
  if(y && isYearClosed(y)){ showToast(`${y} is closed \u2014 a plan can't start in a locked year.`); return; }}
 const v = id => (document.getElementById(id+agentId)||{}).value || '';
 const eff = v('pl-eff-');
@@ -10286,11 +10515,12 @@ if(el) el.value = '';
 const note = document.getElementById(prefix+'-note');
 if(note) note.value = '';
 gciEditedManually[prefix] = false;
+resetReferralCalculator(prefix);
 }
 
 async function addClosedDeal(agentId){
 if(!isAdminOrOwner())return;const job=cdNewDocJob(agentId);if(job.busy||job.savedId||job.attempt||cdImportBusy)return;
-{const y = new Date((document.getElementById('cd-date')||{}).value || '').getFullYear();
+{const y = taxCalendarYear((document.getElementById('cd-date')||{}).value || '');
  if(y && isYearClosed(y)){ showToast(`${y} is closed. Reopen the year to add deals to it.`); return; }}
 const address = document.getElementById('cd-address').value.trim();
 const price = document.getElementById('cd-price').value;
@@ -10312,8 +10542,7 @@ const refEin  = (document.getElementById('cd-refein')||{}).value || '';
 const refW9 = !!(document.getElementById('cd-w9')||{}).checked;
 if((parseFloat(refAmt) > 0 || refName.trim()) && !refW9){
   const go = confirm('No W-9 confirmed for this referral.\n\n'
-    + 'At $600 or more you will need one to file the 1099-NEC, and the EIN and legal '
-    + 'name both come off it.\n\nSave anyway and collect the W-9 later?');
+    + 'Collect the W-9 regardless of referral amount. Reporting depends on the actual annual payments, payment year and exceptions; confirm with your accountant.\n\nSave anyway and collect the W-9 later?');
   if(!go){
     const el = document.getElementById('cd-w9-wrap');
     if(el){ el.style.outline = '2px solid #B4232A'; el.scrollIntoView({behavior:'smooth', block:'center'}); }
@@ -11986,15 +12215,14 @@ function printCommissions(){
       `<table><thead><tr><th>Agent</th><th>Deals</th><th class="num">Volume</th>
         <th class="num">GCI</th><th class="num">Referrals</th>
         <th class="num">To brokerage</th><th class="num">Fees</th>
-        <th class="num">Paid to agent</th></tr></thead>
+        <th class="num">Calculated agent net</th></tr></thead>
         <tbody>${rows || '<tr><td colspan="9">No closed deals recorded.</td></tr>'}</tbody>
         <tfoot><tr><td colspan="2">Totals</td>
           <td class="num">${fmtMoney(sum.v)}</td><td class="num">${fmtMoney(sum.g)}</td>
           <td class="num">${fmtMoney(sum.rf)}</td><td class="num">${fmtMoney(sum.b)}</td>
           <td class="num">${fmtMoney(sum.f)}</td><td class="num">${fmtMoney(sum.n)}</td></tr></tfoot>
       </table>
-      <p style="margin-top:20px;font-size:12px;color:#5A6288;">For accounting use. "Paid to agent" is the
-      figure to reconcile against payments issued and to carry into each agent's 1099-NEC.</p>
+      <p style="margin-top:20px;font-size:12px;color:#5A6288;">Closing-year calculated amounts for review only. Reconcile actual payments and dates before determining any tax-reportable amount.</p>
       ${referralLedgerHtml(cdYear)}`);
     return;
   }
@@ -12031,131 +12259,89 @@ function printCommissions(){
        <div>Referral fees received: <strong>${fmtMoney(t.refIn)}</strong></div>
        <div>Paid to brokerage: <strong>${fmtMoney(t.brokerage)}</strong></div>
        <div>Fees (transaction, E&amp;O, franchise, desk): <strong>${fmtMoney(t.fees + t.deskFees)}</strong></div>
-       <div style="font-size:15px;margin-top:8px;">Net paid to agent: <strong>${fmtMoney(t.agentNet - t.deskFees)}</strong></div>
+       <div style="font-size:15px;margin-top:8px;">Calculated net estimate: <strong>${fmtMoney(t.agentNet - t.deskFees)}</strong></div>
      </div>
      <p style="margin-top:20px;font-size:12px;color:#5A6288;">This is a summary of earnings for your records.
      It is not a tax form. Your official 1099-NEC is issued separately by the brokerage.</p>`);
 }
 </script>
 <script>
-/* Referral fee: usually a percentage of the gross commission (25% is common),
-   sometimes a flat amount. Percentage auto-calculates from the gross. */
-function calcReferral(pfx){
-  pfx = pfx || 'cd';
-  const typeEl = document.getElementById(pfx+'-reftype');
-  const pctEl  = document.getElementById(pfx+'-refpct');
-  const amtEl  = document.getElementById(pfx+'-refamt');
-  const gciEl  = document.getElementById(pfx+'-gci');
-  if(!typeEl || !pctEl || !amtEl) return;
-  const isPct = typeEl.value === 'pct';
-  pctEl.style.display = isPct ? '' : 'none';
-  pctEl.placeholder = isPct ? '25' : '';
-  if(!isPct){ showRefNote(pfx); return; }
-  if(refEditedManually) { showRefNote(pfx); return; }
-  const gci = Number(gciEl && gciEl.value) || 0;
-  const pct = Number(pctEl.value) || 0;
-  amtEl.value = (gci > 0 && pct > 0) ? Math.round(gci * pct / 100 * 100) / 100 : '';
-  showRefNote(pfx);
+/* One calculator for new official, agent submission and edit forms.
+   Actual manual amounts are independent per form and never overwritten on open. */
+const referralOverrides=Object.create(null);
+function referralField(pfx,k){
+ const cde={type:'referralType',pct:'referralPct',amt:'referralAmount',gci:'gci',dir:'referralDirection',note:'refnote'};
+ const normal={type:'reftype',pct:'refpct',amt:'refamt',gci:'gci',dir:'refdir',note:'refnote'};
+ return document.getElementById(pfx+'-'+(pfx==='cde'?cde[k]:normal[k]));
 }
-function showRefNote(pfx){
-  pfx = pfx || 'cd';
-  const note = document.getElementById(pfx+'-refnote');
-  if(!note) return;
-  const gci = Number((document.getElementById(pfx+'-gci')||{}).value) || 0;
-  const amt = Number((document.getElementById(pfx+'-refamt')||{}).value) || 0;
-  if(!gci || !amt){ note.textContent = ''; return; }
-  const pct = (amt / gci * 100).toFixed(1);
-  const dir = (document.getElementById(pfx+'-refdir')||{}).value || '';
-  if(dir === 'in'){
-    note.textContent = `Referral fee received: ${fmtMoney(amt)}. Recorded as income \u2014 the gross is not reduced.`;
-  }else if(dir === 'out'){
-    note.textContent = `Referral paid ${fmtMoney(amt)} (${pct}% of gross) \u2014 ${fmtMoney(gci - amt)} left to split.`;
-  }else{
-    note.textContent = '';
-  }
+function referralAmountFromPercent(gross,percentage){
+ if(String(gross??'').trim()===''||String(percentage??'').trim()==='')return null;
+ const g=Number(gross),p=Number(percentage);
+ if(!Number.isFinite(g)||!Number.isFinite(p)||g<=0||p<=0||p>100)return null;
+ const cents=g*p;
+ if(!Number.isSafeInteger(Math.round(cents)))return null;
+ return Math.round(cents+Math.abs(cents)*Number.EPSILON)/100;
 }
-</script>
-<script>
-/* Referral fee: usually a percentage of the gross commission (25% is common),
-   sometimes a flat amount. Percentage auto-calculates from the gross. */
-let refEditedManually = false;
-function markRefEdited(pfx){
-  pfx = pfx || 'cd';
-  const el = document.getElementById(pfx+'-refamt');
-  refEditedManually = !!(el && String(el.value).trim() !== '');
-  if(!refEditedManually) calcReferral(pfx);
-  showRefNote(pfx);
+function resetReferralCalculator(pfx){referralOverrides[pfx]=false;}
+function initSavedReferralCalculator(d){
+ const actual=String(d.referralAmount??'').trim(),calc=referralAmountFromPercent(d.gci,d.referralPct);
+ referralOverrides.cde=!!actual&&(d.referralType!=='pct'||calc===null||Math.abs(Number(actual)-calc)>0.000001);
 }
-function calcReferral(pfx){
-  pfx = pfx || 'cd';
-  const typeEl = document.getElementById(pfx+'-reftype');
-  const pctEl  = document.getElementById(pfx+'-refpct');
-  const amtEl  = document.getElementById(pfx+'-refamt');
-  const gciEl  = document.getElementById(pfx+'-gci');
-  if(!typeEl || !pctEl || !amtEl) return;
-  const isPct = typeEl.value === 'pct';
-  pctEl.style.display = isPct ? '' : 'none';
-  pctEl.placeholder = isPct ? '25' : '';
-  if(!isPct){ showRefNote(pfx); return; }
-  if(refEditedManually) { showRefNote(pfx); return; }
-  const gci = Number(gciEl && gciEl.value) || 0;
-  const pct = Number(pctEl.value) || 0;
-  amtEl.value = (gci > 0 && pct > 0) ? Math.round(gci * pct / 100 * 100) / 100 : '';
-  showRefNote(pfx);
+function markRefEdited(pfx='cd'){
+ const amt=referralField(pfx,'amt');
+ referralOverrides[pfx]=!!(amt&&String(amt.value).trim()!=='');
+ if(!referralOverrides[pfx])calcReferral(pfx);else showRefNote(pfx);
 }
-function showRefNote(pfx){
-  pfx = pfx || 'cd';
-  const note = document.getElementById(pfx+'-refnote');
-  if(!note) return;
-  const gci = Number((document.getElementById(pfx+'-gci')||{}).value) || 0;
-  const amt = Number((document.getElementById(pfx+'-refamt')||{}).value) || 0;
-  if(!gci || !amt){ note.textContent = ''; return; }
-  const pct = (amt / gci * 100).toFixed(1);
-  const dir = (document.getElementById(pfx+'-refdir')||{}).value || '';
-  if(dir === 'in'){
-    note.textContent = `Referral fee received: ${fmtMoney(amt)}. Recorded as income \u2014 the gross is not reduced.`;
-  }else if(dir === 'out'){
-    note.textContent = `Referral paid ${fmtMoney(amt)} (${pct}% of gross) \u2014 ${fmtMoney(gci - amt)} left to split.`;
-  }else{
-    note.textContent = '';
-  }
+function useReferralPercentage(pfx='cd'){
+ const type=referralField(pfx,'type');if(!type||type.value!=='pct')return;
+ referralOverrides[pfx]=false;calcReferral(pfx);
+}
+function calcReferral(pfx='cd'){
+ const type=referralField(pfx,'type'),pct=referralField(pfx,'pct'),amt=referralField(pfx,'amt'),gci=referralField(pfx,'gci');
+ if(!type||!pct||!amt||!gci)return;
+ if(pfx!=='cde'){pct.style.display=type.value==='pct'?'':'none';pct.placeholder=type.value==='pct'?'25':'';}
+ if(type.value==='pct'&&!referralOverrides[pfx]){
+  const result=referralAmountFromPercent(gci.value,pct.value);
+  amt.value=result===null?'':result.toFixed(2);
+ }
+ showRefNote(pfx);
+}
+function showRefNote(pfx='cd'){
+ const note=referralField(pfx,'note');if(!note)return;
+ const gross=referralField(pfx,'gci')?.value,amount=referralField(pfx,'amt')?.value,type=referralField(pfx,'type')?.value,dir=referralField(pfx,'dir')?.value,g=Number(gross),a=Number(amount);
+ const auto=document.getElementById(pfx+'-ref-auto');if(auto)auto.disabled=type!=='pct';
+ const money=n=>Number(n).toLocaleString('en-US',{style:'currency',currency:'USD'});
+ const mode=type==='pct'&&referralOverrides[pfx]?'Manual amount retained. Clear the amount or choose Use percentage calculation to resume auto-fill. ':type==='flat'?'Flat fee: amount entered manually. ':'';
+ if(String(amount??'').trim()===''||!Number.isFinite(a)||a<0){note.textContent=mode||(type==='pct'?'Enter a valid percentage (greater than 0, up to 100) and gross commission to calculate.':'');return;}
+ if(dir==='in')note.textContent=mode+'Referral received: '+money(a)+'. Gross commission is not reduced.';
+ else if(dir==='out'&&Number.isFinite(g)&&g>0)note.textContent=mode+'Referral paid: '+money(a)+' — '+money(Math.max(0,g-a))+' left to split.'+(a>g?' Review amount greater than gross.':'');
+ else note.textContent=mode+'Referral amount: '+money(a)+(dir==='out'?'. Enter gross commission to preview split.':'. Choose paid or received.');
 }
 </script>
 <script>
 /* Referral ledger — who we paid, who paid us, and their tax ID. This is the
    trail your accountant needs when issuing or reconciling 1099s. */
 function referralLedgerHtml(year){
-  const rows = [];
-  (cdData.deals||[]).forEach(d => {
-    if(new Date(d.closeDate).getFullYear() !== year) return;
-    const amt = Number(d.referralAmount)||0;
-    if(!amt) return;
-    rows.push({
-      dir: d.referralDirection === 'in' ? 'Received' : 'Paid',
-      who: d.referralTo || '—', ein: d.referralEin || '—',
-      date: d.referralDate || d.closeDate, amt,
-      property: d.address || '', agent: d.agentName || '',
-      notes: d.referralNotes || '',
-    });
-  });
-  if(!rows.length) return '';
-  rows.sort((a,b) => new Date(a.date) - new Date(b.date));
-  const paid = rows.filter(r=>r.dir==='Paid').reduce((a,r)=>a+r.amt,0);
-  const recd = rows.filter(r=>r.dir==='Received').reduce((a,r)=>a+r.amt,0);
-  return `<h2 style="font-size:17px;margin:34px 0 0;">Referral ledger — ${year}</h2>
-    <table><thead><tr><th>Date</th><th>Direction</th><th>Brokerage / agent</th><th>EIN / Tax ID</th>
-      <th>Property</th><th>Our agent</th><th>Notes</th><th class="num">Amount</th></tr></thead>
-      <tbody>${rows.map(r=>`<tr><td>${r.date}</td><td>${r.dir}</td><td>${escapeHtml(r.who)}</td>
-        <td>${escapeHtml(r.ein)}</td><td>${escapeHtml(r.property)}</td><td>${escapeHtml(r.agent)}</td>
-        <td>${escapeHtml(r.notes)}</td><td class="num">${fmtMoney(r.amt)}</td></tr>`).join('')}</tbody>
-      <tfoot>
-        <tr><td colspan="7">Total referrals paid out</td><td class="num">${fmtMoney(paid)}</td></tr>
-        <tr><td colspan="7">Total referral fees received</td><td class="num">${fmtMoney(recd)}</td></tr>
-      </tfoot></table>
-    <p style="margin-top:12px;font-size:12px;color:#5A6288;">Referral fees paid to another brokerage or
-    unincorporated agent generally require a Form 1099-NEC if they total $600 or more in the year.
-    Confirm with your accountant.</p>`;
+ const rows=[],unassigned=[];
+ (cdData.deals||[]).forEach(d=>{
+  const amt=Number(d.referralAmount);
+  if((d.referralAmount==null||d.referralAmount===''||amt===0)&&!d.referralTo&&!d.referralDirection&&!d.referralDate&&!d.referralEin)return;
+  const recordedYear=taxCalendarYear(d.referralDate);
+  const row={dir:d.referralDirection==='in'?'Received':d.referralDirection==='out'?'Paid':'Direction unknown',who:d.referralTo||'Unknown',ein:d.referralEin||'',date:recordedYear===null?'Payment date unknown':d.referralDate,closing:d.closeDate||'Unknown',amt:Number.isFinite(amt)&&amt>=0&&d.referralAmount!==''&&d.referralAmount!=null?amt:null,property:d.address||'',agent:d.agentName||'',notes:d.referralNotes||''};
+  if(recordedYear===null)unassigned.push(row);else if(recordedYear===year)rows.push(row);
+ });
+ if(!rows.length&&!unassigned.length)return '';
+ rows.sort((a,b)=>a.date.localeCompare(b.date));
+ const sum=dir=>rows.filter(r=>r.dir===dir&&r.amt!==null).reduce((n,r)=>n+r.amt,0);
+ const table=entries=>`<table><thead><tr><th>Recorded payment date</th><th>Direction</th><th>Payee / recipient</th><th>TIN last four</th><th>Property / closing date</th><th>Agent</th><th>Notes</th><th class="num">Recorded amount</th></tr></thead><tbody>${entries.map(r=>`<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.dir)}</td><td>${escapeHtml(r.who)}</td><td>${r.ein?escapeHtml(String(r.ein).replace(/\D/g,'').slice(-4)):'Unknown'}</td><td>${escapeHtml(r.property)}<br>${escapeHtml(r.closing)}</td><td>${escapeHtml(r.agent)}</td><td>${escapeHtml(r.notes)}</td><td class="num">${r.amt===null?'Unknown':taxReviewMoney(r.amt)}</td></tr>`).join('')}</tbody></table>`;
+ return `<h2 style="font-size:17px;margin:34px 0 0;">Referral review — recorded payment year ${year}</h2>
+ <p>Recorded referral amounts with an explicit payment date in this year. These are not reconciled payments; confirm actual amounts, payee identity, entity classification and withholding. ${escapeHtml(taxNECThresholdText(year))}</p>
+ ${rows.length?table(rows):'<p>No referrals with a recorded payment date in this year.</p>'}
+ <p>Recorded paid out: ${taxReviewMoney(sum('Paid'))} · recorded received: ${taxReviewMoney(sum('Received'))}. Unknown amounts or directions are not included.</p>
+ ${unassigned.length?'<h3>Unassigned payment year — review all undated referrals</h3><p>No payment date was recorded or the date is invalid. These amounts are not included in payment-year totals; the closing date is only a reference.</p>'+table(unassigned):''}
+ <p>Aggregate eligible payments to each payee across the actual payment year, not per referral. Collect W-9 documentation and review withholding or other exceptions even below the general threshold.</p>`;
 }
+
 </script>
 <script>
 /* ---------- CRM section navigation ----------
@@ -14226,7 +14412,7 @@ function describeRole(){
 <script>
 function toggleDealDetail(id){
   const row = document.getElementById('dd-' + id);
-  if(row) row.style.display = row.style.display === 'none' ? 'table-row' : 'none';
+  if(row){row.style.display=row.style.display==='none'?'table-row':'none';if(row.style.display==='table-row'&&isAdminOrOwner())refreshSavedDealDocSummary(id,document.getElementById('cd-retained-'+id));}
 }
 
 /* The full working behind a deal — shown to the agent as well as the broker,
@@ -14261,7 +14447,7 @@ function dealDetailHtml(d){
       ${d.notes ? `<div class="dd-h" style="margin-top:12px;">Broker's notes</div><div class="dd-note">${escapeHtml(d.notes)}</div>` : ''}
       ${d.referralNotes ? `<div class="dd-note">${escapeHtml(d.referralNotes)}</div>` : ''}
     </div>
-  </div>`;
+  </div>${isAdminOrOwner()?'<div id="cd-retained-'+escapeHtml(String(d.id))+'" role="status" style="margin:8px 14px;">Open to load retained private documents.</div>':''}`;
 }
 </script>
 <script>
@@ -14418,150 +14604,48 @@ function computeAllForYear(year){
 </script>
 <script>
 /* ---------- year-end package ----------
-   One document covering everything an accountant asks for: what each agent was
-   paid (the 1099 figure), the referral ledger, and brokerage income. */
-/* ---------- 1099 worksheet ----------
-   Copy A of a 1099-NEC cannot lawfully be printed here: the IRS wants the
-   scannable red-ink original or an electronic filing, and a home-printed
-   substitute Copy A can draw a penalty. Copy B — the agent's copy — may be a
-   substitute if it follows IRS Publication 1179.
-
-   So this produces two things: the recipient copies, and a filing worksheet for
-   whoever actually submits. It is deliberately not called "print 1099s".      */
+   Closing-year estimates and recorded referral payment-date review; not filing data. */
+/* Review worksheet only. Closing-year calculated commissions do not establish
+   amounts actually paid, the calendar year of payment, entity classification,
+   withholding or Box 1. No recipient copies are generated from these estimates. */
 async function print1099Worksheet(){
-  const year = cdYear;
-  /* Must be the same figure the year-end package reports as "Net paid to agent",
-     or the broker hands the accountant two documents that disagree. That is
-     agentNet less desk fees. An earlier version of this looked for a field named
-     netToAgent, which does not exist, so nothing ever matched and it always said
-     there were no earnings. */
-  const nineNineNine = t => (t.agentNet || 0) - (t.deskFees || 0);
-
-  const per = (cdData.agents || [])
-    .map(a => ({ agent:a, r: computeAgentYear(a.id, year) }))
-    .filter(x => nineNineNine(x.r.totals) > 0);
-
-  if(!per.length){
-    showToast('No agent earnings recorded for ' + year + '. Check the year selector above.');
-    return;
-  }
-
-  let data = null;
-  try{
-    const res = await fetch('/api/tax/1099-data', {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ agentIds: per.map(x => x.agent.id) }),
-    });
-    const j = await res.json().catch(()=>({}));
-    if(!res.ok){ showToast(j.error || 'Could not load taxpayer details.'); return; }
-    data = j;
-  }catch(e){ showToast('Could not load taxpayer details.'); return; }
-
-  const byId = {};
-  (data.rows || []).forEach(r => { byId[r.agentId] = r; });
-
-  const THRESHOLD = 600;   // the usual 1099-NEC reporting floor
-  const rows = per.map(x => {
-    const hr = byId[x.agent.id] || { missing:['no file on record'] };
-    const amt = nineNineNine(x.r.totals);
-    return { name:x.agent.name, amt, hr, reportable: amt >= THRESHOLD };
-  }).sort((a,b) => b.amt - a.amt);
-
-  const incomplete = rows.filter(r => r.reportable && r.hr.missing && r.hr.missing.length);
-  const payer = data.payer || {};
-
-  const warn = incomplete.length ? `
-    <div style="border:2px solid #B4232A;padding:12px 14px;border-radius:6px;margin:18px 0">
-      <strong style="color:#B4232A">${incomplete.length} agent${incomplete.length===1?'':'s'} above
-      $${THRESHOLD} ${incomplete.length===1?'is':'are'} missing details you need before filing.</strong>
-      <ul style="margin:8px 0 0;padding-left:20px;font-size:13px">
-        ${incomplete.map(r => `<li>${escapeHtml(r.name)} \u2014 ${escapeHtml(r.hr.missing.join(', '))}</li>`).join('')}
-      </ul>
-      <div style="font-size:12px;color:#5A6288;margin-top:8px">
-        Fill these in under Agents \u2192 File.</div>
-    </div>` : '';
-
-  const payerBlock = `
-    <div style="border:1px solid #C9CDE4;padding:12px 14px;border-radius:6px;margin:14px 0">
-      <div style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#5A6288">Payer</div>
-      <div style="font-size:15px;margin-top:2px">${escapeHtml(payer.name || '')}</div>
-      <div style="font-size:13px;color:#5A6288">
-        ${escapeHtml(payer.tradeName || '')} \u00b7 ${escapeHtml(payer.phone || '')}<br>
-        Payer TIN: ${payer.ein
-          ? escapeHtml(payer.ein)
-          : '<span style="color:#B4232A">not set \u2014 add BROKERAGE_EIN in the hosting environment variables</span>'}
-      </div>
-    </div>`;
-
-  const worksheet = `
-    <h2 style="font-size:17px;margin:26px 0 6px">Filing worksheet \u2014 ${year}</h2>
-    <p style="font-size:12px;color:#5A6288;margin:0 0 10px">
-      Box 1, nonemployee compensation. Agents under $${THRESHOLD} are listed for completeness
-      and are usually not reportable \u2014 confirm with your accountant.</p>
-    <table><thead><tr>
-      <th>Recipient</th><th>TIN</th><th>Address</th><th class="num">Box 1</th><th>W-9</th>
-    </tr></thead><tbody>
-      ${rows.map(r => `<tr${r.reportable?'':' style="opacity:.55"'}>
-        <td>${escapeHtml(r.hr.legalName || r.name)}${
-          r.hr.entityName ? `<br><span style="font-size:11px;color:#5A6288">${escapeHtml(r.hr.entityName)}</span>` : ''}</td>
-        <td>${r.hr.tinFormatted ? escapeHtml(r.hr.tinFormatted) : '<span style="color:#B4232A">missing</span>'}</td>
-        <td style="font-size:12px">${
-          [r.hr.address1, r.hr.address2, [r.hr.city, r.hr.state, r.hr.zip].filter(Boolean).join(' ')]
-            .filter(Boolean).map(escapeHtml).join('<br>') || '<span style="color:#B4232A">missing</span>'}</td>
-        <td class="num">${fmtMoney(r.amt)}</td>
-        <td>${r.hr.w9OnFile ? 'yes' : '<span style="color:#B4232A">no</span>'}</td>
-      </tr>`).join('')}
-    </tbody></table>`;
-
-  const copies = rows.filter(r => r.reportable).map(r => `
-    <div style="page-break-before:always;border:1px solid #171F63;padding:22px;margin-top:20px">
-      <div style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#5A6288">
-        Recipient copy \u00b7 nonemployee compensation \u00b7 ${year}</div>
-      <h2 style="font-size:19px;margin:6px 0 14px">${escapeHtml(r.hr.legalName || r.name)}</h2>
-      <table style="width:100%"><tbody>
-        <tr><td style="width:38%">Payer</td><td>${escapeHtml(payer.name || '')}<br>
-          <span style="font-size:12px;color:#5A6288">${escapeHtml(payer.tradeName || '')}</span></td></tr>
-        <tr><td>Payer TIN</td><td>${escapeHtml(payer.ein || '\u2014')}</td></tr>
-        <tr><td>Recipient TIN</td><td>${escapeHtml(r.hr.tinFormatted || '\u2014')}</td></tr>
-        <tr><td>Recipient address</td><td>${
-          [r.hr.address1, r.hr.address2, [r.hr.city, r.hr.state, r.hr.zip].filter(Boolean).join(' ')]
-            .filter(Boolean).map(escapeHtml).join('<br>') || '\u2014'}</td></tr>
-        <tr><td><strong>Box 1 \u2014 nonemployee compensation</strong></td>
-            <td><strong>${fmtMoney(r.amt)}</strong></td></tr>
-      </tbody></table>
-      <p style="font-size:11.5px;color:#5A6288;margin-top:14px;line-height:1.5">
-        This is a summary of what ${escapeHtml(payer.tradeName || 'the brokerage')} paid you in ${year}.
-        Your official Form 1099-NEC is filed separately. Keep this for your records and give it to
-        whoever prepares your return.</p>
-    </div>`).join('');
-
-  printReport(`1099 worksheet ${year}`, `
-    <h1>1099 worksheet \u2014 ${year}</h1>
-    <div class="sub">${escapeHtml(payer.tradeName || '')} \u00b7 generated ${new Date().toLocaleDateString()}</div>
-    <div style="border:2px solid #171F63;border-radius:8px;padding:16px 18px;margin:6px 0 4px">
-      <div style="font-size:15px;font-weight:700;margin-bottom:8px">How to use this</div>
-      <ol style="margin:0;padding-left:20px;font-size:13px;line-height:1.75">
-        <li><strong>Check the warnings below.</strong> Anyone over $600 missing a taxpayer ID,
-            address or W-9 has to be filled in first \u2014 CRM &rarr; Agents &rarr; File.</li>
-        <li><strong>Give each agent their recipient copy.</strong> Those are the pages after
-            the worksheet, one per agent, already addressed.</li>
-        <li><strong>Send the worksheet to your accountant</strong> \u2014 or use the
-            "Email to accountant" button on the Taxes tab.</li>
-        <li><strong>They file Copy A with the IRS.</strong> That part cannot be printed here:
-            the IRS requires the official scannable red-ink form or electronic filing, and a
-            home-printed substitute Copy A can draw a penalty.</li>
-        <li>Both the recipient copy and the IRS filing are normally due
-            <strong>January 31</strong>. Confirm the current year's date.</li>
-      </ol>
-      <div style="font-size:12px;color:#5A6288;margin-top:10px;padding-top:9px;
-        border-top:1px solid #D8DBEC">
-        This document is a worksheet and a set of recipient copies. It is not a filed 1099.</div>
-    </div>
-    ${warn}
-    ${payerBlock}
-    ${worksheet}
-    ${copies}
-  `);
+ const year=cdYear;
+ const per=(cdData.agents||[]).map(a=>({agent:a,r:computeAgentYear(a.id,year)}));
+ if(!per.length){showToast('No agents available for review.');return;}
+ let data=null;
+ try{
+  const res=await fetch('/api/tax/1099-data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({agentIds:per.map(x=>x.agent.id)})});
+  const j=await res.json().catch(()=>({}));if(!res.ok){showToast(j.error||'Could not load taxpayer details.');return;}data=j;
+ }catch(e){showToast('Could not load taxpayer details.');return;}
+ const byId=Object.fromEntries((data.rows||[]).map(r=>[r.agentId,r])),payer=data.payer||{};
+ const rows=per.map(x=>{
+  const hr=byId[x.agent.id]||{missing:['no file on record']},amt=(x.r.totals.agentNet||0)-(x.r.totals.deskFees||0);
+  const review=taxNECReview({paymentYear:year,payments:null,verified:false,entityTreatment:null,backupWithholding:null});
+  return {name:x.agent.name,amt,hr,review};
+ }).sort((a,b)=>b.amt-a.amt);
+ const gaps=rows.filter(r=>r.hr.missing?.length);
+ const warn=gaps.length?'<div style="border:2px solid #B4232A;padding:12px 14px;border-radius:6px;margin:18px 0"><strong>Taxpayer-record gaps (all agents, regardless of estimated earnings)</strong><ul>'+gaps.map(r=>'<li>'+escapeHtml(r.name)+' — '+escapeHtml(r.hr.missing.join(', '))+'</li>').join('')+'</ul><p>Collect W-9 and resolve missing taxpayer details under Agents → File. Do not interpret these warnings as a filing determination.</p></div>':'';
+ printReport('1099 review worksheet '+year,`
+  <h1>1099 review worksheet — closing year ${year}</h1>
+  <div class="sub">${escapeHtml(payer.tradeName||'')} · generated ${new Date().toLocaleDateString()}</div>
+  <div style="border:2px solid #B4232A;padding:14px;border-radius:8px;margin:12px 0">
+   <strong style="color:#B4232A">NOT FILING-READY · ESTIMATES ONLY</strong>
+   <p>These are calculated closing-year commission amounts, not verified payments. The CRM has no reconciled agent payment-year totals, payment dates, payee entity classification or withholding information. The numbers below are not Box 1 and no recipient copies are generated.</p>
+   <p>${escapeHtml(taxNECThresholdText(year))} The threshold applies to actual aggregate eligible payments, not an individual closing or an estimate. Backup withholding can trigger reporting below the threshold. Entity and payment exceptions require review.</p>
+   <p>Reconcile actual payments by calendar year and payee against bank and settlement records, confirm tax treatment and withholding, and have your accountant determine reportable amounts before issuing forms. For later years confirm the IRS threshold.</p>
+   <p style="font-size:12px"><a href="https://www.irs.gov/businesses/small-businesses-self-employed/a-guide-to-information-returns">IRS information returns guide</a> · <a href="https://www.irs.gov/publications/p1099">IRS Publication 1099</a></p>
+  </div>
+  ${warn}
+  <h2>Brokerage closing-year estimates — ${year}</h2>
+  <p>All listed agents require review, even with zero estimated earnings. TINs shown only by last four digits; use verified W-9 records for tax preparation.</p>
+  <table><thead><tr><th>Payee / agent</th><th>TIN last four</th><th>Address</th><th class="num">Closing-year net estimate</th><th>W-9</th><th>Payment-year status</th></tr></thead><tbody>
+  ${rows.map(r=>`<tr><td>${escapeHtml(r.hr.legalName||r.name)}${r.hr.entityName?'<br>'+escapeHtml(r.hr.entityName):''}</td>
+   <td>${r.hr.tinLast4?escapeHtml(r.hr.tinLast4):'Missing'}</td><td>${[r.hr.address1,r.hr.address2,[r.hr.city,r.hr.state,r.hr.zip].filter(Boolean).join(' ')].filter(Boolean).map(escapeHtml).join('<br>')||'Missing'}</td>
+   <td class="num">${taxReviewMoney(r.amt)}</td><td>${r.hr.w9OnFile?'Yes':'Missing'}</td>
+   <td>${escapeHtml(r.review.reason)}<br>${escapeHtml(taxEstimateHint(r.amt,year))}</td></tr>`).join('')}
+  </tbody></table>
+  ${referralLedgerHtml(year)}
+ `);
 }
 
 function printYearEndPackage(){
@@ -14575,12 +14659,11 @@ function printYearEndPackage(){
 
   const compensation = `
     <h2 style="font-size:17px;margin:30px 0 0;">1. Agent compensation \u2014 ${year}</h2>
-    <p style="font-size:12px;color:#5A6288;margin:4px 0 0;">"Net paid to agent" is the figure to carry to each
-    agent's Form 1099-NEC. Confirm treatment with your accountant.</p>
+    <p style="font-size:12px;color:#5A6288;margin:4px 0 0;">Calculated closing-year net is an estimate, not reconciled cash payments or Box 1. Confirm actual payment dates, annual totals and tax treatment with your accountant.</p>
     <table><thead><tr>
       <th>Agent</th><th class="num">Closings</th><th class="num">Volume</th><th class="num">Gross comm.</th>
       <th class="num">Referrals out</th><th class="num">Brokerage split</th><th class="num">Fees</th>
-      <th class="num">Net paid to agent</th></tr></thead>
+      <th class="num">Calculated net estimate</th></tr></thead>
       <tbody>${per.map(x => `<tr>
         <td>${escapeHtml(x.agent.name)}</td>
         <td class="num">${x.r.rows.length}</td>
@@ -14627,13 +14710,13 @@ function printYearEndPackage(){
           <td class="num">${money(d.calc.brokerage)}</td>
           <td class="num">${money(d.calc.fees)}</td>
           <td class="num">${money(d.calc.agentNet)}</td></tr>`).join('')}</tbody>
-        <tfoot><tr><td colspan="8">Net paid to ${escapeHtml((x.agent.name||'').split(' ')[0])}</td>
+        <tfoot><tr><td colspan="8">Calculated net for ${escapeHtml((x.agent.name||'').split(' ')[0])}</td>
           <td class="num">${money(t.agentNet - t.deskFees)}</td></tr></tfoot></table>`;
   }).join('');
 
   printReport(`Year-end package \u2014 ${year}`,
     `<p style="font-size:12.5px;color:#5A6288;margin:0 0 6px;">
-       ${rec ? `Year closed ${new Date(rec.closedAt).toLocaleDateString()} by ${escapeHtml(rec.closedBy||'')}. Figures are final.`
+       ${rec ? `Year closed ${new Date(rec.closedAt).toLocaleDateString()} by ${escapeHtml(rec.closedBy||'')}. Closing ledger locked. Prior reports may need reconciliation if January 1 closings were previously assigned to the preceding year; stored locks and snapshots are unchanged. Actual payment reporting remains unverified.`
              : `<strong>${year} is still open</strong> \u2014 these figures may change until the year is closed out.`}
      </p>
      ${compensation}
@@ -14643,7 +14726,7 @@ function printYearEndPackage(){
      ${perAgentDetail}
      <p style="margin-top:26px;font-size:12px;color:#5A6288;">
        Prepared from the Avani &amp; Co. CRM. This is a summary for accounting use and is not a tax filing.
-       Referral fees of $600 or more generally require a Form 1099-NEC.</p>`);
+       Referral and agent payments require payment-year reconciliation and entity/withholding review before any tax reporting.</p>`);
 }
 </script>
 <script>
@@ -19372,8 +19455,7 @@ async function renderAgentTaxes(el){
   el.innerHTML = `
     <div class="card"><div style="padding:18px">
       <p style="margin:0 0 4px;font-size:14px;color:var(--driftwood);max-width:660px;line-height:1.55">
-        Your own figures for <strong>${year}</strong>, ready for whoever does your taxes.
-        Print them or send them straight across.</p>
+        Your closing-year estimates and recorded expenses for <strong>${year}</strong>, for accountant review. Actual payment amounts and dates must be reconciled before filing.</p>
 
       <div class="tx-cpa">
         <label style="display:block;font-size:11.5px;font-weight:600;letter-spacing:.04em;
@@ -19392,8 +19474,7 @@ async function renderAgentTaxes(el){
         <span class="ic">&#36;</span>
         <div style="flex:1">
           <div class="tt">My earnings statement</div>
-          <div class="dd">Every closing you were paid on in ${year} — gross commission,
-            splits, referrals, fees, and what actually reached you.</div>
+          <div class="dd">Recorded closings in ${year} — calculated commission, splits, referrals and fees. Not verified actual payments.</div>
           <div class="acts">
             <button class="btn-sm" onclick="printCommissions()">Print</button>
             <button class="btn-sm" onclick="emailTaxDoc('commissions')">Email to my accountant</button>
@@ -19404,10 +19485,8 @@ async function renderAgentTaxes(el){
       <div class="tx-doc">
         <span class="ic">&#9636;</span>
         <div style="flex:1">
-          <div class="tt">My 1099 summary</div>
-          <div class="dd">What the brokerage paid you in ${year}, laid out the way a
-            1099-NEC is. Your official form comes separately — this is the same
-            figure, ready for your accountant now.</div>
+          <div class="tt">My 1099 review summary</div>
+          <div class="dd">Calculated closing-year earnings only. Actual payment-year totals, dates, withholding and tax treatment must be verified before a 1099 is issued.</div>
           <div class="acts">
             <button class="btn-sm" onclick="printMy1099()">Print</button>
             <button class="btn-sm" onclick="emailTaxDoc('my1099')">Email to my accountant</button>
@@ -19439,10 +19518,9 @@ async function renderAgentTaxes(el){
       <h3 style="margin:0 0 8px;font-size:16px">What to expect</h3>
       <ul style="margin:0;padding-left:20px;font-size:13.5px;line-height:1.7;color:var(--driftwood)">
         <li>These are <strong>summaries for your records, not tax forms</strong>. Your
-            official <strong>Form 1099-NEC</strong> comes from the brokerage separately,
-            normally by <strong>January 31</strong>.</li>
+            official <strong>Form 1099-NEC</strong>, if required, is issued separately after reconciliation.</li>
         <li>Make sure the brokerage has your <strong>W-9, current address and taxpayer ID</strong>
-            on file, or your 1099 can't be issued. Ask the broker if you're not sure.</li>
+            on file regardless of calculated earnings. Ask the broker if you're not sure.</li>
         <li>As an independent contractor you're generally responsible for your own
             self-employment tax and any quarterly estimates — your accountant will tell
             you what applies to you.</li>
@@ -19459,8 +19537,7 @@ async function renderBrokerTaxes(el){
   el.innerHTML = `
     <div class="card"><div style="padding:18px">
       <p style="margin:0 0 4px;font-size:14px;color:var(--driftwood);max-width:660px;line-height:1.55">
-        Everything your accountant needs for <strong>${year}</strong>. Print it, or send it
-        straight across \u2014 each document goes as an attachment they can open and file.</p>
+        Closing-year records for accountant review for <strong>${year}</strong>. These are not filing-ready; reconcile actual payment amounts, dates and tax treatment first.</p>
 
       <div class="tx-cpa">
         <label style="display:block;font-size:11.5px;font-weight:600;letter-spacing:.04em;
@@ -19478,10 +19555,8 @@ async function renderBrokerTaxes(el){
       <div class="tx-doc">
         <span class="ic">&#9636;</span>
         <div style="flex:1">
-          <div class="tt">1099 worksheet</div>
-          <div class="dd">Recipient copies for each agent plus the figures for filing.
-            Flags anyone over $600 who's missing an address, taxpayer ID or W-9 before
-            it reaches your accountant.</div>
+          <div class="tt">1099 review worksheet</div>
+          <div class="dd">Review worksheet only, using the payment-year general threshold and highlighting missing taxpayer details. Actual payments, entity status and withholding are unverified. Recipient copies are not generated.</div>
           <div class="acts">
             <button class="btn-sm" onclick="print1099Worksheet()">Print</button>
             <button class="btn-sm" onclick="emailTaxDoc('1099')">Email to accountant</button>
@@ -19538,11 +19613,9 @@ async function renderBrokerTaxes(el){
     <div class="card" style="margin-top:14px"><div style="padding:18px">
       <h3 style="margin:0 0 8px;font-size:16px">Before you file</h3>
       <ol style="margin:0;padding-left:20px;font-size:13.5px;line-height:1.7;color:var(--driftwood)">
-        <li>Every agent paid $600 or more needs a <strong>W-9 on file</strong>, an address
-            and a taxpayer ID. Fill gaps under <strong>Agents &rarr; File</strong>.</li>
-        <li>Print the 1099 worksheet and check the red warnings at the top.</li>
-        <li>Give each agent their <strong>recipient copy</strong> \u2014 those are the pages
-            after the worksheet.</li>
+        <li>Collect <strong>W-9 documentation</strong>, verified address and taxpayer ID regardless of estimated earnings. Fill gaps under <strong>Agents &rarr; File</strong>.</li>
+        <li>Print the 1099 review worksheet and check the warnings at the top.</li>
+        <li>Reconcile actual aggregate eligible payments by payee and calendar year, entity classification and withholding. No recipient copies are generated from these estimates.</li>
         <li><strong>Copy A goes to the IRS on the official red-ink form or electronically.</strong>
             You cannot print that one here, and a home-printed substitute can draw a penalty.
             Your accountant or a filing service submits it.</li>
@@ -19554,8 +19627,7 @@ async function renderBrokerTaxes(el){
 
 /* The broker's accountant is a brokerage setting; an agent's is their own, and
    lives on their private record so nobody else sees it. */
-/* The agent's own recipient copy. Same figure as the broker's worksheet —
-   agentNet less desk fees — so the two documents cannot disagree. */
+/* Agent review summary: calculated net is not an actual payment total or recipient copy. */
 async function printMy1099(){
   const year = (typeof cdYear !== 'undefined' && cdYear) ? cdYear : new Date().getFullYear();
   const r0 = computeAgentYear(currentAgent.id, year);
@@ -19580,20 +19652,17 @@ async function printMy1099(){
       <strong style="color:#B4232A">The brokerage is missing your
       ${escapeHtml(rec.missing.join(', '))}.</strong>
       <div style="font-size:12.5px;margin-top:6px;color:#5A6288">
-        Your 1099 can't be issued without these. Send them to the broker before
-        January so your form isn't held up.</div>
+        Complete these records with the broker regardless of estimated earnings; actual reporting treatment still needs review.</div>
     </div>` : '';
 
-  printReport('My 1099 summary ' + year, `
-    <h1>1099 summary \u2014 ${year}</h1>
+  printReport('My 1099 review summary ' + year, `
+    <h1>1099 review summary — closing year ${year}</h1>
     <div class="sub">${escapeHtml(rec.legalName || currentAgent.name)}
       \u00b7 ${new Date().toLocaleDateString()}</div>
 
     <div style="background:#FBF6EA;border-left:3px solid #E6C381;padding:11px 13px;
       border-radius:0 6px 6px 0;font-size:12.5px;line-height:1.55">
-      <strong>This is a summary, not the form itself.</strong> Your official Form 1099-NEC
-      is issued by the brokerage, normally by January 31. The figure below is the one that
-      will appear in Box 1, so your accountant can start with it now.
+      <strong>This is a summary, not the form itself.</strong> This is not a recipient copy or filing-ready data. Your calculated closing-year earnings do not establish the payment year or actual amounts paid. Reconcile payment records, entity treatment and withholding with your accountant.
     </div>
     ${gaps}
 
@@ -19610,8 +19679,8 @@ async function printMy1099(){
           + ' <span style="font-size:11.5px;color:#5A6288">(full number held securely by the brokerage)</span>'
         : '<span style="color:#B4232A">not on file</span>'}</td></tr>
       <tr><td>Address</td><td>${addr || '<span style="color:#B4232A">not on file</span>'}</td></tr>
-      <tr><td style="font-size:15px"><strong>Box 1 \u2014 nonemployee compensation</strong></td>
-          <td style="font-size:15px"><strong>${fmtMoney(amount)}</strong></td></tr>
+      <tr><td style="font-size:15px"><strong>Closing-year calculated net (estimate only)</strong></td>
+          <td style="font-size:15px"><strong>${taxReviewMoney(amount)}</strong></td></tr>
     </tbody></table>
 
     <div class="totals" style="margin-top:20px">
@@ -19620,7 +19689,7 @@ async function printMy1099(){
         Referrals paid out: ${fmtMoney(r0.totals.refOut)}<br>
         Paid to brokerage: ${fmtMoney(r0.totals.brokerage)}<br>
         Fees (transaction, E&amp;O, franchise, desk): ${fmtMoney((r0.totals.fees||0) + (r0.totals.deskFees||0))}<br>
-        <strong style="color:#171F63">Net paid to you: ${fmtMoney(amount)}</strong>
+        <strong style="color:#171F63">Calculated net estimate: ${taxReviewMoney(amount)}</strong>
       </div>
     </div>
 
@@ -19876,7 +19945,7 @@ async function emailTaxDoc(which){
     + `\n\nTo keep a PDF, print this email and choose Save as PDF.`
     + (files.some(f => f.label.indexOf('1099') >= 0)
         ? `\n\nNote on the 1099: Copy A must be filed on the official scannable form or `
-        + `electronically. What's here is the worksheet and the recipient copies.` : '');
+        + `electronically. What is attached is an estimate for review only, not verified payments or recipient copies.` : '');
 
   try{
     const r = await fetch('/api/marketing/email', {
@@ -19900,9 +19969,9 @@ async function emailTaxDoc(which){
 /* Runs a report with capture on, so the same code that prints also produces the
    attachment. */
 async function buildTaxDoc(which, year){
-  const LABEL = { '1099':'1099 worksheet', yearend:'Year-end package',
+  const LABEL = { '1099':'1099 review worksheet', yearend:'Year-end package',
                   commissions:'Earnings statement', expenses:'Expense report',
-                  my1099:'1099 summary' };
+                  my1099:'1099 review summary' };
   // Belt and braces: the brokerage-wide documents are broker-only in the interface,
   // and the 1099 route is broker-only on the server. This makes sure a stray call
   // can't produce one either.
@@ -32325,6 +32394,7 @@ async function ltPanelInner(id){
        l.lastTouchHow ? `<span style="font-size:11px;color:var(--driftwood);margin-left:7px">${escapeHtml(l.lastTouchHow)}</span>` : ''}</div>
      ${crmContactButtons(l)}
      ${crmInteractionHtml(l)}
+     <section class="crm-contact-alerts" aria-label="Communication timeline"><div class="ca-communications"></div></section>
      ${wait ? `<div class="lt-alert">Nobody has spoken to them · ${wait.replace(/<[^>]*>/g,'')}</div>` : ''}
      ${l.doNotContact||l.unsubscribed ? `<div class="lt-alert" role="status"><b>${l.doNotContact?'Do not contact':'Email unsubscribed'}</b>${l.unsubscribedAt?' · '+escapeHtml(crmAlertDate(l.unsubscribedAt)):''}<br>${l.doNotContact?'Outreach is restricted.':'Automated marketing and listing emails are suppressed. Do not reset without renewed consent.'}</div>` : ''}
 
@@ -32402,6 +32472,7 @@ async function ltPanelInner(id){
          onclick="deleteLead('${l.id}')">Delete this lead</button>
      </div>`;
 
+  crmLoadCommunications(host.querySelector(".ca-communications"),String(l.id));
   crmLoadLeadAlerts(host.querySelector(".ca-content"),String(l.id));
   ltFillSequences(l);
 

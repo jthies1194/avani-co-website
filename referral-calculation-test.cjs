@@ -1,0 +1,30 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const html=fs.readFileSync('public/index.html','utf8'),slice=(a,b)=>html.slice(html.indexOf(a),html.indexOf(b,html.indexOf(a)));
+const nodes=new Map(),el=id=>{if(!nodes.has(id))nodes.set(id,{value:'',style:{},textContent:'',innerHTML:'',scrollIntoView(){},replaceChildren(){},appendChild(){}});return nodes.get(id);};
+const ctx={currentAgent:{id:'broker'},document:{getElementById:el,querySelectorAll:()=>[],createElement:()=>({append(){},textContent:''})},fetch:async()=>({ok:false,json:async()=>({error:'Synthetic offline'})}),escapeHtml:String,fmtMoney:n=>'$'+n,isAdminOrOwner:()=>true,cdData:{agents:[],deals:[],subs:[]},gciEditedManually:{},confirm:()=>true,Date,planFor:()=>({splitPct:80,teamSplitPct:0,transactionFee:0,eoFee:0,franchisePct:0,capAmount:0,deskFeeMonthly:0}),capContribution:()=>0};
+vm.createContext(ctx);
+vm.runInContext(slice('const referralOverrides=','</script>')+slice('let gciEditedManually = {};','async function addClosedDeal(agentId){')+slice('function computeDeal(deal, plan, ytdPaid){','async function loadClosedDeals(){')+slice('let cdEditRequest=','async function openClosedDealEditor(id){'),ctx);
+function form(pfx,gci,pct,dir='out',type='pct'){
+ const edit=pfx==='cde';
+ el(pfx+'-gci').value=gci;el(pfx+'-'+(edit?'referralPct':'refpct')).value=pct;el(pfx+'-'+(edit?'referralDirection':'refdir')).value=dir;el(pfx+'-'+(edit?'referralType':'reftype')).value=type;el(pfx+'-'+(edit?'referralAmount':'refamt')).value='';
+ ctx.resetReferralCalculator(pfx);
+}
+const a=pfx=>el(pfx+'-'+(pfx==='cde'?'referralAmount':'refamt'));
+form('cd','10000','25');ctx.calcReferral('cd');assert.equal(a('cd').value,'2500.00');assert.match(el('cd-refnote').textContent,/\$7,500.00 left to split/);
+el('cd-gci').value='11250';ctx.markGciEdited('cd');assert.equal(a('cd').value,'2812.50');
+el('cd-refdir').value='in';ctx.calcReferral('cd');assert.match(el('cd-refnote').textContent,/\$2,812.50.*not reduced/);
+a('cd').value='111';ctx.markRefEdited('cd');el('cd-refpct').value='30';ctx.calcReferral('cd');assert.equal(a('cd').value,'111');assert.match(el('cd-refnote').textContent,/Manual amount retained/);
+form('sub','10000','25');ctx.calcReferral('sub');assert.equal(a('sub').value,'2500.00');assert.equal(a('cd').value,'111');a('cd').value='';ctx.markRefEdited('cd');assert.equal(a('cd').value,'3375.00');
+el('cd-refpct').value='';ctx.calcReferral('cd');assert.equal(a('cd').value,'');el('cd-refpct').value='0';ctx.calcReferral('cd');assert.equal(a('cd').value,'');el('cd-refpct').value='-1';ctx.calcReferral('cd');assert.equal(a('cd').value,'');
+el('cd-refpct').value='25';el('cd-gci').value='';ctx.calcReferral('cd');assert.equal(a('cd').value,'');
+form('cd','10000','25','out','flat');a('cd').value='600';ctx.markRefEdited('cd');el('cd-gci').value='11250';ctx.calcReferral('cd');assert.equal(a('cd').value,'600');el('cd-reftype').value='pct';ctx.useReferralPercentage('cd');assert.equal(a('cd').value,'2812.50');
+const saved={id:'d',agentId:'a',gci:10000,referralPct:25,referralType:'pct',referralDirection:'out',referralAmount:2500,closeDate:'2026-12-01',price:500000};
+form('cde','10000','25');a('cde').value='2500';ctx.renderClosedDealEditor({deal:saved,version:'v'});assert.equal(a('cde').value,'2500');assert.match(el('cd-edit-panel').innerHTML,/oninput="calcReferral\('cde'\)" id="cde-gci"/);
+el('cde-gci').value='11250';ctx.calcReferral('cde');assert.equal(a('cde').value,'2812.50');assert.equal(saved.referralAmount,2500);assert.equal(saved.gci,10000);
+const before=ctx.computeDeal(saved,ctx.planFor(),0),draft=ctx.computeDeal({...saved,gci:11250,referralAmount:Number(a('cde').value)},ctx.planFor(),0);assert.equal(before.refOut,2500);assert.equal(draft.refOut,2812.5);assert.equal(draft.agentNet,6750);
+ctx.renderClosedDealEditor({deal:{...saved,referralAmount:600},version:'v'});a('cde').value='600';el('cde-referralPct').value='20';ctx.calcReferral('cde');assert.equal(a('cde').value,'600');ctx.useReferralPercentage('cde');assert.equal(a('cde').value,'2250.00');
+assert.match(html,/id="cd-refpct"[^>]+oninput="calcReferral\(\)"/);assert.match(html,/id="sub-refpct"[^>]+oninput="calcReferral\('sub'\)"/);
+assert.equal((html.match(/function calcReferral\(/g)||[]).length,1);assert.equal(ctx.referralAmountFromPercent('11250','25'),2812.5);
+assert.equal(ctx.referralAmountFromPercent('10000',''),null);assert.equal(ctx.referralAmountFromPercent('10000','0'),null);
+console.log('PASS: new, agent, existing edit actual event wiring, cents, GCI changes, paid/received note, blank/0/invalid, flat/manual override, saved value unchanged until explicit save; synthetic report calculation.');

@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v282';
+const SERVER_VERSION = 'v283';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -592,7 +592,7 @@ function publicReadAllowed(key) {
 }
 
 function protectedKvKey(key) {
-  return /^(session|clientSession|clientReset|agentHR|trackerTok|ohTok|ssTok|doc|dripDispatch|prospectPrefs|growthSub|growthDispatch|growthControl|growthGuide):/i.test(String(key || ''));
+  return /^(session|clientSession|clientReset|agentHR|trackerTok|ohTok|ssTok|doc|dripDispatch|prospectPrefs|growthSub|growthDispatch|growthControl|growthGuide|contactMail):/i.test(String(key || ''));
 }
 function adminBlocked(key) {
   const k = String(key || '');
@@ -4866,6 +4866,13 @@ app.get('/api/listing-photo', async (req, res) => {
 // platform blocks outbound SMTP entirely (ports 465 and 587 both refused
 // the connection). Resend sends over regular HTTPS instead, which works
 // fine here — same as our Supabase and Anthropic API calls.
+const contactCommunications=require('./contact-communications');
+const contactMailDb={
+ insert:async(key,value)=>{if(!supabase)return false;const {error}=await supabase.from(KV_TABLE).insert({key,value,updated_at:new Date().toISOString()});return !error;},
+ write:async(key,value)=>setSetting(key,value)
+};
+async function contactMailBegin(meta,to,subject){return contactCommunications.begin(meta,to,subject,contactMailDb);}
+async function contactMailFinish(records,result,outcome){return contactCommunications.finish(records,result,outcome,contactMailDb);}
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
 const RESEND_FROM = `${BROKERAGE_NAME} <notify@mail.bamacoast.com>`;
 /* Broadcasts go out from a separate subdomain so newsletter volume can never
@@ -4878,11 +4885,13 @@ const MARKETING_READY = !!process.env.RESEND_MARKETING_FROM;
 let mailer = null;
 if (RESEND_API_KEY) {
   mailer = {
-    sendMail: async ({ to, subject, text, html, marketing, idempotencyKey }) => {
+    sendMail: async ({ to, subject, text, html, marketing, idempotencyKey, communication }) => {
       const from = marketing && MARKETING_READY ? RESEND_MARKETING_FROM : RESEND_FROM;
       // Optional for new saved-search dispatches only. Existing callers retain
       // their existing request; old ambiguous claims are never retried.
       if(idempotencyKey!==undefined&&!(typeof idempotencyKey==='string'&&/^growthDispatch:search-v2:[a-f0-9]{64}$/.test(idempotencyKey)))throw Error('Invalid listing-alert idempotency key.');
+      const track=communication?await contactMailBegin(communication,to,subject):[];
+      let completed=false;try{
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
@@ -4896,9 +4905,11 @@ if (RESEND_API_KEY) {
       });
       if (!res.ok) {
         const errText = await res.text().catch(() => '');
+        if(track.length)await contactMailFinish(track,null,res.status>=400&&res.status<500?'rejected':'unknown');completed=true;
         throw new Error(`Resend API error ${res.status}: ${errText.slice(0, 300)}`);
       }
-      return res.json();
+      const result=await res.json();if(track.length)await contactMailFinish(track,result,'success');completed=true;return result;
+      }catch(e){if(track.length&&!completed)await contactMailFinish(track,null,'unknown');throw e;}
     },
   };
 } else {
@@ -4944,6 +4955,7 @@ app.post('/api/client/signup', async (req, res) => {
     if (mailer) {
       const first = String(name || '').trim().split(/\s+/)[0] || 'there';
       mailer.sendMail({
+        communication:{kind:'account-welcome',summary:'Website account welcome.'},
         to: normalizedEmail,
         subject: `Welcome to ${BROKERAGE_NAME}`,
         text: `Hi ${first},
@@ -5146,16 +5158,12 @@ app.post('/api/agent/:id/hr', async (req, res) => {
   res.json({ ok: true, hr: hrPublic(rec) });
 });
 
-/* ---------- 1099 data ----------
-   The only route that decrypts a taxpayer ID, and only for the broker.
-
-   IMPORTANT, and the reason this is called a worksheet: you cannot lawfully
-   print your own Copy A of a Form 1099-NEC. The IRS requires the scannable
-   red-ink original or electronic filing, and a printed substitute Copy A can
-   draw a penalty. Copy B — the agent's copy — may be a substitute if it follows
-   IRS Publication 1179. So this produces the recipient copy and the figures for
-   filing; the filing itself goes through your accountant or a filing service. */
+/* ---------- 1099 review data ----------
+   Broker-only taxpayer-record readiness. The ledger calculates earnings by
+   closing year, not verified cash payments; no recipient copies are generated.
+   Only last four digits of TIN are returned to the review worksheet. */
 app.post('/api/tax/1099-data', async (req, res) => {
+  res.set('Cache-Control','private, no-store');
   const sess = await requireSession(req, res); if (!sess) return;
   if (sess.role !== 'broker') {
     console.warn(`[security] ${sess.agentId} (${sess.role}) blocked from 1099 data`);
@@ -5183,11 +5191,7 @@ app.post('/api/tax/1099-data', async (req, res) => {
       address1: hr.address1 || '', address2: hr.address2 || '',
       city: hr.city || '', state: hr.state || '', zip: hr.zip || '',
       tinType: hr.tinType || '',
-      tin: tin || '',
-      tinFormatted: tin
-        ? (hr.tinType === 'EIN' ? tin.slice(0,2) + '-' + tin.slice(2)
-                                : tin.slice(0,3) + '-' + tin.slice(3,5) + '-' + tin.slice(5))
-        : '',
+      tinLast4: tin ? tin.slice(-4) : '',
       w9OnFile: !!hr.w9OnFile, w9Date: hr.w9Date || '',
       missing: [
         hr.legalName ? null : 'legal name',
@@ -5206,16 +5210,16 @@ app.post('/api/tax/1099-data', async (req, res) => {
       phone: BROKERAGE_PHONE,
       ein: process.env.BROKERAGE_EIN || '',
     },
-    note: 'Copy A must be filed on the official scannable form or electronically. '
-        + 'This worksheet is for the recipient copy and for your accountant.',
+    note: 'Accountant review only. Actual payment amounts, dates, entity treatment and withholding are not verified; no recipient copy is generated.',
   });
 });
 
-/* An agent's own 1099 details, for their own recipient copy. Deliberately does
+/* An agent's own taxpayer-record review details. Deliberately does
    NOT decrypt the taxpayer ID — they already know their own number, their
    accountant will have it, and sending it back to a browser adds risk for no
    gain. Last four is enough to confirm the right record. */
 app.get('/api/tax/my-1099', async (req, res) => {
+  res.set('Cache-Control','private, no-store');
   const sess = await requireSession(req, res); if (!sess) return;
 
   /* "View as" changes who the browser is showing, but the session is still the
@@ -5508,6 +5512,7 @@ app.post('/api/tracker/:id/notify', async (req, res) => {
 
   try {
     await mailer.sendMail({
+      communication:{kind:'transaction-update',summary:'Transaction progress milestone notification.'},
       to: recipients,
       subject: `${headline}${pending.length === 1 && t.address ? ' — ' + t.address : ''}`,
       text: `Hi ${first},\n\n`
@@ -7119,6 +7124,7 @@ app.post('/api/broadcast', async (req, res) => {
       const unsub = `${origin}/unsub/${lead.id}.${unsubToken(lead.id)}`;
       try {
         await mailer.sendMail({
+          communication:{kind:'broadcast',leadId:lead.id,templateId:bid,summary:'Article or marketing email: '+arts.map(a=>a.title).join('; ')},
           to: lead.email,
           marketing: true,
           subject,
@@ -7471,7 +7477,7 @@ async function searchRecProceed(row,rec,day,dropDay){
  if(!await stillAllowed()){await setSetting(claim,{...meta,state:'needsReview',at:new Date().toISOString()});return 0;}
  let providerEmailId;
  try{
-  const info=await mailer.sendMail({idempotencyKey:claim,to:rec.email,subject:someClose?'Homes to consider for your saved search':initial?'Available homes matching your saved search':'New homes matching your saved search',html,text});
+  const info=await mailer.sendMail({communication:{kind:'listing-alert',leadId:rec.leadId,dispatchRef:claim,items:meta.items,summary:'Saved-search listing options.'},idempotencyKey:claim,to:rec.email,subject:someClose?'Homes to consider for your saved search':initial?'Available homes matching your saved search':'New homes matching your saved search',html,text});
   // The HTTP Resend adapter above throws non-2xx responses and returns the
   // successful JSON receipt, not the old SMTP transport's accepted array.
   if(typeof info?.id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(info.id)||info.id==='00000000-0000-0000-0000-000000000000'||info.error)throw Error('Provider acceptance not confirmed.');
@@ -7535,7 +7541,7 @@ async function searchAlertPass({keyFilter,origin,why}){
      const claim='growthDispatch:search:'+sig,prior=await getSetting(claim);
      if(prior?.state==='needsReview'||prior?.state==='claimed')throw Error('Previous alert delivery needs review.');
      if(prior?.state!=='accepted'){
-      if(!await growthDelivery(claim,()=>mailer.sendMail({to:rec.email,subject:reductions.length?'Your matching homes: new listings or price reductions':'New homes matching your saved search',html,text:body})))throw Error('Alert delivery not confirmed.');
+      if(!await growthDelivery(claim,()=>mailer.sendMail({communication:{kind:'listing-alert',leadId:rec.leadId,dispatchRef:claim,items:current.map(r=>({key:String(r.ListingKey),price:Number(r.ListPrice),drop:reductions.some(x=>x.ListingKey===r.ListingKey)})),summary:'Saved-search listing options.'},to:rec.email,subject:reductions.length?'Your matching homes: new listings or price reductions':'New homes matching your saved search',html,text:body})))throw Error('Alert delivery not confirmed.');
       feeds++;
      }
     }
@@ -7790,6 +7796,7 @@ app.post('/api/oh/:token/signin', async (req, res) => {
       const first = String(name).trim().split(/\s+/)[0] || 'there';
       const link = `${origin}/?ohf=${token}.${visitor.id}`;
       mailer.sendMail({
+        communication:{kind:'open-house-feedback',summary:'Open house thank-you and feedback request.'},
         to: visitor.email,
         subject: `Thanks for coming by${rec.address ? ' — ' + rec.address : ''}`,
         text: [
@@ -7832,6 +7839,7 @@ app.post('/api/openhouse/:id/feedback', async (req, res) => {
     const link = `${origin}/?ohf=${rec.token}.${v.id}`;
     try {
       await mailer.sendMail({
+        communication:{kind:'open-house-feedback',summary:'Open house thank-you and feedback request.'},
         to: v.email,
         subject: `Thanks for coming by${rec.address ? ' — ' + rec.address : ''}`,
         text: `Hi ${String(v.name).split(' ')[0]},\n\n`
@@ -9749,6 +9757,7 @@ async function dripSweepOnce() {
           }
           try {
             await mailer.sendMail({
+              communication:{kind:'follow-up',leadId:lead.id,templateId:step.id,dispatchRef:dispatchKey,summary:'Automated follow-up campaign email.'},
               /* ⚠ marketing:true, or this goes out from the TRANSACTIONAL sender -
                  the same address password resets and claim alerts use. Automated
                  follow-up burning that domain's reputation is how the mail that HAS
@@ -10574,6 +10583,32 @@ crmContactActions.install({app,requireSession,contact:crmContactRecord,searches:
  }
 });
 
+
+app.get('/api/crm/lead/:id/communications',async(req,res)=>{
+ const sess=await requireSession(req,res);if(!sess)return;
+ if(!['broker','agent'].includes(sess.role))return res.status(403).json({error:'Not permitted.'});
+ try{
+  const row=await crmContactRecord(sess,req.params.id);if(!row)return res.status(404).json({error:'Contact not available.'});
+  const lead=row.value,recipient=String(lead.email||'').trim().toLowerCase(),hash=contactCommunications.keyOf(recipient),ledger=[],claims=[],newsletter=[];
+  // Explicitly-linked events are scoped to this lead; email-only historical events
+  // are included only when the mailbox belongs to exactly one contact.
+  const unique=!!recipient&&(await crmLeadRows({role:'broker'})).filter(x=>String(x.email||'').trim().toLowerCase()===recipient).length===1;
+  if(recipient)for(let offset=0;offset<2000;offset+=100){
+   const {data,error}=await supabase.from(KV_TABLE).select('key,value').like('key','contactMail:'+hash+':%').order('updated_at',{ascending:false}).order('key').range(offset,offset+99);
+   if(error)throw Error('Communication ledger unavailable.');ledger.push(...(data||[]));if((data||[]).length<100)break;
+  }
+  const searches=(await crmActionSearches(sess,lead)).filter(x=>crmContactActions.matching(lead,x)&&(x.value.leadId===lead.id||unique));
+  for(const x of searches){const k=crmContactActions.slot(x.key,x.value),receipt=await searchRecRead(k);if(receipt)claims.push({key:k,value:receipt});}
+  if(unique&&recipient){
+   const {data,error}=await supabase.from(KV_TABLE).select('key,value').like('key','growthDispatch:newsletter:%:'+hash).order('key',{ascending:false}).range(0,99);
+   if(error)throw Error('Newsletter receipt data unavailable.');newsletter.push(...(data||[]));
+  }
+  const fresh=await crmContactRecord(sess,req.params.id);if(!fresh||String(fresh.value.email||'').trim().toLowerCase()!==recipient)return res.status(409).json({error:'Contact changed; refresh.'});
+  const events=contactCommunications.build(fresh.value,ledger,searches,claims,newsletter,unique);
+  res.set('Cache-Control','no-store');res.json({ok:true,events,partial:true,ledgerCapped:ledger.length>=2000,sharedEmail:!unique&&!!recipient,notice:'Historical CRM records are incomplete. Provider acceptance is not proof of inbox delivery. Calls, texts and external mail apps are only shown if explicitly logged.'});
+ }catch(e){res.status(503).json({error:'Could not verify communications. Please retry; an unavailable history is not an empty history.'});}
+});
+
 /* Daily growth drafts: approved Baldwin public IDX only, no outbound sends.
    Keep only public listing IDs in short-lived memory; existing list pages re-read MLS. */
 function growthIsNewBuild(r){
@@ -10913,7 +10948,7 @@ app.post('/api/growth/subscribe',async(req,res)=>{
   // Atomic first reservation so simultaneous requests cannot trigger multiple messages.
   if(!prior){const {error}=await supabase.from(KV_TABLE).insert({key,value:next});if(error)return res.json({ok:true});}
   else if(!await setSetting(key,next))return res.status(503).json({error:'Could not save request.'});
-  try{await mailer.sendMail({to:email,marketing:true,subject:'Confirm your BamaCoast weekly updates',text:'You requested weekly BamaCoast updates. Confirm here: '+confirmUrl+'\n\nIf you did not request this, ignore this message.\n'+BROKERAGE_NAME+'\n'+BROKERAGE_ADDRESS+'\n'+GROWTH_ACCURACY});}
+  try{await mailer.sendMail({communication:{kind:'newsletter-confirm',summary:'Email permission confirmation; private confirmation link not retained.'},to:email,marketing:true,subject:'Confirm your BamaCoast weekly updates',text:'You requested weekly BamaCoast updates. Confirm here: '+confirmUrl+'\n\nIf you did not request this, ignore this message.\n'+BROKERAGE_NAME+'\n'+BROKERAGE_ADDRESS+'\n'+GROWTH_ACCURACY});}
   catch(e){return res.status(503).json({error:'Confirmation could not be sent. Please try again tomorrow.'});}
   res.json({ok:true});
  }catch(e){res.status(503).json({error:'Updates temporarily unavailable.'});}
@@ -10970,7 +11005,7 @@ async function growthNewsletter(day,broker){
   if(!growthValidateEmail(body))continue;
   if(!(await growthControl()).newsletter||await siteIsPrivate())break;
   const latest=await getSetting(row.key);if(latest?.state!=='confirmed'||latest.token!==sub.token||latest.email!==sub.email)continue;
-  await growthDelivery(key,()=>mailer.sendMail({marketing:true,to:sub.email,subject:'Your weekly BamaCoast update',text:body}));
+  await growthDelivery(key,()=>mailer.sendMail({communication:{kind:'newsletter',dispatchRef:key,summary:'Weekly market and community update: '+label},marketing:true,to:sub.email,subject:'Your weekly BamaCoast update',text:body}));
  }
 }
 /* Broker-only engagement summaries, separate from publishing. Poll only a bounded
@@ -11608,6 +11643,7 @@ app.post('/api/request-review', async (req, res) => {
   const siteReviewUrl = `${req.protocol}://${req.get('host')}/?leaveReview=1${agentId ? '&agent=' + encodeURIComponent(agentId) : ''}`;
   try {
     await mailer.sendMail({
+      communication:{kind:'review-request',summary:'Customer review request.'},
       to: toEmail,
       subject: 'Would you mind leaving us a quick review?',
       text: `Hi ${toName || 'there'},\n\nThank you so much for working with ${agentName || BROKERAGE_NAME}! If you have a minute, we'd really appreciate a quick review — it helps other buyers and sellers in the area find us.\n\n${reviewLink ? `Leave a Google review: ${reviewLink}\n\n` : ''}Or leave a review directly on our site: ${siteReviewUrl}\n\nThank you again,\nJimmy Thies\n${BROKERAGE_NAME}`,
@@ -12383,7 +12419,9 @@ app.post('/api/marketing/email', async (req, res) => {
   if (total > 18 * 1024 * 1024) {
     return res.status(413).json({ error: 'Those files are too large to email together.' });
   }
+  let tracked=[],finished=false;
   try {
+    tracked=await contactMailBegin({kind:'document-email',summary:attachments.length?attachments.length+' document attachment(s). File contents and names not retained.':'Direct email; raw message not retained.'},recipients,String(subject||'Documents from '+BROKERAGE_NAME));
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
@@ -12400,12 +12438,15 @@ app.post('/api/marketing/email', async (req, res) => {
     });
     if (!r.ok) {
       const t = await r.text().catch(() => '');
+      await contactMailFinish(tracked,null,r.status>=400&&r.status<500?'rejected':'unknown');finished=true;
       console.error('[marketing email] Resend error:', r.status, t.slice(0, 200));
       return res.status(502).json({ error: 'The mail service refused it.' });
     }
+    let receipt=null;try{receipt=await r.json();}catch{}await contactMailFinish(tracked,receipt,'success');finished=true;
     console.log(`[marketing] ${sess.name} emailed ${attachments.length} file(s) to ${recipients.length} recipient(s)`);
     res.json({ ok: true, sent: recipients.length, files: attachments.length });
   } catch (e) {
+    if(tracked.length&&!finished)await contactMailFinish(tracked,null,'unknown');
     console.error('[marketing email] failed:', e.message);
     res.status(500).json({ error: e.message });
   }
@@ -13547,6 +13588,7 @@ app.post('/api/welcome/send', async (req, res) => {
       const unsub = `${origin}/unsub/${lead.id}.${unsubToken(lead.id)}`;
       try {
         await mailer.sendMail({
+          communication:{kind:'welcome',leadId:lead.id,summary:'Website and Gulf Coast home search introduction.'},
           to: lead.email,
           marketing: true,
           subject: `Every listing on the coast, in one place`,
@@ -13691,6 +13733,7 @@ app.post('/api/market-letter/send', async (req, res) => {
       const unsub = `${origin}/unsub/${lead.id}.${unsubToken(lead.id)}`;
       try {
         await mailer.sendMail({
+          communication:{kind:'market-letter',leadId:lead.id,summary:'Market update for '+stats.town},
           to: lead.email,
           marketing: true,
           subject: `${stats.town} — ${stats.count} homes on the market right now`,
@@ -18614,6 +18657,7 @@ const STORAGE_KINDS = {
   'agentHR:':        { label: 'Agent HR records',     note: 'Pay, licence and onboarding records' },
   'agentDeals:':     { label: 'Deals',                note: 'Deals, and any files attached inside them. Remove a file from the deal itself.', file: true },
   'agent:':          { label: 'Agent accounts' },
+  'contactMail:':    { label: 'Client communication ledger', note: 'Private communication records; managed per contact only.' },
   'lead:':           { label: 'Leads',                note: 'Everyone who has ever contacted the site' },
   'settings:':       { label: 'Site settings',        note: 'Configuration for the whole site' },
 };
@@ -18621,7 +18665,7 @@ const STORAGE_KINDS = {
 /* Deleting one of these to free space would destroy the thing itself, not a copy of
    it. Each has its own panel that knows how to take a record apart properly. */
 const STORAGE_PROTECTED = ['settings:', 'lead:', 'agent:', 'agentHR:', 'agentDeals:',
-                           'agentProfile:', 'agentPublic:', 'agentAlerts:'];
+                           'agentProfile:', 'agentPublic:', 'agentAlerts:', 'contactMail:'];
 
 /* The longest known prefix wins, so 'cmafile:' is never read as 'cma'. An unknown key
    is grouped by whatever sits before its first colon, which is how a prefix added

@@ -99,7 +99,7 @@ function install(d){
     const mail=renderMail(rec,latestItems);
     const finalLead=await contact(sess,l.value.id),finalRec=await read(row.key);
     if(!finalLead||guarded(finalLead.value)||email(finalLead.value.email)!==email(rec.email)||JSON.stringify(finalRec)!==JSON.stringify(rec)||await d.suppressed(finalLead.value))throw err(409,'Permission changed before sending.');
-    attempted=true;const receipt=await sendMail({...mail,to:rec.email,idempotencyKey:claim});
+    attempted=true;const receipt=await sendMail({...mail,communication:{kind:'manual-listings',leadId:rec.leadId||l.value.id,dispatchRef:claim,items:meta.items,summary:'Homes selected by the agent from current recommendations.'},to:rec.email,idempotencyKey:claim});
     if(typeof receipt?.id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(receipt.id)||receipt.id==='00000000-0000-0000-0000-000000000000'||receipt.error)throw Error('Provider response unconfirmed.');
     providerEmailId=receipt.id;
    }catch(e){await write(claim,{...meta,state:'needsReview',at:new Date().toISOString(),attempted});throw err(409,attempted?'Delivery needs verification. Do not resend.':'Permission or inventory changed; reserved without sending. Review before retry.');}
