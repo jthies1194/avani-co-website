@@ -1,0 +1,21 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const {publicPreviewListings,makePreviewDocument,previewBootstrap}=require('./public/client-preview');
+const html=fs.readFileSync('public/index.html','utf8');
+const data=publicPreviewListings([{StandardStatus:'Active',ListingKey:'real',ListingId:'123',UnparsedAddress:'Public example',City:'Foley',ListPrice:300000,BedroomsTotal:3,BathroomsTotalInteger:2,LivingArea:1500,referralEin:'SECRET',clientEmail:'private@example.invalid',photo:'https://cdn.example.invalid/photo.jpg'},{StandardStatus:'Closed',UnparsedAddress:'Private closed'}]);
+assert.equal(data.length,1);assert.equal(data[0].ListingKey,'preview-0');assert.equal(data[0].ListPrice,300000);assert.doesNotMatch(JSON.stringify(data),/SECRET|private@example|Private closed/);
+const samples=publicPreviewListings([]);assert.ok(samples.length);assert.match(samples[0].UnparsedAddress,/demo/);
+const doc=makePreviewDocument(html,'https://bamacoast.com',data);
+assert.ok(doc.indexOf("connect-src 'none'")<doc.indexOf('<script'));assert.match(doc,/form-action 'none'/);assert.match(doc,/frame-src 'none'/);assert.match(doc,/img-src data: https:\/\/bamacoast.com https:\/\/cdn.example.invalid/);
+const source=fs.readFileSync('public/client-preview.js','utf8');assert.match(source,/sandbox="allow-scripts"/);assert.doesNotMatch(source,/allow-same-origin|allow-popups|allow-top-navigation/);assert.match(source,/credentials:'omit'/);assert.match(source,/!isOwner\(\)/);assert.match(html,/View as Client/);
+const win={addEventListener(){}},document={addEventListener(){}},ctx=vm.createContext({window:win,document,navigator:{},URL,Response,Map,encodeURIComponent,decodeURIComponent,console});
+vm.runInContext('('+previewBootstrap.toString()+')('+JSON.stringify({origin:'https://bamacoast.com',listings:data})+')',ctx);
+(async()=>{
+ const f=win.fetch;
+ assert.equal(win.localStorage.getItem('clientId'),'bc-preview-client');assert.equal(win.localStorage.getItem('authToken'),null);
+ const a=await (await f('/api/client/bc-preview-client')).json();assert.equal(a.client.name,'Demo Client');assert.equal(a.client.favorites[0],'preview-0');
+ assert.equal((await f('/api/client/real-client')).status,404);assert.equal((await f('https://outside.invalid/api')).status,403);assert.equal((await f('/api/lead',{method:'POST'})).status,403);assert.equal((await f('/api/kv',{method:'POST'})).status,403);assert.equal((await f('/api/client/signup',{method:'POST'})).status,403);
+ await f('/api/client/bc-preview-client/favorites',{method:'POST',body:JSON.stringify({favorites:['preview-0','real']})}); const b=(await (await f('/api/client/bc-preview-client')).json()).client;assert.deepEqual(b.favorites,['preview-0']);
+ const found=await (await f('/api/search?city=Foley&max=400000')).json();assert.equal(found.total,1);assert.equal((await (await f('/api/search?city=Other')).json()).total,0);
+ console.log('PASS: exact client shell, sandbox policy, no real tokens or private fields, in-memory favorites, demo search, external/unknown write refusal. No production data.');
+})().catch(e=>{console.error(e);process.exitCode=1});

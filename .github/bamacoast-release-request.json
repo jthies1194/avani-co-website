@@ -1,1 +1,1 @@
-{"mode":"publish","release":"bc-release-20261230-transactions-yearend-referral","requestedAt":"2026-12-31T04:34:31.570675+00:00","reason":"Approved direct Transactions landing and all closed bookings; correct year-end referral review and support confirmed payment year without an exact day."}
+{"mode":"publish","release":"bc-release-20261230-client-preview-transactions-find","requestedAt":"2026-12-31T04:42:40.446006+00:00","reason":"Add private, sandboxed View as Client using real public client layout and demo data; make Transactions findable by search."}

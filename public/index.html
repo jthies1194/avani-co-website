@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v487">
+<meta name="build" content="index-v488">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -6896,7 +6896,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v486';
+window.BUILD = 'index-v488';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -13105,7 +13105,7 @@ const FIND_INDEX = [
   ['sec-growth-alerts','Listing alerts','listing alerts saved search new listings matches criteria beds baths pool waterfront'],
   ['sec-growth-campaigns','Follow-up sequences','drip campaign sequence follow up automated emails steps days'],
   ['sec-growth-campaigns','Campaign templates','playbooks openers scripts what to say first message'],
-  ['sec-commissions','Commissions','commission split cap gci closings earnings paid ledger'],
+  ['sec-commissions','Transactions','transactions commissions commission split cap gci closings earnings paid ledger import mls deal log closing closed deals'],
   ['sec-expenses','Expenses','expenses costs spending mileage deductions receipts'],
   ['sec-taxes','Taxes','tax 1099 deductions quarterly estimated irs w9'],
   ['sec-pipeline','My deals','deals under contract closing dates earnest money inspection contingency seller reports'],
@@ -14669,8 +14669,9 @@ function renderAgentSwitcher(){
     box.innerHTML = `<button class="switch-back" onclick="returnToBrokerView()">&#8592; Back to my view</button>`;
     return;
   }
-  if(!agents.length){ box.innerHTML = ''; return; }
-  box.innerHTML = `
+  const clientButton=isOwner()?'<button type="button" class="switch-back" onclick="openClientPreview()" style="width:100%;margin-bottom:8px;">View as Client</button>':'';
+  if(!agents.length){ box.innerHTML = clientButton; return; }
+  box.innerHTML = clientButton+`
     <label class="switch-wrap">
       <span>View as</span>
       <select onchange="if(this.value) viewAsAgent(this.value); this.selectedIndex=0;">
@@ -37099,5 +37100,6 @@ body.in-crm:not(.crm-dark) #crm-main .card,body.in-crm:not(.crm-dark) #crm-main 
 #su-call-phone-wrap[hidden],#sl-call-phone-wrap[hidden],#sl-call-block[hidden]{display:none!important}
 #crm-main .nci-callback{font-weight:700;color:#14543e}
 </style>
+<script src="/client-preview.js" defer></script>
 </body>
 </html>
