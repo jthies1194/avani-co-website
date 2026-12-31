@@ -1,0 +1,38 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const {profileURL,keyOf,shape,install}=require('./contact-profiles');
+assert.equal(profileURL('facebook','https://m.facebook.com/jane.sample?ref=profile&tracking=123'),'https://www.facebook.com/jane.sample');
+assert.equal(profileURL('facebook','https://facebook.com/profile.php?id=0000123&ref=profile'),'https://www.facebook.com/profile.php?id=0000123');
+assert.equal(profileURL('facebook','https://facebook.com/people/Jane-Sample/123'),'https://www.facebook.com/people/Jane-Sample/123');
+assert.equal(profileURL('linkedin','https://www.linkedin.com/in/jane-sample/?trk=123'),'https://www.linkedin.com/in/jane-sample/');
+assert.equal(profileURL('instagram','https://instagram.com/jane_sample/?igsh=abc'),'https://www.instagram.com/jane_sample/');
+for(const [platform,url] of [['facebook','https://facebook.com.evil.invalid/jane'],['facebook','https://evil.invalid@facebook.com/jane'],['facebook','http://www.facebook.com/jane'],['facebook','https://evil.invalid/facebook.com/jane'],['facebook','https://www.facebook.com/search/people/?q=Jane'],['facebook','https://www.facebook.com/groups/123'],['facebook','https://www.facebook.com/l.php?u=https://example.invalid'],['facebook','https://www.facebook.com/profile.php?id=abc'],['linkedin','https://linkedin.com/search/results/people/?keywords=Jane'],['linkedin','https://linkedin.com/company/sample'],['instagram','https://instagram.com/p/post123'],['instagram','javascript:alert(1)']])assert.equal(profileURL(platform,url),null,url);
+assert.notEqual(keyOf('contact-1'),keyOf('contact-2'));assert.match(keyOf('contact-1'),/^contactProfile:[0-9a-f]{64}$/);
+assert.deepEqual(shape({profiles:[{platform:'facebook',url:'https://facebook.com/jane',at:'2026-12-31',matchedByAgent:false}]}).profiles,[]);
+const html=fs.readFileSync('public/index.html','utf8'),server=fs.readFileSync('server.js','utf8');
+assert.match(server,/growthGuide\|contactMail\|contactProfile/);
+assert.match(server,/require\('\.\/contact-profiles'\).install\(\{app,requireSession,contact:crmContactRecord/);
+const code=html.slice(html.indexOf('function crmProfileSearchName('),html.indexOf('function crmPublicProfileHtml('));
+const ctx={encodeURIComponent};vm.createContext(ctx);vm.runInContext(code,ctx);
+assert.equal(ctx.crmProfileSearchName('Email@example.invalid'),'');assert.equal(ctx.crmProfileSearchName('5551234567'),'');
+const links=ctx.crmProfileSearchLinks('Jane Sample');
+assert.equal(links.length,4);assert.match(links[0][1],/facebook\.com\/search\/people\/\?q=Jane%20Sample/);assert.match(links[1][1],/linkedin\.com\/search\/results\/people/);assert.match(links[2][1],/site%3Ainstagram\.com/);assert.match(links[3][1],/%22Jane%20Sample%22/);
+assert.match(html,/\$\{crmPublicProfileHtml\(l\)\}/);assert.match(html,/referrerpolicy="no-referrer"/);assert.match(html,/only use these for contact identification/i);
+const records=new Map(),handlers={},contacts={one:{id:'one',assignedAgentId:'a'},two:{id:'two',assignedAgentId:'b'},merged:{id:'merged',assignedAgentId:'a',relationship:{mergeInto:'one'}}};
+let writes=0,reads=0;
+install({app:{get:(p,h)=>handlers['GET']=h,post:(p,h)=>handlers['POST']=h},requireSession:async req=>req.session,contact:async(sess,id)=>{const v=contacts[id];return v&&(sess.role==='broker'||sess.agentId===v.assignedAgentId)?{value:v}:null;},read:async key=>{reads++;return records.get(key)||null;},insert:async(key,v)=>{if(records.has(key))return false;writes++;records.set(key,v);return true;},cas:async(key,old,v)=>{if(records.get(key)!==old)return false;writes++;records.set(key,v);return true;}});
+const agent={role:'agent',agentId:'a'},broker={role:'broker',agentId:'broker'};
+async function call(method,id,session,body){let status=200,payload;const res={status(v){status=v;return this},set(){return this},json(v){payload=v;return this}};await handlers[method]({params:{id},session,body},res);return{status,payload};}
+(async()=>{
+ assert.equal((await call('GET','two',agent)).status,404);assert.equal((await call('GET','one',{role:'admin'})).status,403);assert.equal((await call('GET','merged',agent)).status,409);assert.equal(reads,0);
+ let r=await call('GET','one',agent);assert.deepEqual(r.payload,{ok:true,version:'',profiles:[]});assert.equal(writes,0);
+ const body={action:'save',platform:'linkedin',url:'https://www.linkedin.com/in/jane-sample/?trk=123',matchedByAgent:true,expected:''};
+ assert.equal((await call('POST','one',agent,{...body,matchedByAgent:false})).status,400);
+ assert.equal((await call('POST','two',agent,body)).status,404);assert.equal(writes,0);
+ r=await call('POST','one',agent,body);assert.equal(r.status,200);assert.equal(r.payload.profiles[0].url,'https://www.linkedin.com/in/jane-sample/');const first=r.payload.version;assert.equal(writes,1);assert.equal((await call('POST','one',agent,body)).status,409);
+ r=await call('GET','one',broker);assert.equal(r.payload.profiles.length,1);assert.equal((await call('GET','two',broker)).payload.profiles.length,0);
+ r=await call('POST','one',agent,{action:'save',platform:'facebook',url:'https://facebook.com/jane-sample',matchedByAgent:true,expected:first});assert.equal(r.payload.profiles.length,2);
+ const version=r.payload.version;r=await call('POST','one',agent,{action:'remove',platform:'linkedin',expected:version});assert.equal(r.payload.profiles.length,1);assert.equal(r.payload.profiles[0].platform,'facebook');assert.equal(writes,3);
+ contacts.one.assignedAgentId='b';assert.equal((await call('GET','one',agent)).status,404);assert.equal((await call('GET','one',broker)).payload.profiles.length,1);
+ console.log('PASS private contact role/ownership/merge gating, exact profile host and path validation, no search or data disclosure before click, no automated lookup, explicit matched link and stale write protection, removal and reassignment.');
+})().catch(e=>{console.error(e);process.exitCode=1});

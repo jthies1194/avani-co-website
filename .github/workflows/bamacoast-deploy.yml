@@ -58,6 +58,7 @@ jobs:
           node closed-new-documents-test.cjs
           node tax-year-review-test.cjs
           node contact-communications-test.cjs
+          node contact-profiles-test.cjs
           node referral-calculation-test.cjs
   release:
     needs: tests

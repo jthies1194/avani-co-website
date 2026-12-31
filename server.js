@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v284';
+const SERVER_VERSION = 'v285';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -592,7 +592,7 @@ function publicReadAllowed(key) {
 }
 
 function protectedKvKey(key) {
-  return /^(session|clientSession|clientReset|agentHR|trackerTok|ohTok|ssTok|doc|dripDispatch|prospectPrefs|growthSub|growthDispatch|growthControl|growthGuide|contactMail):/i.test(String(key || ''));
+  return /^(session|clientSession|clientReset|agentHR|trackerTok|ohTok|ssTok|doc|dripDispatch|prospectPrefs|growthSub|growthDispatch|growthControl|growthGuide|contactMail|contactProfile):/i.test(String(key || ''));
 }
 function adminBlocked(key) {
   const k = String(key || '');
@@ -10424,6 +10424,10 @@ app.get('/api/crm/leads', async (req,res) => {
   if(sess.role==='admin')return res.status(403).json({error:'Not permitted.'});
   try { res.json({leads:await crmLeadRows(sess)}); } catch(e){res.status(500).json({error:'Could not load leads.'});}
 });
+// Private manual profile links. Never query third-party sites or alter lead scoring.
+require('./contact-profiles').install({app,requireSession,contact:crmContactRecord,read:searchRecRead,cas:searchRecCAS,
+ insert:async(key,value)=>{const {error}=await supabase.from(KV_TABLE).insert({key,value,updated_at:new Date().toISOString()});return !error;}});
+
 /* Per-contact alert history and explicit note saving. This endpoint is private,
    verifies the lead owner, and returns a redacted DTO rather than saved search tokens,
    addresses of contacts, consent IPs or unrelated records. */

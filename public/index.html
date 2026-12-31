@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v483">
+<meta name="build" content="index-v484">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -6878,7 +6878,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v483';
+window.BUILD = 'index-v484';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -7481,6 +7481,56 @@ function crmContactButtons(l){
  const phone=String(l.phone||'').replace(/[^0-9+]/g,''),mail=String(l.email||'').trim(),guard=!!(l.doNotContact||l.unsubscribed||l.relationship?.mergeInto||quizRepresentationHold(l)),validPhone=/^\+?\d{7,16}$/.test(phone),validEmail=/^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/.test(mail);
  const button=(v,label)=>'<button type="button" class="btn-sm" data-copy-contact="'+escapeHtml(v)+'" onclick="crmCopyContact(this)">'+label+'</button>';
  return '<div class="lt-btns">'+(!guard&&validPhone?'<a class="btn-sm primary" href="tel:'+escapeHtml(phone)+'">Call number</a>':'')+(!guard&&validEmail?'<a class="btn-sm primary" href="mailto:'+encodeURIComponent(mail).replace(/%40/g,'@')+'">Open email app</a>':'')+(validPhone?button(phone,'Copy phone'):'')+(validEmail?button(mail,'Copy email'):'')+'</div><p class="ca-meta">'+(guard?'Outreach is restricted; contact information remains available for your records.':'Call/email opens your device app if configured. Copy the details if it does not. Log the actual interaction separately.')+'</p>';
+}
+function crmProfileSearchName(value){
+ const name=String(value||'').trim().replace(/\s+/g,' ');
+ return name.length>=2&&name.length<=100&&/^[\p{L}\p{M} .’'\-]+$/u.test(name)&&/\p{L}/u.test(name)?name:'';
+}
+function crmProfileSearchLinks(value){
+ const name=crmProfileSearchName(value);if(!name)return [];
+ const q=encodeURIComponent(name),exact=encodeURIComponent('"'+name+'"');
+ return [['Facebook','https://www.facebook.com/search/people/?q='+q],['LinkedIn','https://www.linkedin.com/search/results/people/?keywords='+q],['Instagram','https://www.google.com/search?q='+encodeURIComponent('site:instagram.com "'+name+'"')],['Web','https://www.google.com/search?q='+exact]];
+}
+function crmPublicProfileHtml(l){
+ if(l.relationship?.mergeInto)return '';
+ const links=crmProfileSearchLinks(l.name);
+ return '<section class="crm-contact-alerts" aria-label="Public profile lookup"><div class="ca-title">Public profile lookup</div><p class="ca-meta">Find public profiles by the contact’s supplied name. Results are not confirmed identities; no automatic search, scraping, scoring or outreach. Only use these for contact identification, not housing eligibility or unequal treatment.</p>'+
+ (l.doNotContact||l.unsubscribed||quizRepresentationHold(l)?'<p class="ca-meta">Outreach is restricted. Do not contact through social media.</p>':'')+
+ (links.length?'<div class="lt-btns">'+links.map(([label,url])=>'<a class="btn-sm" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" href="'+escapeHtml(url)+'">Search '+label+' ↗</a>').join('')+'</div>':'<p class="ca-meta">A usable contact name is needed for public searches.</p>')+
+ '<details class="ca-profile-details"><summary>Saved public profiles / add a matched link</summary><div class="ca-public-profiles" data-profile-lead="'+escapeHtml(l.id)+'"></div></details></section>';
+}
+async function crmLoadPublicProfiles(host,id){
+ if(!host||!nciWho()||previewing())return;
+ const identity=nciWho(),epoch=nciEpoch,valid=()=>host.isConnected&&host.dataset.profileLead===id&&nciWho()===identity&&nciEpoch===epoch;
+ host.replaceChildren(nciText('p','Loading saved links…','ca-meta'));
+ try{
+  const r=await fetch('/api/crm/lead/'+encodeURIComponent(id)+'/public-profiles',{cache:'no-store'}),d=await r.json();
+  if(!valid())return;if(!r.ok||!d.ok)throw Error(d.error||'Saved profiles unavailable.');
+  host.replaceChildren();const names={facebook:'Facebook',linkedin:'LinkedIn',instagram:'Instagram'};if(d.profiles.length){const details=host.closest('details');if(details)details.open=true;}
+  const status=nciText('p','Save only a profile you have personally matched to this contact. Private search results are not collected.','ca-meta');status.setAttribute('role','status');
+  const write=async(body,btn)=>{
+   btn.disabled=true;
+   try{await crmActionPost(id,'public-profiles',{...body,expected:d.version});if(valid())crmLoadPublicProfiles(host,id);}
+   catch(e){if(valid()){status.textContent=e.message;btn.disabled=false;}}
+  };
+  if(!d.profiles.length)host.append(nciText('p','No profile links saved yet.','ca-meta'));
+  for(const row of d.profiles){
+   if(!Object.hasOwn(names,row.platform)||typeof row.url!=='string')continue;
+   const line=document.createElement('div');line.style.cssText='display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0;';
+   const a=nciText('a','Open '+names[row.platform]+' ↗','btn-sm primary');a.href=row.url;a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';
+   const time=nciText('small','Manually matched · '+crmAlertDate(row.at),'ca-meta');
+   const remove=nciText('button','Remove link','btn-sm');remove.type='button';remove.onclick=()=>{if(confirm('Remove this saved profile link from the contact?'))write({platform:row.platform,action:'remove'},remove);};
+   line.append(a,time,remove);host.append(line);
+  }
+  const form=document.createElement('div');form.style.cssText='display:grid;gap:8px;margin:10px 0;';
+  const select=document.createElement('select');select.setAttribute('aria-label','Profile platform');
+  for(const [value,label] of Object.entries(names)){const option=nciText('option',label);option.value=value;select.append(option);}
+  const input=document.createElement('input');input.type='url';input.placeholder='Paste direct profile URL';input.setAttribute('aria-label','Direct public profile URL');
+  const check=document.createElement('input');check.type='checkbox';const label=document.createElement('label');label.className='ca-edit-check';label.append(check,document.createTextNode(' I personally matched this profile to the contact; do not use for housing eligibility.'));
+  const save=nciText('button','Save matched profile link','btn-sm primary');save.type='button';save.disabled=true;const update=()=>{save.disabled=!check.checked||!input.value.trim();};input.oninput=update;check.onchange=update;
+  save.onclick=()=>write({action:'save',platform:select.value,url:input.value,matchedByAgent:check.checked},save);
+  form.append(select,input,label,save,status);host.append(form);
+ }catch(e){if(valid())host.replaceChildren(nciText('p',e.message||'Saved links unavailable.','ca-meta'));}
 }
 function crmCopyContact(btn){const v=btn.dataset.copyContact;if(navigator.clipboard?.writeText)navigator.clipboard.writeText(v).then(()=>showToast('Copied.')).catch(()=>prompt('Copy contact information:',v));else prompt('Copy contact information:',v);}
 function crmInteractionHtml(l){
@@ -32421,6 +32471,7 @@ async function ltPanelInner(id){
      <div style="margin:7px 0 0">${typeof ltTouchBadge === 'function' ? ltTouchBadge(l) : ''}${
        l.lastTouchHow ? `<span style="font-size:11px;color:var(--driftwood);margin-left:7px">${escapeHtml(l.lastTouchHow)}</span>` : ''}</div>
      ${crmContactButtons(l)}
+     ${crmPublicProfileHtml(l)}
      ${crmInteractionHtml(l)}
      <section class="crm-contact-alerts" aria-label="Communication timeline"><div class="ca-communications"></div></section>
      ${wait ? `<div class="lt-alert">Nobody has spoken to them · ${wait.replace(/<[^>]*>/g,'')}</div>` : ''}
@@ -32501,6 +32552,7 @@ async function ltPanelInner(id){
      </div>`;
 
   crmLoadCommunications(host.querySelector(".ca-communications"),String(l.id));
+  const profileHost=host.querySelector(".ca-public-profiles");if(profileHost)crmLoadPublicProfiles(profileHost,String(l.id));
   crmLoadLeadAlerts(host.querySelector(".ca-content"),String(l.id));
   ltFillSequences(l);
 
