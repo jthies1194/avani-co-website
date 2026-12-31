@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v299';
+const SERVER_VERSION = 'v300';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -5035,6 +5035,8 @@ app.post('/api/client/signup', async (req, res) => {
     try{const c=cleanCampaign(req.body?.campaign),tag=[c?.first,c?.last].find(x=>growthTag(x?.utm_campaign));if(tag){const day=pvToday(),bucket=PV_BUFFER[day]||(PV_BUFFER[day]={paths:{},refs:{},agents:{},total:0});bucket.registrations=bucket.registrations||Object.create(null);const src=growthChannel(tag.utm_source);bucket.registrations[src]=(bucket.registrations[src]||0)+1;const ck=src+':'+tag.utm_campaign;bucket.registrationCampaigns=bucket.registrationCampaigns||Object.create(null);if(src!=='unknown'&&(Object.keys(bucket.registrationCampaigns).length<100||Object.hasOwn(bucket.registrationCampaigns,ck)))bucket.registrationCampaigns[ck]=(bucket.registrationCampaigns[ck]||0)+1;}}catch{}
     res.json({ ok: true, token, client: { id, name, email: normalizedEmail, favorites: [], savedSearches: [], shareViewed } });
 
+    // Separate, double-confirmed marketing permission. No checkbox, no request.
+    if(req.body?.discoveryNotice==='buyer-seller-email-v1')discoveryEnrollment.request(id,normalizedEmail,req.body.discoveryNotice).catch(()=>console.warn('[discovery] confirmation not sent; no campaign started.'));
     // Welcome email — sent after responding so a mail hiccup can never block signup.
     if (mailer) {
       const first = String(name || '').trim().split(/\s+/)[0] || 'there';
@@ -6434,11 +6436,17 @@ app.get('/api/search/mine', async (req, res) => {
   const sess = await requireSession(req, res); if (!sess) return;
   const out = [];
   try {
-    const { data } = await supabase.from(KV_TABLE).select('key,value')
+    const { data,error } = await supabase.from(KV_TABLE).select('key,value')
       .ilike('key', 'savedSearch:' + sess.agentId + ':%');
-    (data || []).forEach(r => { if (r.value) out.push(Object.assign({ label: searchLabel(r.value.criteria || {}) }, r.value)); });
-  } catch (e) {}
-  res.json({ ok: true, searches: out });
+    if(error)throw error;
+    const leads=await crmLeadRows({role:'broker'});
+    for(const r of data||[]){if(!r.value)continue;const rec=r.value,lead=leads.find(l=>String(l.id)===String(rec.leadId)&&String(l.email||'').trim().toLowerCase()===String(rec.email||'').trim().toLowerCase()&&(sess.role==='broker'||l.assignedAgentId===sess.agentId));
+      let state=crmContactAlerts.deliveryState(rec,leads,null);
+      if(state==='active'){try{state=crmContactAlerts.deliveryState(rec,leads,await searchRecRead(crmContactActions.slot(r.key,rec)));}catch{state='unknown';}}
+      out.push({...rec,label:searchLabel(rec.criteria||{}),deliveryStatus:state,contactId:lead?.id||null});
+    }
+    res.set('Cache-Control','no-store');res.json({ok:true,searches:out});
+  } catch (e) {res.status(503).json({error:'Could not verify listing alert status.'});}
 });
 
 app.delete('/api/search/:id', async (req, res) => {
@@ -9679,6 +9687,16 @@ async function readCampaignSetting(key,fallback) {
   return data?.value??fallback;
 }
 const clientRelationships=require('./client-relationships');
+const discoveryModule=require('./buyer-seller-discovery');
+const discoveryEnrollment=discoveryModule.create({
+ ready:()=>!!mailer&&MARKETING_READY&&!!supabase,origin:PUBLIC_ORIGIN,signature:BROKERAGE_NAME+'\n'+BROKERAGE_PHONE+'\n'+BROKERAGE_ADDRESS,
+ read:searchRecRead,cas:searchRecCAS,
+ insert:async(key,value)=>{const {error}=await supabase.from(KV_TABLE).insert({key,value,updated_at:new Date().toISOString()});return !error;},
+ saveConsent:async(key,value)=>{const {error}=await supabase.from(KV_TABLE).insert({key,value,updated_at:new Date().toISOString()});return !error;},
+ accountEmail:async(id)=>{const {data,error}=await supabase.from('clients').select('email').eq('id',id).maybeSingle();if(error)throw Error('Account unavailable');return data?.email;},
+ send:async(message)=>mailer.sendMail(message)
+});
+discoveryEnrollment.install(app);
 async function builtCampaigns(pauses) {
   const map=pauses===undefined?await readCampaignSetting('settings:dripBuiltinPaused',{}):pauses;
   return [...livePlaybooks(),...clientRelationships.campaigns()].map(c=>({...c,paused:map[c.id]===true}));
@@ -9799,6 +9817,12 @@ async function dripSweepOnce() {
       if(page.error){DRIP_LAST_ERR='Lead read failed.';return;}
       data.push(...(page.data||[]));if(!page.data||page.data.length<500)break;
     }
+    // New general marketing opt-ins are separate from registration and listing alerts.
+    // Resolve only protected, double-confirmed records; existing campaigns are not replaced.
+    if(MARKETING_READY){
+      const {data:confirmed,error:discoveryError}=await supabase.from(KV_TABLE).select('value').like('key',discoveryModule.PREFIX+'%').eq('value->>state','confirmed').order('key').range(0,49);
+      if(!discoveryError)for(const row of confirmed||[])await discoveryEnrollment.enroll(row.value,data,built).catch(()=>{});
+    }
     const now = Date.now();
     let sent = 0;
 
@@ -9858,6 +9882,7 @@ async function dripSweepOnce() {
           const freshCamp=await campaignById(lead.drip.campaignId,Array.isArray(freshOwn)?freshOwn:[]);
           if(!freshCamp||freshCamp.paused||!clientRelationships.permitted(latest,freshCamp))break;
           if(clientRelationships.isRelationship(freshCamp)&&(!clientRelationships.consentVerified(latest,freshCamp,await getSetting(clientRelationships.consentKey(latest)))||data.some(r=>String(r.value?.email||'').trim().toLowerCase()===String(latest.email||'').trim().toLowerCase()&&(r.value?.unsubscribed||r.value?.doNotContact))))break;
+          if(freshCamp.id==='relationship:discovery'&&(!MARKETING_READY||(await crmLeadRows({role:'broker'})).some(x=>x.id!==latest?.id&&String(x.email||'').trim().toLowerCase()===String(latest?.email||'').trim().toLowerCase()&&(clientRelationships.discoveryBlocked(x)||x.drip?.campaignId&&!x.drip.stopped))))break;
           if(!latest || quizRepresentationHold(latest) || latest.email!==lead.email || latest.unsubscribed || latest.doNotContact || latest.drip?.stopped || latest.drip?.campaignId!==lead.drip.campaignId || latest.drip?.startedAt!==lead.drip.startedAt || latest.lane==='conversation') break;
           if(clientRelationships.isRelationship(freshCamp)&&!dripDue(latest,freshCamp,Date.now()).some(x=>x.id===step.id))break;
           const freshStep=(freshCamp.steps||[]).find(x=>x.id===step.id);if(!freshStep||freshStep.type!=='email'||freshStep.subject!==step.subject||freshStep.body!==step.body)break;
@@ -10607,14 +10632,14 @@ app.get('/api/crm/lead/:id/alerts',async(req,res)=>{
   }
   const alerts=await Promise.all([...searchRows.values()].map(async x=>{
     const a=crmContactAlerts.shapeSearch(x.value),rec=x.value;
-    a.criteriaVersion=crmContactActions.digest(rec.criteria||{});a.canSend=crmContactActions.matching(lead,x)&&!crmContactActions.guarded(lead)&&searchRecommendations.hasConsent(rec)&&rec.pace!=='paused';
+    a.deliveryStatus=crmContactAlerts.deliveryState(rec,[lead],null);a.criteriaVersion=crmContactActions.digest(rec.criteria||{});a.canSend=crmContactActions.matching(lead,x)&&!crmContactActions.guarded(lead)&&searchRecommendations.hasConsent(rec)&&rec.pace!=='paused';
     try {
       const slot=crypto.createHash('sha256').update(JSON.stringify([x.key,rec.lastSent||rec.createdAt,rec.lastCheckedAt||null,rec.dropCheckedAt||null])).digest('hex');
       const receipt=await searchRecRead('growthDispatch:search-v2:'+slot);
       if(receipt&&['claimed','needsReview','accepted'].includes(receipt.state)&&Array.isArray(receipt.items)){
-        a.canSend=false;a.deliveryReview={state:receipt.state,count:Math.min(100,receipt.items.length),at:Number.isFinite(Date.parse(receipt.at))?receipt.at:null};
+        a.canSend=false;if(a.deliveryStatus==='active')a.deliveryStatus='needs-review';a.deliveryReview={state:receipt.state,count:Math.min(100,receipt.items.length),at:Number.isFinite(Date.parse(receipt.at))?receipt.at:null};
       }
-    }catch(e){a.canSend=false;a.deliveryReview={state:'unknown',count:null,at:null};}
+    }catch(e){a.canSend=false;if(a.deliveryStatus==='active')a.deliveryStatus='unknown';a.deliveryReview={state:'unknown',count:null,at:null};}
     return a;
   }));
   let followUp=null;
@@ -11319,8 +11344,12 @@ app.get('/api/crm/campaign-center', async (req,res) => {
       const stage=String(l.stage||'New');stages[stage]=(stages[stage]||0)+1;
       const d=l.drip; if(!d||!d.campaignId)continue;
       const c=campaigns.find(x=>x.id===d.campaignId);
-      if(!c)continue;
-      const active=!d.stopped&&!l.unsubscribed&&!c.paused&&l.lane!=='conversation';
+      if(!c){queue.push({id:l.id,name:l.name||'Unnamed',source,sequence:'Campaign not available',state:'Unavailable',next:null,reminders:[],history:[],completed:0});continue;}
+      if(l.relationship?.mergeInto)continue;
+      let permission=true;
+      if(clientRelationships.isRelationship(c))try{permission=clientRelationships.consentVerified(l,c,await searchRecRead(clientRelationships.consentKey(l)));}catch{permission=false;}
+      const restricted=!!(l.unsubscribed||l.doNotContact||quizRepresentationHold(l)),eligible=permission&&clientRelationships.permitted(l,c);
+      const active=!d.stopped&&!restricted&&eligible&&!c.paused&&l.lane!=='conversation'&&!!mailer&&(c.id!=='relationship:discovery'||MARKETING_READY);
       const t=tally[c.id]||(tally[c.id]={enrolled:0,active:0,due:0,reminders:0});
       t.enrolled++; if(active)t.active++;
       const due=active?dripDue(l,c,now):[];t.due+=due.length;
@@ -11329,9 +11358,10 @@ app.get('/api/crm/campaign-center', async (req,res) => {
       const outstanding=(c.steps||[]).filter(st=>!(d.done||[]).includes(st.id)&&(!dripStepNeedsPhone(st)||String(l.phone||'').replace(/[^0-9]/g,''))).sort((a,b)=>a.day-b.day);
       const st=outstanding[0],start=new Date(d.startedAt||l.createdAt).getTime();
       const next=active&&st&&Number.isFinite(start)?{title:st.subject,type:st.type,at:new Date(start+st.day*DAY*(lanePace(l,l.lane||'steady')||1)).toISOString()}:null;
-      queue.push({id:l.id,name:l.name||'Unnamed',source,sequence:c.name,state:l.unsubscribed?'Unsubscribed':d.stopped?'Stopped':c.paused?'Paused':l.lane==='conversation'?'In conversation':outstanding.length?'Running':'Complete',next,reminders,history:d.history||[],completed:(d.done||[]).length});
+      queue.push({id:l.id,name:l.name||'Unnamed',source,sequence:c.name,state:l.unsubscribed?'Unsubscribed':restricted?'Restricted':d.stopped?'Stopped':!eligible?'Permission / intent review':c.paused?'Paused':l.lane==='conversation'?'In conversation':!mailer||c.id==='relationship:discovery'&&!MARKETING_READY?'Email sender unavailable':outstanding.length?'Running':'Complete',next,reminders,history:(Array.isArray(d.history)?d.history:[]).filter(h=>h.type==='email'),completed:(d.done||[]).length});
     }
     queue.sort((a,b)=>Number(b.reminders.length>0)-Number(a.reminders.length>0)||String(a.next?.at||'z').localeCompare(String(b.next?.at||'z')));
+    if(req.query?.roster==='1'){res.set('Cache-Control','no-store');return res.json({ok:true,queue});}
     // Site traffic is a page-view count, not unique visitors or a conversion denominator.
     // Existing analytics counters only; no new tracking, no changes to campaigns.
     let pageViews30=null,growthVisits30=null;

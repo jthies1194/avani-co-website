@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v503">
+<meta name="build" content="index-v504">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -3276,7 +3276,7 @@ function wcTick(){ wcPaintUS(); wcPaintWorld(); }
 <div id="lt-sheet" role="dialog" aria-modal="true" aria-label="Contact workspace" hidden>
   <div class="lt-sheet-bar">
     <button type="button" onclick="crmCloseContactWorkspace()" aria-label="Back to CRM">&larr; Back to CRM</button>
-    <strong>Contact workspace</strong>
+    <strong>Contact workspace</strong><button type="button" class="lt-log-interaction" onclick="crmOpenInteraction(this)">Log Interaction</button>
   </div>
   <div id="lt-sheet-body" tabindex="-1"></div>
 </div>
@@ -3801,7 +3801,7 @@ html,body{overflow-x:hidden;overflow-x:clip}
 .crm-note-status.saved{color:#167248;font-weight:700}.crm-note-status.error{color:#ad2929;font-weight:700}
 .crm-note-editor .btn-sm[disabled]{opacity:.55;cursor:default}
 </style>
-<style>.hub-external{font:inherit;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 11px;text-decoration:none;color:#1b5570;border:1px solid #c9dae0;border-radius:6px;background:#fff}.hub-tabs button{min-height:44px}.hub-tabs{gap:7px;flex-wrap:wrap}.crm-nav button:focus-visible,.hub-tabs button:focus-visible,.hub-external:focus-visible{outline:3px solid #b99035;outline-offset:2px}#sec-maintenance{border:1px solid #e2b9b9;border-radius:8px;padding:12px}#workspace-crumb{overflow-wrap:anywhere}</style><div id="crm-hub-nav" aria-label="Workspace sections"></div>
+<style>.hub-more-tools{margin-top:8px;background:#fff;border:1px solid #d7e2e8;border-radius:8px;padding:8px 11px;color:#173d48}.hub-more-tools summary{cursor:pointer;font-weight:700;padding:5px 2px}.hub-tool-group{margin:8px 0;font-size:12px}.hub-tool-group b{display:block;margin-bottom:3px}.lt-secondary-tools{margin:12px 0;padding:9px;border:1px solid #d7e2e8;border-radius:7px}.lt-secondary-tools summary{font-weight:700;cursor:pointer}.hub-external{font:inherit;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 11px;text-decoration:none;color:#1b5570;border:1px solid #c9dae0;border-radius:6px;background:#fff}.hub-tabs button{min-height:44px}.hub-tabs{gap:7px;flex-wrap:wrap}.crm-nav button:focus-visible,.hub-tabs button:focus-visible,.hub-external:focus-visible{outline:3px solid #b99035;outline-offset:2px}#sec-maintenance{border:1px solid #e2b9b9;border-radius:8px;padding:12px}#workspace-crumb{overflow-wrap:anywhere}</style><div id="crm-hub-nav" aria-label="Workspace sections"></div>
 
 <style>
 #crm-inner:not(:has(#sec-today.on)) #new-contact-inbox,#crm-inner:not(:has(#sec-today.on)) #crm-followup-score{display:none!important}
@@ -5009,7 +5009,7 @@ body:not(.is-staff) #sec-setup .broker-only,body:not(.is-staff) #sec-website-set
 <div class="field"><label>Name</label><input required id="su-name" name="fullname" type="text" autocomplete="name" placeholder="First and last name"></div>
 <div class="field"><label>Email</label><input type="email" required id="su-email" name="email" autocomplete="email" placeholder="you@email.com"></div>
 <div class="field"><label>Password</label><input type="password" required minlength="6" id="su-password" name="new-password" autocomplete="new-password" placeholder="At least 6 characters"></div>
-<div class="field"><div id="su-call-block"><div id="su-call-phone-wrap"><label for="su-call-phone">Phone number (required)</label><input id="su-call-phone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="Your phone number"></div><small>Your phone number helps us locate your account if you ever need sign-in assistance. Password resets use your account email. Providing your number does not authorize calls or texts. Selecting Yes, please call me separately opts you in to a requested manual callback only. It does not authorize automated calls or text messages.</small><label for="su-call-choice">Would you like a real estate agent to call and discuss your options? (optional)</label><select id="su-call-choice" onchange="accountCallbackChanged('su')" style="width:100%;padding:10px"><option value="">Choose an answer</option><option value="yes">Yes, please call me</option><option value="no">No, thanks</option></select><small>Your callback choice does not affect your account.</small><div id="su-view-history-notice" data-notice="signed-in-property-history-v1" style="margin-top:10px;padding:10px;border:1px solid #d9c394;border-radius:6px;color:#173d48;background:#f5f9fb;font-size:13px;line-height:1.5"><strong>How your browsing account works</strong><br>By creating your account, you agree that the authorized BamaCoast broker can see up to 20 homes you open while signed in during the last 14 days to help with your home search. This does not authorize calls or texts. You can turn off and clear this history in My Account.</div><small><a href="/privacy.html" target="_blank" rel="noopener">Privacy information</a></small></div></div>
+<div class="field"><div id="su-call-block"><div id="su-call-phone-wrap"><label for="su-call-phone">Phone number (required)</label><input id="su-call-phone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="Your phone number"></div><small>Your phone number helps us locate your account if you ever need sign-in assistance. Password resets use your account email. Providing your number does not authorize calls or texts. Selecting Yes, please call me separately opts you in to a requested manual callback only. It does not authorize automated calls or text messages.</small><label for="su-call-choice">Would you like a real estate agent to call and discuss your options? (optional)</label><select id="su-call-choice" onchange="accountCallbackChanged('su')" style="width:100%;padding:10px"><option value="">Choose an answer</option><option value="yes">Yes, please call me</option><option value="no">No, thanks</option></select><small>Your callback choice does not affect your account.</small><div id="su-view-history-notice" data-notice="signed-in-property-history-v1" style="margin-top:10px;padding:10px;border:1px solid #d9c394;border-radius:6px;color:#173d48;background:#f5f9fb;font-size:13px;line-height:1.5"><strong>How your browsing account works</strong><br>By creating your account, you agree that the authorized BamaCoast broker can see up to 20 homes you open while signed in during the last 14 days to help with your home search. This does not authorize calls or texts. You can turn off and clear this history in My Account.</div><label for="su-marketing-consent" style="display:flex;gap:8px;align-items:start;margin-top:12px"><input id="su-marketing-consent" type="checkbox" style="width:auto;margin-top:4px"> Optional: Send me periodic buyer and seller tips and real estate marketing emails while I explore. I can unsubscribe any time. I will confirm by email.</label><small><a href="/privacy.html" target="_blank" rel="noopener">Privacy information</a></small></div></div>
 <button class="submit-btn" type="submit">Create free account</button>
 </form>
 <form id="login-form" class="auth-form" onsubmit="submitClientLogin(event)">
@@ -5763,7 +5763,7 @@ function openSaveListDialog(){
               + '<label class="sl-f"><span>Password</span>'
               + '<input id="sl-pass" type="password" autocomplete="new-password" '
               + 'minlength="6" required></label>'
-              + "<div class=\"sl-f\"><div id=\"sl-call-block\"><div id=\"sl-call-phone-wrap\"><label for=\"sl-call-phone\">Phone number (required)</label><input id=\"sl-call-phone\" type=\"tel\" inputmode=\"tel\" autocomplete=\"tel\" required placeholder=\"Your phone number\"></div><small>Your phone number helps us locate your account if you ever need sign-in assistance. Password resets use your account email. Providing your number does not authorize calls or texts. Selecting Yes, please call me separately opts you in to a requested manual callback only. It does not authorize automated calls or text messages.</small><label for=\"sl-call-choice\">Would you like a real estate agent to call and discuss your options? (optional)</label><select id=\"sl-call-choice\" onchange=\"accountCallbackChanged('sl')\" style=\"width:100%;padding:10px\"><option value=\"\">Choose an answer</option><option value=\"yes\">Yes, please call me</option><option value=\"no\">No, thanks</option></select><small>Your callback choice does not affect your account.</small><div id=\"sl-view-history-notice\" data-notice=\"signed-in-property-history-v1\" style=\"margin-top:10px;padding:10px;border:1px solid #d9c394;border-radius:6px;color:#173d48;background:#f5f9fb;font-size:13px;line-height:1.5\"><strong>How your browsing account works</strong><br>By creating your account, you agree that the authorized BamaCoast broker can see up to 20 homes you open while signed in during the last 14 days to help with your home search. This does not authorize calls or texts. You can turn off and clear this history in My Account.</div><small><a href=\"/privacy.html\" target=\"_blank\" rel=\"noopener\">Privacy information</a></small></div></div>"
+              + "<div class=\"sl-f\"><div id=\"sl-call-block\"><div id=\"sl-call-phone-wrap\"><label for=\"sl-call-phone\">Phone number (required)</label><input id=\"sl-call-phone\" type=\"tel\" inputmode=\"tel\" autocomplete=\"tel\" required placeholder=\"Your phone number\"></div><small>Your phone number helps us locate your account if you ever need sign-in assistance. Password resets use your account email. Providing your number does not authorize calls or texts. Selecting Yes, please call me separately opts you in to a requested manual callback only. It does not authorize automated calls or text messages.</small><label for=\"sl-call-choice\">Would you like a real estate agent to call and discuss your options? (optional)</label><select id=\"sl-call-choice\" onchange=\"accountCallbackChanged('sl')\" style=\"width:100%;padding:10px\"><option value=\"\">Choose an answer</option><option value=\"yes\">Yes, please call me</option><option value=\"no\">No, thanks</option></select><small>Your callback choice does not affect your account.</small><div id=\"sl-view-history-notice\" data-notice=\"signed-in-property-history-v1\" style=\"margin-top:10px;padding:10px;border:1px solid #d9c394;border-radius:6px;color:#173d48;background:#f5f9fb;font-size:13px;line-height:1.5\"><strong>How your browsing account works</strong><br>By creating your account, you agree that the authorized BamaCoast broker can see up to 20 homes you open while signed in during the last 14 days to help with your home search. This does not authorize calls or texts. You can turn off and clear this history in My Account.</div><label for=\"sl-marketing-consent\" style=\"display:flex;gap:8px;align-items:start;margin-top:12px\"><input id=\"sl-marketing-consent\" type=\"checkbox\" style=\"width:auto;margin-top:4px\"> Optional: Send me periodic buyer and seller tips and real estate marketing emails while I explore. I can unsubscribe any time. I will confirm by email.</label><small><a href=\"/privacy.html\" target=\"_blank\" rel=\"noopener\">Privacy information</a></small></div></div>"
               + '<div class="sl-row"><button type="submit" class="sl-go" id="sl-submit">'
               + 'Create account &amp; keep these</button></div>'
               + '<p class="sl-say" aria-live="polite"></p>'
@@ -5852,7 +5852,7 @@ async function slAccount(ev){
   try{
     const r = await fetch(making ? '/api/client/signup' : '/api/client/login', {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify(making ? { name: name.trim(), email, password, phone:callback.phone, callback:callback.choice, historyNotice:callback.historyNotice, campaign:typeof getCampaign==='function'?getCampaign():null } : { email, password }) });
+      body: JSON.stringify(making ? { name: name.trim(), email, password, phone:callback.phone, callback:callback.choice, historyNotice:callback.historyNotice,discoveryNotice:callback.discoveryNotice, campaign:typeof getCampaign==='function'?getCampaign():null } : { email, password }) });
     const j = await r.json();
     if(!r.ok) throw new Error(j.error || (making ? "Couldn't create the account." : "Couldn't sign in."));
     currentClient = j.client;
@@ -6528,7 +6528,7 @@ function accountCallbackChanged(prefix,enabled=true){
 }
 function accountCallback(prefix){
  const choice=document.getElementById(prefix+'-call-choice')?.value||'';
- return {choice:['yes','no'].includes(choice)?choice:'unanswered',phone:String(document.getElementById(prefix+'-call-phone')?.value||'').trim(),historyNotice:document.getElementById(prefix+'-view-history-notice')?.dataset?.notice||null};
+ return {choice:['yes','no'].includes(choice)?choice:'unanswered',phone:String(document.getElementById(prefix+'-call-phone')?.value||'').trim(),historyNotice:document.getElementById(prefix+'-view-history-notice')?.dataset?.notice||null,discoveryNotice:document.getElementById(prefix+'-marketing-consent')?.checked===true?'buyer-seller-email-v1':null};
 }
 async function submitClientSignup(e){
 e.preventDefault();
@@ -6537,7 +6537,7 @@ const email = document.getElementById('su-email').value.trim();
 const password = document.getElementById('su-password').value;
 const callback=accountCallback('su');if(!callbackPhoneValid(callback.phone)){showToast('Enter a valid phone number to create your account.');return;}
 try{
-const res = await fetch('/api/client/signup', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name,email,password,phone:callback.phone,callback:callback.choice,historyNotice:callback.historyNotice,campaign:typeof getCampaign==='function'?getCampaign():null})});
+const res = await fetch('/api/client/signup', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name,email,password,phone:callback.phone,callback:callback.choice,historyNotice:callback.historyNotice,discoveryNotice:callback.discoveryNotice,campaign:typeof getCampaign==='function'?getCampaign():null})});
 const data = await res.json();
 if(!res.ok){ showToast(data.error || "Couldn't create account."); return; }
 currentClient = data.client;
@@ -6556,7 +6556,7 @@ try{lead.assignedAgentId = lead.assignedAgentId || await defaultAssigneeId();}ca
  if(_r && _r.id){ lead.referredBy = _r.name; lead.referredById = _r.id; }}
 const intakeSaved=await storeSet('lead:'+lead.id, stampLead(lead));
 if(intakeSaved)sendLeadNotification(lead);
-const callChoice=document.getElementById('su-call-choice'),callPhone=document.getElementById('su-call-phone');if(callChoice)callChoice.value='';if(callPhone)callPhone.value='';accountCallbackChanged('su');
+const callChoice=document.getElementById('su-call-choice'),callPhone=document.getElementById('su-call-phone');if(callChoice)callChoice.value='';if(callPhone)callPhone.value='';const marketingConsent=document.getElementById('su-marketing-consent');if(marketingConsent)marketingConsent.checked=false;accountCallbackChanged('su');
 closeAccountGate();
 showToast(!intakeSaved&&callback.choice==='yes'?'Account created, but we could not confirm your callback request. Call 251-229-3216 to discuss your options.':`Welcome, ${name.split(' ')[0]}! Browse and save as many homes as you'd like.`);
 renderListings();
@@ -6938,7 +6938,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v503';
+window.BUILD = 'index-v504';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -7522,7 +7522,7 @@ function crmOpenContactWorkspace(id,snapshot){
   // Existing authorized contact tools read the same in-memory record.
   const i=DASH_LEADS.findIndex(x=>String(x.id)===id);
   if(i<0)DASH_LEADS=[l,...DASH_LEADS];else DASH_LEADS[i]=l;
-  crmDedicatedContactId=id;ltSel=id;ltMore=true;ltSheet=true;
+  crmDedicatedContactId=id;ltSel=id;ltMore=false;ltSheet=true;
   window.__focusLead=null;window.__focusUntil=0;
   sheet.hidden=false;sheet.classList.add('on','crm-contact-workspace');
   document.body.style.overflow='hidden';ltLocked=true;
@@ -7739,7 +7739,13 @@ async function crmLoadPublicProfiles(host,id){
 }
 function crmCopyContact(btn){const v=btn.dataset.copyContact;if(navigator.clipboard?.writeText)navigator.clipboard.writeText(v).then(()=>showToast('Copied.')).catch(()=>prompt('Copy contact information:',v));else prompt('Copy contact information:',v);}
 function crmInteractionHtml(l){
- return '<div class="crm-interaction" data-interaction-lead="'+escapeHtml(l.id)+'"><h4 class="ca-title">Log an interaction</h4><details><summary>Mark called or record another interaction</summary><label class="ca-edit-field">Method<select data-field="method" onchange="crmInteractionOutcomes(this)"><option value="call">Call</option><option value="email">Email</option><option value="text">Text</option><option value="meeting">Meeting</option></select></label><label class="ca-edit-field">Outcome<select data-field="outcome"><option value="connected">Spoke to them</option><option value="voicemail">Left voicemail</option><option value="no-answer">No answer</option></select></label><label class="ca-edit-field">Date/time (your device time; blank = now)<input type="datetime-local" data-field="at"></label><label class="ca-edit-field">Interaction note<textarea data-field="note" rows="2" maxlength="2000" placeholder="What happened?"></textarea></label><label class="ca-edit-check"><input type="checkbox" data-field="stage"> Move New to Contacted if actual contact occurred</label><button type="button" class="btn-sm primary" onclick="crmLogInteraction(this)">Record interaction</button><p role="status" class="ca-meta">This records what you did. It does not send a message or start a campaign.</p></details></div>';
+ return '<div class="crm-interaction" data-interaction-lead="'+escapeHtml(l.id)+'"><details><summary>Log Interaction · call, email, text or meeting</summary><label class="ca-edit-field">Method<select data-field="method" onchange="crmInteractionOutcomes(this)"><option value="call">Call</option><option value="email">Email</option><option value="text">Text</option><option value="meeting">Meeting</option></select></label><label class="ca-edit-field">Outcome<select data-field="outcome"><option value="connected">Spoke to them</option><option value="voicemail">Left voicemail</option><option value="no-answer">No answer</option></select></label><label class="ca-edit-field">Date/time (your device time; blank = now)<input type="datetime-local" data-field="at"></label><label class="ca-edit-field">Interaction note<textarea data-field="note" rows="2" maxlength="2000" placeholder="What happened?"></textarea></label><label class="ca-edit-check"><input type="checkbox" data-field="stage"> Move New to Contacted if actual contact occurred</label><button type="button" class="btn-sm primary" onclick="crmLogInteraction(this)">Record interaction</button><p role="status" class="ca-meta">This records what you did. It does not send a message or start a campaign.</p></details></div>';
+}
+function crmOpenInteraction(button){
+ const host=button?.closest('#lt-sheet')?.querySelector('#lt-sheet-body'),form=host?.querySelector('.crm-interaction details');
+ if(!form||!nciWho()||previewing())return;
+ form.open=true;form.scrollIntoView({block:'start',behavior:'smooth'});
+ form.querySelector('[data-field="method"]')?.focus({preventScroll:true});
 }
 function crmInteractionOutcomes(sel){const out=sel.closest('.crm-interaction').querySelector('[data-field="outcome"]'),rules={call:[['connected','Spoke to them'],['voicemail','Left voicemail'],['no-answer','No answer']],email:[['sent','Email actually sent'],['received','Received a reply'],['draft-only','Draft only (not sent)']],text:[['sent','Text actually sent'],['received','Received a reply'],['no-answer','No answer']],meeting:[['connected','Met with them'],['no-show','No show']]};out.replaceChildren(...rules[sel.value].map(([v,t])=>{const o=nciText('option',t);o.value=v;return o;}));}
 async function crmLogInteraction(btn){
@@ -7883,7 +7889,8 @@ async function crmLoadLeadAlerts(host,id){
   for(const a of data.alerts){
    const el=document.createElement('article');el.className='ca-card';
    const person=DASH_LEADS.find(l=>String(l.id)===id),restricted=!!(person?.doNotContact||person?.unsubscribed);
-   el.append(nciText('div',restricted?'Saved search · automated emails blocked':a.pace==='paused'?'Paused':a.pace==='unknown'?'Status unknown':'Active · '+paces[a.pace], 'ca-status'+(restricted||a.pace==='paused'?' paused':'')));
+   const state=restricted?'suppressed':a.deliveryStatus||'unknown',labels={'suppressed':'Unsubscribed / restricted · emails blocked','paused':'Paused · no emails','permission-required':'Permission missing · no emails','needs-review':'Delivery not confirmed · held for review','active':'Eligible · '+paces[a.pace],'unknown':'Status not verified'};
+   el.append(nciText('div',labels[state]||labels.unknown,'ca-status'+(state==='active'?'':' paused')));
    const tags=document.createElement('div');tags.className='ca-criteria';
    for(const t of crmAlertCriteria(a.criteria))tags.appendChild(nciText('span',t,'ca-chip'));
    if(tags.childElementCount===0)tags.appendChild(nciText('span','No specific filters','ca-chip'));
@@ -12897,7 +12904,14 @@ function crmMoveSetupPanels(){
 function renderHubNav(id){
  const el=document.getElementById('crm-hub-nav');if(!el)return;
  const hub=crmHubFor(id),allowed=new Set(allowedSections().map(x=>x.id)),items=(hub?.items||[]).filter(x=>allowed.has(x[0]));
- el.innerHTML='<div class="hub-title">'+escapeHtml(hub?.name||'Workspace')+'</div><div class="hub-tabs">'+items.map(([key,label])=>'<button type="button" class="'+(key===id?'on':'')+'" aria-current="'+(key===id?'page':'false')+'" onclick="showCrmSection(&quot;'+key+'&quot;)">'+escapeHtml(label)+'</button>').join('')+(hub?.root==='sec-leads'&&canSeeLeads()&&!previewing()?'<a class="hub-external" href="/client-relationships">Client relationships ↗</a>':'')+(id==='sec-system-checks'&&isOwner()?'<a class="hub-external" href="/client-relationships#verification">Relationship verification ↗</a>':'')+'</div>';
+ const button=(key,label)=>'<button type="button" class="'+(key===id?'on':'')+'" aria-current="'+(key===id?'page':'false')+'" onclick="showCrmSection(&quot;'+key+'&quot;)">'+escapeHtml(label)+'</button>';
+ if(hub?.root==='sec-leads'){
+   const primary=items.filter(x=>['sec-leads','sec-growth-followups'].includes(x[0])),other=items.filter(x=>!primary.includes(x));
+   const links=other.filter(x=>x[0]!=='sec-lead-import').map(([key,label])=>button(key,key==='sec-growth-alerts'?'Listing alert status':key==='sec-growth-campaigns'?'Campaign templates':label)).join('');
+   const management=other.filter(x=>x[0]==='sec-lead-import').map(([key,label])=>button(key,label)).join('')+(canSeeLeads()&&!previewing()?'<a class="hub-external" href="/client-relationships">Relationships and campaign enrollment ↗</a>':'');
+   el.innerHTML='<div class="hub-title">Contacts &amp; leads</div><div class="hub-tabs">'+primary.map(([key,label])=>button(key,key==='sec-leads'?'Contacts':'Who’s on follow-up')).join('')+'</div><details class="hub-more-tools" '+(other.some(x=>x[0]===id)?'open':'')+'><summary>More Tools</summary><div class="hub-tool-group"><b>Automated emails</b><div class="hub-tabs">'+links+'</div></div><div class="hub-tool-group"><b>Contact management</b><div class="hub-tabs">'+management+'</div></div></details>';return;
+ }
+ el.innerHTML='<div class="hub-title">'+escapeHtml(hub?.name||'Workspace')+'</div><div class="hub-tabs">'+items.map(([key,label])=>button(key,label)).join('')+(id==='sec-system-checks'&&isOwner()?'<a class="hub-external" href="/client-relationships#verification">Relationship verification ↗</a>':'')+'</div>';
 }
 let crmSection='sec-today';
 function workspaceMenu(force){
@@ -25783,17 +25797,24 @@ function bcQueueRows(d,overview){
  return (list.map(({q,i})=>`<div class="bc-row"><b>${bcSafe(q.name)}</b> <span class="bc-pill">${bcSafe(q.state)}</span><small>${bcSafe(q.sequence)} · ${bcSafe(q.source)}</small>
  ${q.next?`<div>Next: ${bcSafe(q.next.title)} · ${q.next.type==='email'?'Email':'Reminder'} · ${bcDate(q.next.at)}</div>`:''}
  ${overview?(q.reminders.length?`<small>${q.reminders.length} open reminder(s)</small>`:''):`${q.reminders.map((r,j)=>`<div class="bc-row"><b>${bcSafe(r.title)}</b><small>${bcSafe(r.body)}</small><button class="btn-sm" data-reminder="${i}:${j}">Mark completed</button></div>`).join('')}
- ${q.history.length?`<details><summary>Delivery history</summary>${q.history.map(h=>`<small>Email accepted · ${bcDate(h.at)}</small>`).join('')}</details>`:''}
- ${q.state!=='Unsubscribed'?`<button class="btn-sm" data-lead-pause="${i}">${q.state==='Stopped'?'Resume':'Stop follow-up'}</button>`:''}`}
- <button class="btn-sm" data-lead="${i}">Open lead</button></div>`).join('')||'<p>No matching follow-ups.</p>')+
+ ${q.history.length?`<details><summary>Delivery history</summary>${q.history.map(h=>`<small>Email step recorded · ${bcDate(h.at)} (delivery not verified)</small>`).join('')}</details>`:''}
+ ${['Running','Stopped','In conversation'].includes(q.state)?`<button class="btn-sm" data-lead-pause="${i}">${q.state==='Stopped'?'Resume':'Stop follow-up'}</button>`:''}`}
+ <button class="btn-sm" data-lead="${i}">Open contact</button></div>`).join('')||'<p>No matching follow-ups.</p>')+
  (overview?'':`<div class="bc-queue-tools"><button class="btn-sm" ${bcQueuePage===0?'disabled':''} onclick="bcQueuePage--;bcPaintQueue()">Previous</button><span>Page ${bcQueuePage+1} of ${pages} · ${matches.length} leads</span><button class="btn-sm" ${bcQueuePage>=pages-1?'disabled':''} onclick="bcQueuePage++;bcPaintQueue()">Next</button></div>`);
+}
+async function crmOpenRosterContact(id){
+ const identity=nciWho(),epoch=nciEpoch;if(!identity||previewing())return;
+ try{const r=await fetch('/api/crm/leads',{cache:'no-store'}),data=await r.json();if(!r.ok)throw Error();
+  if(identity!==nciWho()||epoch!==nciEpoch)return;
+  const lead=(data.leads||[]).find(x=>String(x.id)===String(id));if(!lead)throw Error();crmOpenContactWorkspace(id,lead);
+ }catch{showToast('Could not open this contact. Refresh and try again.');}
 }
 function bcPaintQueue(){
  const el=document.getElementById('bc-queue-rows');if(!el||!bcCenterData)return;
  el.innerHTML=bcQueueRows(bcCenterData,false);bcBindActions(el,bcCenterData);
 }
 function bcBindActions(el,d){
-    el.querySelectorAll('[data-lead]').forEach(b=>b.onclick=()=>bfOpenLead(d.queue[Number(b.dataset.lead)].id));
+    el.querySelectorAll('[data-lead]').forEach(b=>b.onclick=()=>crmOpenRosterContact(d.queue[Number(b.dataset.lead)].id));
     el.querySelectorAll('[data-reminder]').forEach(b=>b.onclick=async()=>{const [i,j]=b.dataset.reminder.split(':').map(Number);b.disabled=true;try{const r=await fetch('/api/crm/campaign-reminder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({leadId:d.queue[i].id,stepId:d.queue[i].reminders[j].id})});if(!r.ok)throw Error();renderCampaignCenter();}catch(e){showToast('Could not save reminder.');b.disabled=false;}});
     el.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{await dcLoad();const c=d.campaigns[Number(b.dataset.copy)];dcEditing={id:'dc_'+Date.now().toString(36),name:c.name+' (copy)',trigger:'manual',paused:true,steps:JSON.parse(JSON.stringify(c.steps||[]))};dcOpenEditor();});
     el.querySelectorAll('[data-delete]').forEach(b=>b.onclick=async()=>{await dcLoad();await dcDelete(d.campaigns[Number(b.dataset.delete)].id);renderCampaignCenter();});
@@ -25968,8 +25989,13 @@ async function renderCampaignCenter(){
  if(!el||!canSeeLeads()||!['sec-campaign-center','sec-publishing','sec-growth-campaigns','sec-growth-followups'].includes(section))return;
  const who=currentAgent.id;if(bcQueueOwner!==who){bcQueueOwner=who;bcQueuePage=0;bcQueueFilter='';bcCenterData=null;}el.innerHTML='<p>Loading lead generation…</p>';
  try{
-  const res=await fetch('/api/crm/campaign-center');if(!res.ok)throw Error('Could not load');
+  const res=await fetch('/api/crm/campaign-center'+(!overview&&!publishing&&!campaigns?'?roster=1':''),{cache:'no-store'});if(!res.ok)throw Error('Could not load');
   const d=await res.json();if(currentAgent?.id!==who||crmSection!==section)return;bcCenterData=d;
+  if(!overview&&!publishing&&!campaigns){
+   if(!Array.isArray(d.queue))throw Error('Follow-up list unavailable');
+   el.innerHTML=`<div class="bc-center"><h2>Who’s on follow-up</h2><div class="bc-panel"><p><b>${d.queue.filter(q=>q.state==='Running').length}</b> running · <b>${d.queue.length}</b> enrolled or previously enrolled. See the actual contact, campaign and next step.</p><div class="bc-queue-tools"><input id="bc-queue-search" type="search" autocomplete="off" aria-label="Filter follow-ups" placeholder="Search name, campaign or status"><button class="btn-sm" onclick="renderCampaignCenter()">Refresh</button></div><div id="bc-queue-rows"></div></div></div>`;
+   const q=el.querySelector('#bc-queue-search');q.value=bcQueueFilter;q.oninput=()=>{bcQueueFilter=q.value.toLowerCase().trim();bcQueuePage=0;bcPaintQueue();};bcPaintQueue();return;
+  }
   const broker=currentAgent.role==='broker',active=d.queue.filter(x=>x.state==='Running').length,reminders=d.queue.reduce((n,x)=>n+x.reminders.length,0),due=d.campaigns.reduce((n,c)=>n+c.stats.due,0);
   const metric=(n,t)=>`<div class="bc-metric"><b>${n}</b><span>${t}</span></div>`;
   const stages=['New','Contacted','Qualified','Showing','Offer','Closed'], labels=['New inquiries','Contacted','Qualified','Showings','Offers','Closed'],colors=['#19375b','#275a82','#347d9b','#438e91','#418368','#b38c43'];
@@ -26359,53 +26385,18 @@ async function dripTick(){
 let ssList = [];
 
 async function renderSearches(){
-  const host = document.getElementById('ss-body');
-  if(!host) return;
+  const host=document.getElementById('ss-body');if(!host)return;
+  host.textContent='Checking listing alert status…';
   try{
-    const r = await fetch('/api/search/mine');
-    ssList = r.ok ? ((await r.json()).searches || []) : [];
-  }catch(e){ ssList = []; }
-
-  const PACE = { instant:'As it happens', daily:'Daily digest', weekly:'Weekly', paused:'Paused' };
-
-  host.innerHTML = `
-    <p style="margin:0 0 13px;font-size:13.5px;color:var(--driftwood);max-width:620px;line-height:1.55">
-      Set what someone is looking for once. New listings that match are emailed at whatever
-      pace they want \u2014 and they can change that pace themselves from a link in every message.</p>
-
-    ${ssList.length ? ssList.map(s => `
-      <div class="ss-row">
-        <span class="w"><b>${escapeHtml(s.name || s.email)}</b>
-          <span>${escapeHtml(s.label || '')}</span></span>
-        <select onchange="ssPace('${s.id}', this.value)">
-          ${Object.entries(PACE).map(([v,l]) =>
-            `<option value="${v}" ${s.pace===v?'selected':''}>${l}</option>`).join('')}
-        </select>
-        <span class="n">${(s.sentKeys||[]).length}</span>
-        <span style="font-size:11px;color:var(--driftwood);width:56px;line-height:1.3">sent
-          so far</span>
-        <button class="btn-sm" onclick="ssDelete('${s.id}')">Remove</button>
-      </div>`).join('')
-    : `<div style="font-size:13.5px;color:var(--driftwood);line-height:1.6">
-         Nothing set up yet. The first one takes about thirty seconds.</div>`}
-
-    <button class="btn-sm primary" style="margin-top:13px"
-      onclick="document.getElementById('ss-new').classList.add('active')">+ Set one up</button>`;
+   const r=await fetch('/api/search/mine',{cache:'no-store'}),data=await r.json();if(!r.ok||!Array.isArray(data.searches))throw Error();ssList=data.searches;
+   const labels={active:'Eligible to send',suppressed:'Unsubscribed / restricted · emails blocked',paused:'Paused · no emails','permission-required':'Permission missing · no emails','needs-review':'Delivery unconfirmed · held for review',unknown:'Status not verified'};
+   const pace={instant:'As it happens',daily:'Daily digest',weekly:'Weekly',paused:'Paused'};
+   host.innerHTML=`<p>Saved criteria are retained even when email delivery is blocked. Work with a person from Contacts rather than changing subscriptions here.</p>${ssList.map((s,i)=>`<div class="ss-row"><span class="w"><b>${escapeHtml(s.name||s.email)}</b><span>${escapeHtml(s.label||'')}</span><span class="ca-status ${s.deliveryStatus==='active'?'':'paused'}">${escapeHtml(labels[s.deliveryStatus]||labels.unknown)}</span><small>Saved frequency: ${escapeHtml(pace[s.pace]||'Unknown')} · ${(s.sentKeys||[]).length} historical listing references</small></span>${s.contactId?`<button class="btn-sm primary" data-alert-contact="${i}">Open contact</button>`:''}<details><summary>Manage</summary><button class="btn-sm" data-alert-remove="${i}">Remove saved search</button></details></div>`).join('')||'<p>No saved listing searches.</p>'}`;
+   host.querySelectorAll('[data-alert-contact]').forEach(b=>b.onclick=()=>crmOpenRosterContact(ssList[Number(b.dataset.alertContact)].contactId));
+   host.querySelectorAll('[data-alert-remove]').forEach(b=>b.onclick=()=>ssDelete(ssList[Number(b.dataset.alertRemove)].id));
+  }catch{ssList=[];host.innerHTML='<p>Listing alert status could not be verified.</p><button class="btn-sm" onclick="renderSearches()">Retry</button>';}
 }
-
-async function ssPace(id, pace){
-  const s = ssList.find(x => x.id === id);
-  if(!s) return;
-  // reuse the lead's own endpoint; the agent is simply setting it on their behalf
-  showToast(pace === 'paused' ? 'Paused.' : 'Saved.');
-  s.pace = pace;
-  try{
-    await fetch('/api/search', { method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify(Object.assign({}, s.criteria, {
-        leadId:s.leadId, name:s.name, email:s.email, pace })) });
-  }catch(e){}
-}
-
+async function ssPace(){showToast('Open the contact to review or change their authorized alert. No additional alert was created.');}
 async function ssDelete(id){
   if(!confirm('Stop this feed? They will not hear from it again.')) return;
   await fetch('/api/search/' + encodeURIComponent(id), { method:'DELETE' });
@@ -27254,6 +27245,11 @@ async function ntToggle(k){
   border-bottom:1px solid var(--hair2);background:#fff}
 #crm-main #lt-sheet .lt-sheet-bar button{font:inherit;font-size:14px;font-weight:600;
   border:0;background:transparent;color:var(--ink,#171F63);cursor:pointer;padding:4px 0}
+#crm-main #lt-sheet .lt-sheet-bar .lt-log-interaction,#crm-main .crm-interaction summary{background:#203d5c;color:#fff;border:2px solid #c89b4e;border-radius:8px;min-height:44px;box-sizing:border-box;font-weight:800;font-size:14px;padding:10px 13px;cursor:pointer}
+#crm-main #lt-sheet .lt-sheet-bar .lt-log-interaction:focus-visible,#crm-main .crm-interaction summary:focus-visible{outline:3px solid #c89b4e;outline-offset:2px}
+#crm-main .crm-interaction{padding:0;border:1px solid #c89b4e;background:#fff;margin:12px 0}
+#crm-main .crm-interaction details[open]{padding:10px}
+#crm-main .crm-interaction details[open] summary{margin:-10px -10px 10px;border-radius:7px 7px 0 0}
 #crm-main #lt-sheet-body{flex:1 1 auto;overflow:auto;padding:14px 16px 40px}
 #crm-main #lt-sheet-body .lt-stack .btn-sm{text-align:center;padding:9px}
 #crm-main .lt-more{width:100%;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;
@@ -32751,8 +32747,9 @@ async function ltPanelInner(id){
      <div class="lt-btns" style="margin:8px 0;"><button type="button" class="btn-sm" onclick="ltDeselect()">Close for now</button></div><div class="nci-sheet-snooze"></div>
      ${crmCallbackHtml(l)}
      ${crmContactButtons(l)}
-     ${crmPublicProfileHtml(l)}
      ${crmInteractionHtml(l)}
+     <div class="lt-lab">Notes</div>
+     ${crmNoteEditorHtml(l)}
      ${currentAgent?.role==='broker'?'<section class="crm-contact-alerts" aria-label="Website browsing activity"><div class="ca-browsing"></div></section>':''}
      <section class="crm-contact-alerts" aria-label="Communication timeline"><div class="ca-communications"></div></section>
      ${wait ? `<div class="lt-alert">Nobody has spoken to them · ${wait.replace(/<[^>]*>/g,'')}</div>` : ''}
@@ -32770,9 +32767,8 @@ async function ltPanelInner(id){
      <select class="lt-sel" id="lt-seq" onchange="ltStartSeq('${l.id}', this.value)">
        <option value="">Put them on a sequence\u2026</option>
      </select>
-     <div class="lt-lab">Notes</div>
-     ${crmNoteEditorHtml(l)}
-
+     <details class="lt-secondary-tools"><summary>More contact tools</summary>
+     ${crmPublicProfileHtml(l)}
      <!-- ⚠ Documents on the PERSON, not only on a deal. A signed disclosure, a
           pre-approval letter or a photo of an ID arrives long before anybody is a
           transaction, and until now there was nowhere to put it: paperwork could
@@ -32793,8 +32789,8 @@ async function ltPanelInner(id){
         escapeHtml(new Date(l.welcomedAt).toLocaleDateString('en-US',
           { month:'short', day:'numeric' }))}</div>` : ''}
 
-     <button class="lt-more" onclick="ltToggleMore()">${ltMore
-       ? '\u2212 Less' : '+ Mark, type and history'}</button>
+     </details><button class="lt-more" onclick="ltToggleMore()">${ltMore
+       ? '\u2212 Hide contact management' : '+ Contact management & full history'}</button>
      ${!ltMore ? '' : `
      <div class="lt-lab">Mark</div>
      <div class="lt-tags">${(typeof LS_QUICK !== 'undefined' ? LS_QUICK : []).map(q2 =>

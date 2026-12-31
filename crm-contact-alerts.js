@@ -35,10 +35,19 @@ function shapeSearch(rec){
   criteria:criteria(rec.criteria),createdAt:dateString(rec.createdAt),lastCheckedAt:dateString(rec.lastCheckedAt),
   dropCheckedAt:dateString(rec.dropCheckedAt),initialInventoryDoneAt:dateString(rec.initialInventoryDoneAt),closeMatches:rec.closeMatches===true&&!!dateString(rec.closeMatchesConsentAt),newListings:keys.map(key=>({key})),priceReductions:drops,recommendations};
 }
+function deliveryState(rec,leads,receipt,now=Date.now()){
+ const matches=(leads||[]).filter(l=>String(l.id||'')===String(rec.leadId||'')&&!!rec.leadId||!!email(rec.email)&&email(l.email)===email(rec.email));
+ if(matches.some(l=>l.unsubscribed||l.doNotContact))return 'suppressed';
+ if(rec.pace==='paused')return 'paused';
+ if(!dateString(rec.consentAt)||Date.parse(rec.consentAt)>now)return 'permission-required';
+ if(!['instant','daily','weekly'].includes(rec.pace))return 'unknown';
+ if(receipt&&['claimed','needsReview','accepted'].includes(receipt.state))return 'needs-review';
+ return 'active';
+}
 function notePatch(old,notes,expected){
  if(typeof notes!=='string'||notes.length>MAX_NOTE||typeof expected!=='string'||expected.length>MAX_NOTE)throw Object.assign(Error('Use a note of up to '+MAX_NOTE+' characters.'),{status:400});
  const current=String(old.notes||'');
  if(current!==expected&&current!==notes)throw Object.assign(Error('This note changed since you opened it. Your draft is still here; reload the contact before overwriting.'),{status:409});
  return {...old,notes}; // No touch, stage, follow-up, or other record changes.
 }
-module.exports={mayAccess,visibleSearch,shapeSearch,notePatch,validKey,criteria};
+module.exports={mayAccess,visibleSearch,shapeSearch,notePatch,validKey,criteria,deliveryState};

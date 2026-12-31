@@ -1,0 +1,50 @@
+'use strict';
+const assert=require('node:assert/strict'),m=require('./client-relationships');
+const cs=m.campaigns(),campaign=cs.find(c=>c.id==='relationship:discovery'),date='2026-01-01T00:00:00.000Z',s={agentId:'agent',name:'Agent'},l={id:'neutral',assignedAgentId:'agent',name:'Synthetic',email:'safe@example.invalid',source:'account-signup',stage:'New'};
+assert.equal(campaign.trigger,'manual');assert.ok(campaign.steps.every(x=>x.type==='email'));
+assert.equal(m.permitted(l,campaign),false);assert.equal(m.selectDue(l,campaign,90).length,0);
+const assigned=m.assigned(l,'discovery',true,s,[l],cs,date).lead;
+assert.ok(assigned);const proof={campaignId:campaign.id,verifiedAt:date,emailHash:assigned.relationship.emailHash,startedAt:date,continuous:false};
+assert.equal(m.consentVerified(assigned,campaign,null),false);assert.equal(m.consentVerified(assigned,campaign,proof),true);
+assert.equal(m.selectDue(assigned,campaign,7)[0].day,7);assigned.drip.done.push(m.selectDue(assigned,campaign,7)[0].id);assert.equal(m.selectDue(assigned,campaign,7).length,0);
+for(const extra of [{type:'buyer'},{quiz:{path:'sell'}},{source:'quiz-buyer'},{doNotContact:true},{unsubscribed:true},{newsletterOnly:true},{doNotCall:true},{quiz:{representation:'working'}},{relationship:{...assigned.relationship,mergeInto:'other'}}]){
+ const held={...assigned,...extra};assert.equal(m.permitted(held,campaign),false);assert.equal(m.selectDue(held,campaign,90).length,0);
+}
+assert.equal(m.discoveryStatus({...assigned,type:'buyer'}).recommended,'future-buyer');
+assert.equal(m.discoveryStatus({...assigned,type:'seller'}).recommended,'future-seller');
+assert.equal(m.discoveryStatus({...assigned,type:'both'}).recommended,null);
+assert.ok(m.assigned({...l,type:'buyer'},'discovery',true,s,[],cs,date).error);
+assert.ok(m.assigned(l,'discovery',true,s,[{...l,id:'other',doNotCall:true}],cs,date).error);
+const paused=m.assigned(assigned,'future-seller',false,s,[],cs,date).lead;assert.equal(paused.drip.stopped,true);
+const next=m.assigned(assigned,'future-buyer',true,s,[],cs,'2026-02-01T00:00:00.000Z',{switch:true}).lead;
+assert.equal(next.drip.campaignId,'relationship:future-buyer');
+assert.ok(m.page().includes('Review '+'')); // UI includes the consent-verified next-action branch.
+console.log('PASS neutral consent, schedule, no-burst delivery, explicit buyer/seller transition hold, restrictions, manual review and switch. Synthetic only.');
+(async()=>{
+ const D=require('./buyer-seller-discovery'),mem=new Map(),mail=[],before=Date.parse(date),clientId='client_1767225600000',k=D.key(clientId);
+ let clock=before,accountEmail=l.email;
+ const copy=x=>x===undefined?x:JSON.parse(JSON.stringify(x));
+ const insert=async(k,v)=>{if(mem.has(k))return false;mem.set(k,copy(v));return true;};
+ const cas=async(k,b,a)=>{if(JSON.stringify(mem.get(k))!==JSON.stringify(b))return false;mem.set(k,copy(a));return true;};
+ const d=D.create({now:()=>clock,ready:()=>true,origin:'https://example.invalid',signature:'Synthetic only',insert,cas,read:async k=>copy(mem.get(k)),accountEmail:async()=>accountEmail,send:async x=>{mail.push(x);},saveConsent:insert});
+ assert.equal(await d.request(clientId,l.email,null),false);assert.equal(mail.length,0);assert.equal(mem.size,0);
+ assert.equal(await d.request(clientId,l.email,D.NOTICE),true);assert.equal(mail.length,1);assert.equal(mem.get(k).state,'pending');
+ const token=mail[0].text.match(/confirm\/client_\d+\/([a-f0-9]{64})/)[1];
+ assert.equal(JSON.stringify(mem.get(k)).includes(token),false);
+ assert.equal(await d.request(clientId,l.email,D.NOTICE),false);assert.equal(mail.length,1);
+ assert.ok(await d.load(clientId,token));assert.equal(mem.get(k).state,'pending');
+ assert.equal(await d.confirm(clientId,'0'.repeat(64)),false);
+ accountEmail='wrong@example.invalid';assert.equal(await d.confirm(clientId,token),false);accountEmail=l.email;
+ assert.equal(await d.confirm(clientId,token),true);assert.equal(await d.confirm(clientId,token),false);assert.equal(mem.get(k).state,'confirmed');
+ const lead={...l,clientId},row={key:'lead:'+l.id,value:lead};mem.set(row.key,copy(lead));
+ assert.equal(await d.enroll(mem.get(k),[{...row,value:{...lead,clientId:'other'}}],cs),false);
+ assert.equal(await d.enroll(mem.get(k),[row,{key:'lead:duplicate',value:{...lead,id:'duplicate',doNotContact:true}}],cs),false);
+ assert.equal(await d.enroll(mem.get(k),[row],cs),true);const enrolled=mem.get(row.key),p=mem.get(m.consentKey(enrolled));assert.equal(enrolled.drip.campaignId,campaign.id);assert.equal(m.consentVerified(enrolled,campaign,p),true);assert.equal(p.source,'confirmed-signup');assert.equal(mem.get(k).state,'enrolled');
+ assert.equal(await d.enroll(mem.get(k),[row],cs),false);assert.equal(mail.length,1);
+ const html=require('fs').readFileSync('./public/index.html','utf8');
+ assert.match(html,/id="su-marketing-consent" type="checkbox"/);
+ assert.doesNotMatch(html,/id="su-marketing-consent"[^>]*\bchecked\b/);
+ assert.match(html,/id=\\"sl-marketing-consent\\" type=\\"checkbox\\"/);
+ assert.match(html,/discoveryNotice:callback.discoveryNotice/);
+ console.log('PASS separate unchecked consent, double-confirmation, account/email match, duplicate hold, one-time protected enrollment, no actual sends.');
+})().catch(e=>{console.error(e);process.exitCode=1;});
