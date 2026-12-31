@@ -1,1 +1,1 @@
-{"mode":"publish","release":"bc-release-20261231-mobile-login-contact-range","requestedAt":"2026-12-31T20:34:12.292158+00:00","reason":"Requested visible mobile agent login and selectable recent-contact date range; preserve existing auth and calm one-day default."}
+{"mode":"publish","release":"bc-release-20261231-dashboard-contact-search","requestedAt":"2026-12-31T20:37:06.747073+00:00","reason":"Requested contact lookup directly from dashboard; name, email, phone search across existing role-scoped leads, no outreach or status changes."}

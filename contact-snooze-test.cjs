@@ -33,7 +33,7 @@ const call=async(id,session,minutes)=>{let status=200,payload;const res={status(
  const root=new El('section');elements.set('new-contact-inbox',root);
  const fixed=Date.parse('2026-12-31T06:40:00Z');
  class FakeDate extends Date {static now(){return fixed}}
- const dashboard={Date:FakeDate,document:{getElementById:id=>elements.get(id),createElement:t=>new El(t)},Map,Set,Math,JSON,Number,Array,String,nciWho:()=> 'broker:broker',nciIdentity:'broker:broker',nciEpoch:1,nciRangeDays:1,nciAllRecent:false,nciRowsCache:[],nciSnoozed:new Map(),nciDue:new Map(),nciSnoozeTimer:null,nciRenderKey:'',nciLeadIds:new Set(),nciContacts:new Map(),currentAgent:{role:'broker',id:'broker'},nciText:(tag,text,cls)=>Object.assign(new El(tag),{textContent:text,className:cls||''}),nciHead:(el,title)=>{const e=new El('div');e.className='nci-head';e.append(dashboard.nciText('h2',title));el.append(e);},nciSource:l=>l.source||'New inquiry',crmCallbackLabel:()=>'',nciSnoozeControl:()=>new El('snooze'),clearTimeout:()=>{},setTimeout:()=>1,showCrmSection:id=>dashboard.opened=id};
+ const dashboard={Date:FakeDate,document:{getElementById:id=>elements.get(id),createElement:t=>new El(t)},Map,Set,Math,JSON,Number,Array,String,nciWho:()=> 'broker:broker',nciIdentity:'broker:broker',nciEpoch:1,nciRangeDays:1,nciAllRecent:false,nciQuery:'',nciRowsCache:[],nciSnoozed:new Map(),nciDue:new Map(),nciSnoozeTimer:null,nciRenderKey:'',nciLeadIds:new Set(),nciContacts:new Map(),currentAgent:{role:'broker',id:'broker'},nciText:(tag,text,cls)=>Object.assign(new El(tag),{textContent:text,className:cls||''}),nciHead:(el,title)=>{const e=new El('div');e.className='nci-head';e.append(dashboard.nciText('h2',title));el.append(e);},nciSource:l=>l.source||'New inquiry',crmCallbackLabel:()=>'',nciSnoozeControl:()=>new El('snooze'),clearTimeout:()=>{},setTimeout:()=>1,showCrmSection:id=>dashboard.opened=id};
  vm.createContext(dashboard);vm.runInContext(html.slice(html.indexOf('function newContactInboxRender('),html.indexOf('async function newContactInboxRefresh(')),dashboard);
  const old=Array.from({length:265},(_,i)=>({id:'old'+i,name:'Historical '+i,createdAt:'2026-08-31T02:36:00Z',stage:'New'}));
  dashboard.newContactInboxRender(old,'broker:broker',1,[]);
@@ -46,7 +46,7 @@ const call=async(id,session,minutes)=>{let status=200,payload;const res={status(
  assert.match(root.text,/1 new contact in the last 24 hours/);assert.match(root.text,/Snoozed follow-ups ready/);assert.match(root.text,/Historical 3/);assert.doesNotMatch(root.text,/Historical 4/);assert.match(root.text,/Snoozed contacts/);
  root.querySelector('.nci-head').children.at(-1).onclick();assert.equal(dashboard.opened,'sec-leads');
  const past=(id,days,other={})=>({id,name:id,createdAt:new Date(fixed-days*86400000).toISOString(),stage:'New',assignedAgentId:'broker',...other});
- const dated=[fresh,f2,past('two days',2),past('six days',6),past('thirteen days',13),past('twenty nine days',29),past('too old',31),past('contacted',2,{firstTouchAt:fresh.createdAt,stage:'Engaged'}),past('merged',2,{relationship:{mergeInto:'fresh'}}),past('future',-1)];
+ const dated=[fresh,f2,past('two days',2),past('six days',6),past('thirteen days',13),past('twenty nine days',29),past('too old',31,{name:'Old Contact',email:'old@example.invalid',accountPhone:'251-555-1234'}),past('contacted',2,{firstTouchAt:fresh.createdAt,stage:'Engaged'}),past('merged',2,{relationship:{mergeInto:'fresh'}}),past('future',-1)];
  const original=JSON.stringify(dated);
  dashboard.newContactInboxRender(dated,'broker:broker',1,[]);
  const pick=(idx,value)=>{const select=root.querySelector('.nci-filters').children[idx].children[0];select.value=String(value);select.onchange();};
@@ -56,6 +56,13 @@ const call=async(id,session,minutes)=>{let status=200,payload;const res={status(
  pick(0,30);assert.match(root.text,/6 new contacts in the last 30 days/);assert.doesNotMatch(root.text,/too old|merged|future/);
  pick(1,1);assert.match(root.text,/7 contacts in the last 30 days/);assert.match(root.text,/Previously contacted/);assert.ok(dashboard.nciContacts.has('contacted'));
  pick(1,0);pick(0,1);assert.match(root.text,/2 new contacts in the last 24 hours/);
+ const search=value=>{const form=root.querySelector('.nci-search');form.children[0].value=value;form.onsubmit({preventDefault(){}});};
+ search('old contact');assert.match(root.text,/1 contact found/);assert.ok(dashboard.nciContacts.has('too old'));assert.doesNotMatch(root.text,/Fresh Buyer/);
+ search('OLD@EXAMPLE.INVALID');assert.ok(dashboard.nciContacts.has('too old'));
+ search('(251) 555-1234');assert.ok(dashboard.nciContacts.has('too old'));
+ search('contacted');assert.ok(dashboard.nciContacts.has('contacted'));assert.match(root.text,/Previously contacted/);
+ search('merged');assert.match(root.text,/No contacts found/);assert.equal(dashboard.nciContacts.size,0);
+ root.querySelector('.nci-search').children.at(-1).onclick();assert.match(root.text,/2 new contacts in the last 24 hours/);
  dashboard.currentAgent.role='agent';dashboard.newContactInboxRender(dated,'broker:broker',1,[]);pick(0,30);assert.equal(dashboard.nciContacts.size,4);assert.ok(!dashboard.nciContacts.has('fresh'));
  assert.equal(JSON.stringify(dated),original);
  assert.equal(old.length,265);assert.ok(old.every(l=>l.stage==='New'&&!l.firstTouchAt));
