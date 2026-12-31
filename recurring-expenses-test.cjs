@@ -13,5 +13,9 @@ const skip=r.mutate(paid.rows,[],a,false,{action:'skip',id,due:'2027-03-31'},tod
 const stop=r.mutate(skip.rows,[],a,false,{action:'stop',id},today);assert.equal(stop.rows.length,2);assert.equal(r.pending(stop.rows,2027,'2027-12-31').length,0);assert.equal(r.mutate(stop.rows,[],a,false,{action:'remove',id},today).status,409);
 assert.equal(r.mutate([],[],a,false,{...initial,date:'2027-04-01'},today).status,400);
 const html=fs.readFileSync('public/index.html','utf8'),server=fs.readFileSync('server.js','utf8');
-assert.match(html,/Confirm paid &amp; add to report/);assert.match(html,/Repeat this expense/);assert.match(html,/Edit Commission Plan/);assert.match(html,/openSelectedCommissionPlan/);assert.match(server,/compareExpenseLedger/);assert.match(server,/changeExpenseReceipt/);assert.match(server,/if\(key==='settings:expenses'\)return res.status\(409\)/);
+assert.match(html,/Record actual payment/);assert.match(html,/Repeat this expense/);assert.match(html,/Edit Commission Plan/);assert.match(html,/openSelectedCommissionPlan/);assert.match(server,/compareExpenseLedger/);assert.match(server,/changeExpenseReceipt/);assert.match(server,/if\(key==='settings:expenses'\)return res.status\(409\)/);
 console.log('PASS recurring calendar, payment verification, no future or duplicated payments, no copied receipt, owner scope, locked years, skip/stop, visible controls and versioned writes.');
+const auto=r.reportRows(saved.rows,2027,today,'a');assert.equal(auto.length,3);assert.equal(auto.filter(x=>x.scheduled).length,2);assert.equal(auto.reduce((a,x)=>a+x.amount,0),106.5);
+const actual=r.reportRows(paid.rows,2027,today,'a');assert.equal(actual.length,3);assert.equal(actual.filter(x=>x.scheduled).length,1);assert.equal(actual.reduce((a,x)=>a+x.amount,0),107.25);assert.equal(r.reportRows(auto,2027,today,'a').length,3);
+assert.equal(r.reportRows(saved.rows,2027,today,'b').length,0);assert.equal(r.reportRows(saved.rows,2027,'2027-02-01','a').length,1);
+console.log('PASS recurring expenses automatically included in totals without payment confirmation; a later actual record replaces scheduled amount without duplicates.');

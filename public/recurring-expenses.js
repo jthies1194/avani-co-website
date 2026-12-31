@@ -49,7 +49,7 @@ function mutate(rows,years,sess,staff,b,today){
   if(!/^exp_[a-f0-9]{32}$/.test(id))return fail(400,'Refresh before adding an expense.');
   if(base)return owned(base)?{status:200,id,rows,unchanged:true}:fail(403,'Not your expense.');
   const amount=paidAmount(b.amount);
-  if(!validDate(b.date)||b.date>today||amount===null)return fail(400,'Enter the actual paid date and amount (not a future date).');
+  if(!validDate(b.date)||b.date>today||amount===null)return fail(400,'Enter the expense date and amount (not a future date).');
   if(locked(years,b.date))return fail(409,'This expense year is locked.');
   if(b.frequency&&!Object.hasOwn(months,b.frequency))return fail(400,'Choose a valid recurrence.');
   const row={id,date:b.date,amount,category:okText(b.category),description:okText(b.description),payee:okText(b.payee),method:okText(b.method),ref:okText(b.ref),notes:okText(b.notes,1000),agentId:sess.agentId,agentName:okText(sess.name)};
@@ -80,5 +80,11 @@ function mutate(rows,years,sess,staff,b,today){
  if(rows.some(r=>r.id===row.id))return fail(409,'An expense with this identifier already exists.');
  return {status:200,id:row.id,rows:[...rows,row]};
 }
-return {dateAt,centralToday,pending,mutate,scheduleDates};
+function reportRows(rows,year,today,agentId){
+ const existing=rows.filter(r=>r&&(!agentId||r.agentId===agentId)&&validDate(r.date)&&Number(r.date.slice(0,4))===year);
+ const virtual=pending(rows,year,today,agentId).map(r=>({id:'scheduled_'+r.source+'_'+r.due,agentId:r.agentId,agentName:r.agentName,date:r.due,category:r.category,description:r.description,payee:r.payee,amount:r.amount,scheduled:true,repeatSource:r.source,repeatDue:r.due}));
+ const known=new Set(existing.map(r=>r.id));
+ return [...existing,...virtual.filter(r=>!known.has(r.id))].sort((a,b)=>b.date.localeCompare(a.date));
+}
+return {dateAt,centralToday,pending,mutate,scheduleDates,reportRows};
 });
