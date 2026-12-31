@@ -151,5 +151,19 @@ function draftTotals(rows,year,today,agentId,date,amount,choice,ownerId){
  const added=yearTotals([draft],year,today,agentId),combined=yearTotals([...rows,draft],year,today,agentId);
  return {frequency,added,combined};
 }
-return {dateAt,centralToday,pending,mutate,scheduleDates,reportRows,editVersion,defaultStart,inputFrequency,yearTotals,draftTotals};
+// UI grouping only. The accounting report and underlying occurrence identities
+// are unchanged; only exact schedule ID + owner can combine rows.
+function groupRows(rows,rootRows){
+ const roots=new Map(rootRows.filter(r=>r?.repeat).map(r=>[r.id,r])),groups=[],index=new Map();
+ for(const row of rows){
+  const root=roots.get(row.repeatSource||row.id);
+  if(!root||root.agentId!==row.agentId){groups.push({root:null,entries:[row],total:Number(row.amount)||0});continue;}
+  let group=index.get(root.id);
+  if(!group){group={root,entries:[],total:0};index.set(root.id,group);groups.push(group);}
+  group.entries.push(row);group.total+=Math.round(Number(row.amount||0)*100);
+ }
+ for(const group of groups)if(group.root)group.total/=100;
+ return groups;
+}
+return {dateAt,centralToday,pending,mutate,scheduleDates,reportRows,editVersion,defaultStart,inputFrequency,yearTotals,draftTotals,groupRows};
 });
