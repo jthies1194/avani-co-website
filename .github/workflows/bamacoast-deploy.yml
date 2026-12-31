@@ -74,6 +74,8 @@ jobs:
           node contact-communications-test.cjs
           node contact-profiles-test.cjs
           node contact-snooze-test.cjs
+          node crm-followup-score-test.cjs
+          node crm-inbox-handled-test.cjs
           node referral-calculation-test.cjs
   release:
     needs: tests

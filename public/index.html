@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v502">
+<meta name="build" content="index-v503">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -3745,9 +3745,20 @@ html,body{overflow-x:hidden;overflow-x:clip}
   <button onclick="exitArrangeMode()">Done arranging</button>
 </div>
 <div id="celebrations"></div>
+<section id="crm-followup-score" class="followup-score" hidden aria-label="Follow-up score"></section>
 <section id="new-contact-inbox" class="new-contact-inbox" hidden aria-label="New contacts"></section>
 
 <style>
+.followup-score[hidden]{display:none!important}
+.followup-score{background:#fff;border:1px solid #c8dce6;border-left:4px solid #b28d48;border-radius:12px;padding:13px 15px;margin:0 0 14px;color:#173d48;box-shadow:0 3px 10px rgba(23,61,72,.07)}
+.followup-score .fs-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.followup-score .fs-head h2{font-size:17px;font-weight:800;margin:0}
+.followup-score .fs-value{font-size:32px;font-weight:800;color:#203d5c;line-height:1.1;font-variant-numeric:tabular-nums}
+.followup-score .fs-note{margin:4px 0;font-size:12px;line-height:1.5;color:#405c60}
+.followup-score progress{width:100%;height:9px;accent-color:#b28d48;margin:8px 0}
+.followup-score details{font-size:13px;margin-top:6px}.followup-score summary{cursor:pointer;font-weight:700}
+.followup-score .fs-metric{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;border-top:1px solid #dbe5e8;padding:7px 0;color:#173d48}
+.followup-score .fs-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}.followup-score button,.followup-score select{min-height:40px;font:inherit;color:#173d48;background:#f7fafb;border:1px solid #d9c394;border-radius:6px;padding:6px 9px}
 .new-contact-inbox[hidden]{display:none!important}
 .new-contact-inbox{background:#f5f9fb;color:#173d48;border:1px solid #c8dce6;border-left:3px solid #397e9b;border-radius:12px;padding:13px 15px;margin:0 0 14px;box-shadow:0 3px 10px rgba(23,61,72,.07)}
 .new-contact-inbox .nci-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -3793,7 +3804,7 @@ html,body{overflow-x:hidden;overflow-x:clip}
 <style>.hub-external{font:inherit;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 11px;text-decoration:none;color:#1b5570;border:1px solid #c9dae0;border-radius:6px;background:#fff}.hub-tabs button{min-height:44px}.hub-tabs{gap:7px;flex-wrap:wrap}.crm-nav button:focus-visible,.hub-tabs button:focus-visible,.hub-external:focus-visible{outline:3px solid #b99035;outline-offset:2px}#sec-maintenance{border:1px solid #e2b9b9;border-radius:8px;padding:12px}#workspace-crumb{overflow-wrap:anywhere}</style><div id="crm-hub-nav" aria-label="Workspace sections"></div>
 
 <style>
-#crm-inner:not(:has(#sec-today.on)) #new-contact-inbox{display:none!important}
+#crm-inner:not(:has(#sec-today.on)) #new-contact-inbox,#crm-inner:not(:has(#sec-today.on)) #crm-followup-score{display:none!important}
 #crm-main .workspace-home{margin:0 0 20px}
 #crm-main .wh-intro{margin:12px 0 15px}
 #crm-main .wh-intro h2{font-size:25px;margin:0 0 4px;color:inherit}
@@ -6927,7 +6938,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v502';
+window.BUILD = 'index-v503';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -7293,14 +7304,61 @@ showToast("Back to your broker view.");
    Never persist contact data or mark a lead contacted simply because it was viewed. */
 let nciEpoch=0, nciRequest=0, nciIdentity='', nciLeadIds=new Set(), nciDetail=false;
 let nciContacts=new Map(), crmDedicatedContactId='', crmContactFocusReturn=null, nciRenderKey='';
-let nciSnoozed=new Map(), nciDue=new Map(), nciRowsCache=[], nciSnoozeTimer=null;
-let nciRangeDays=1, nciAllRecent=false, nciQuery='';
+let nciSnoozed=new Map(), nciDue=new Map(), nciHandled=new Map(), nciHandledUnavailable=false,nciRowsCache=[], nciSnoozeTimer=null;
+let nciRangeDays=1, nciAllRecent=false, nciQuery='', followUpScoreScope='mine';
 const crmNoteDrafts=new Map(), crmAlertPreviewCache=new Map();
 function nciWho(){return document.getElementById('view-crm')?.classList.contains('active')&&canSeeLeads()&&!brokerIdentity&&currentAgent?.id?String(currentAgent.id)+':'+currentAgent.role:'';}
 function newContactInboxReset(){
-  nciRangeDays=1;nciAllRecent=false;nciQuery='';nciEpoch++;nciRequest++;nciIdentity='';nciLeadIds=new Set();nciContacts.clear();nciSnoozed.clear();nciDue.clear();nciRowsCache=[];clearTimeout(nciSnoozeTimer);nciSnoozeTimer=null;nciRenderKey='';nciDetail=false;crmNoteDrafts.clear();crmAlertPreviewCache.clear();
+  nciRangeDays=1;nciAllRecent=false;nciQuery='';followUpScoreScope='mine';nciEpoch++;nciRequest++;nciIdentity='';nciLeadIds=new Set();nciContacts.clear();nciSnoozed.clear();nciDue.clear();nciHandled.clear();nciHandledUnavailable=false;nciRowsCache=[];clearTimeout(nciSnoozeTimer);nciSnoozeTimer=null;nciRenderKey='';nciDetail=false;crmNoteDrafts.clear();crmAlertPreviewCache.clear();
   if(typeof ltCloseSheet==='function')ltCloseSheet();
+  const scoreHost=document.getElementById('crm-followup-score');if(scoreHost){scoreHost.replaceChildren();scoreHost.hidden=true;}
   const el=document.getElementById('new-contact-inbox');if(el){el.replaceChildren();el.hidden=true;el.classList.remove('nci-clear');}
+}
+/* Follow-up support, not a consumer lead score or an automatic outreach rule.
+   Use actual logged outcomes only; never credit opening a record or changing its stage. */
+function crmFollowUpScore(rows,scope,now=Date.now(),callable=()=>false){
+  const day=86400000,start=now-30*day,seen=new Set();
+  const totals=[{label:'First response within 24h',weight:40,done:0,total:0},{label:'Follow-up tasks within 48h',weight:40,done:0,total:0},{label:'Interactions with a note',weight:20,done:0,total:0}];
+  const validAt=v=>{const n=Date.parse(v);return Number.isFinite(n)&&n<=now?n:null;};
+  const permitted=l=>l&&l.id&&l.assignedAgentId&&!l.relationship?.mergeInto&&!l.doNotContact&&!l.unsubscribed&&!l.doNotCall&&!l.dnc&&!l.phoneOptOut&&!l.newsletterOnly&&!['working','unsure','prefer-not'].includes(l.quiz?.representation)&&!['working','unsure','prefer-not'].includes(l.coastCompass?.representation)&&l.callbackRequest?.choice!=='no'&&!['closed','lost','dead','archived'].includes(String(l.stage||'').toLowerCase())&&(scope.team||String(l.assignedAgentId)===String(scope.agentId));
+  const known={call:['connected','voicemail','no-answer'],email:['sent','received'],text:['sent','received','no-answer'],meeting:['connected','no-show']};
+  const record=(metric,opened,deadline,completed)=>{
+    if(opened===null||opened<start||opened>now)return;
+    const good=completed!==null&&completed>=opened&&completed<=deadline;
+    if(deadline<=now||good){metric.total++;if(good)metric.done++;}
+  };
+  for(const l of Array.isArray(rows)?rows:[]){
+    if(!permitted(l)||seen.has(String(l.id)))continue;seen.add(String(l.id));
+    const events=(Array.isArray(l.events)?l.events:[]).filter(e=>e?.interactionId&&Object.hasOwn(known,e.k)&&known[e.k].includes(e.outcome)&&validAt(e.at)!==null&&(scope.team||String(e.by)===String(scope.agentId))).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
+    if(l.callbackRequest?.choice==='yes'&&callable(l)){
+      const requested=validAt(l.callbackRequest.requestedAt||l.callbackRequest.at||l.createdAt);
+      if(requested!==null){const first=events.find(e=>e.k==='call'&&Date.parse(e.at)>=requested);record(totals[0],requested,requested+day,first?validAt(first.at):null);}
+    }
+    const reminderSeen=new Set();
+    if(l.drip&&!l.drip.stopped)for(const r of Array.isArray(l.drip.reminders)?l.drip.reminders:[]){
+      if(!r?.id||reminderSeen.has(String(r.id)))continue;reminderSeen.add(String(r.id));
+      const opened=validAt(r?.createdAt);if(opened!==null)record(totals[1],opened,opened+2*day,validAt(r.completedAt));
+    }
+    const recent=events.filter(e=>Date.parse(e.at)>=start).at(-1);
+    if(recent){totals[2].total++;if(typeof recent.note==='string'&&recent.note.trim())totals[2].done++;}
+  }
+  const available=totals.filter(x=>x.total>0),weight=available.reduce((s,x)=>s+x.weight,0);
+  return {score:weight?Math.round(available.reduce((s,x)=>s+x.weight*x.done/x.total,0)/weight*100):null,metrics:totals};
+}
+function renderCrmFollowUpScore(rows,identity,epoch){
+  if(!identity||identity!==nciWho()||identity!==nciIdentity||epoch!==nciEpoch)return;
+  const host=document.getElementById('crm-followup-score');if(!host)return;
+  const wasOpen=!!host.querySelector('details')?.open,team=currentAgent.role==='broker'&&followUpScoreScope==='team';
+  const d=crmFollowUpScore(rows,{agentId:currentAgent.id,team},Date.now(),l=>crmPhoneDecision(l).ok);
+  host.hidden=false;host.replaceChildren();const head=nciText('div','','fs-head'),left=nciText('div',''),right=nciText('div','');
+  left.append(nciText('h2',team?'Brokerage Follow-Up Score':'Your Follow-Up Score'),nciText('p','Last 30 days · based on recorded work','fs-note'));
+  if(currentAgent.role==='broker'){const sel=document.createElement('select');sel.setAttribute('aria-label','Follow-up score scope');for(const [v,t] of [['mine','My contacts'],['team','Brokerage']]){const o=nciText('option',t);o.value=v;sel.append(o);}sel.value=followUpScoreScope;sel.onchange=()=>{if(identity===nciWho()&&epoch===nciEpoch){followUpScoreScope=sel.value==='team'?'team':'mine';renderCrmFollowUpScore(nciRowsCache,identity,epoch);}};left.append(sel);}
+  right.append(nciText('div',d.score===null?'—':d.score+'%','fs-value'),nciText('p',d.score===null?'Building your baseline':d.score>=90?'Excellent follow-through':d.score>=70?'Good momentum':'Room to improve','fs-note'));head.append(left,right);host.append(head);
+  if(d.score!==null){const bar=document.createElement('progress');bar.max=100;bar.value=d.score;bar.setAttribute('aria-label','Follow-up score '+d.score+' percent');host.append(bar);}
+  const details=document.createElement('details');details.open=wasOpen;details.append(nciText('summary','How to improve your score'));
+  for(const m of d.metrics){const line=nciText('div','','fs-metric');line.append(nciText('b',m.label),nciText('span',m.total?m.done+' of '+m.total+' · '+Math.round(100*m.done/m.total)+'%':'No eligible activity yet'));details.append(line);}
+  details.append(nciText('p','Weights: 40% timely requested callbacks, 40% follow-up tasks, 20% notes on logged interactions. Available categories are reweighted when others have no data. A call attempt counts only when recorded; a draft or stage change does not. Keep notes brief and relevant. Never contact someone without permission or required registry checks. Restricted contacts are excluded.','fs-note'));
+  const actions=nciText('div','','fs-actions');for(const [title,section] of [['Open contacts','sec-leads'],['Open follow-ups','sec-growth-followups']]){const b=nciText('button',title,'btn-sm');b.type='button';b.onclick=()=>showCrmSection(section);actions.append(b);}details.append(actions);host.append(details);
 }
 function nciDate(value){
   const d=new Date(value);if(!value||!Number.isFinite(d.getTime()))return '';
@@ -7344,11 +7402,13 @@ async function nciSetSnooze(id,minutes,button,closeAfter){
   newContactInboxRefresh();
  }catch(e){if(identity===nciWho()&&epoch===nciEpoch){button.disabled=false;showToast(e.message||'Snooze not saved. Try again.');}}
 }
-function newContactInboxRender(rows,identity,epoch,snoozes){
+function newContactInboxRender(rows,identity,epoch,snoozes,handled){
   if(!identity||identity!==nciWho()||identity!==nciIdentity||epoch!==nciEpoch)return;
   const el=document.getElementById('new-contact-inbox');if(!el)return;
   const now=Date.now(),windowMs=24*60*60*1000,rangeMs=nciRangeDays*windowMs,seen=new Set();
   nciRowsCache=Array.isArray(rows)?rows:[];
+  if(typeof renderCrmFollowUpScore==='function')try{renderCrmFollowUpScore(nciRowsCache,identity,epoch);}catch(e){const h=document.getElementById('crm-followup-score');if(h){h.hidden=false;h.textContent='Follow-up score unavailable. Refresh contacts to retry.';}}
+  if(handled!==undefined){nciHandled=new Map((Array.isArray(handled)?handled:[]).filter(x=>x?.id&&['email-accepted','alert-configured'].includes(x.kind)).map(x=>[String(x.id),x]));nciHandledUnavailable=handled===null;}
   if(Array.isArray(snoozes)){
     nciSnoozed=new Map();nciDue=new Map();
     for(const e of snoozes){if(!e||typeof e.id!=='string'||!Number.isFinite(Date.parse(e.until)))continue;
@@ -7357,7 +7417,7 @@ function newContactInboxRender(rows,identity,epoch,snoozes){
   for(const [id,until] of nciSnoozed)if(Date.parse(until)<=now){nciSnoozed.delete(id);nciDue.set(id,until);}
   for(const [id,until] of nciDue)if(Date.parse(until)<=now-windowMs)nciDue.delete(id);
   clearTimeout(nciSnoozeTimer);nciSnoozeTimer=null;
-  const isNew=l=>(!l.stage||l.stage==='New')&&!l.firstTouchAt;
+  const isNew=l=>(!l.stage||l.stage==='New')&&!l.firstTouchAt&&!nciHandled.has(String(l.id));
   const scoped=(Array.isArray(rows)?rows:[]).filter(l=>l&&l.id&&!l.relationship?.mergeInto&&
     (currentAgent.role==='broker'||l.assignedAgentId===currentAgent.id)&&Number.isFinite(Date.parse(l.createdAt))&&Date.parse(l.createdAt)<=now+60000)
     .sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt))
@@ -7375,7 +7435,7 @@ function newContactInboxRender(rows,identity,epoch,snoozes){
   const recent=query?all:awake.filter(l=>Date.parse(l.createdAt)>now-rangeMs),due=query?[]:awake.filter(l=>Date.parse(l.createdAt)<=now-rangeMs&&nciDue.has(String(l.id)));
   const next=Math.min(...all.flatMap(l=>[Date.parse(l.createdAt)+rangeMs,Date.parse(nciSnoozed.get(String(l.id))),Date.parse(nciDue.get(String(l.id)))+windowMs].filter(t=>Number.isFinite(t)&&t>now)));
   if(Number.isFinite(next))nciSnoozeTimer=setTimeout(()=>{if(identity===nciWho()&&epoch===nciEpoch)newContactInboxRender(nciRowsCache,identity,epoch);},Math.min(2147483647,Math.max(1,next-now+100)));
-  const renderKey=JSON.stringify([nciRangeDays,nciAllRecent,nciQuery,recent.map(l=>String(l.id)),due.map(l=>String(l.id)),all.map(l=>[String(l.id),l.name,l.source,l.createdAt,l.stage,!!l.firstTouchAt,!!l.doNotContact,!!l.unsubscribed,crmCallbackLabel(l),nciSnoozed.get(String(l.id))||''])]);
+  const renderKey=JSON.stringify([nciRangeDays,nciAllRecent,nciQuery,nciHandledUnavailable,recent.map(l=>String(l.id)),due.map(l=>String(l.id)),all.map(l=>[String(l.id),l.name,l.source,l.createdAt,l.stage,!!l.firstTouchAt,nciHandled.get(String(l.id))?.kind||'',!!l.doNotContact,!!l.unsubscribed,crmCallbackLabel(l),nciSnoozed.get(String(l.id))||''])]);
   // Keep identical buttons mounted when the slower dashboard read lands.
   if(nciRenderKey===renderKey && el.querySelector('.nci-head')&&!el.hidden)return;
   nciRenderKey=renderKey;
@@ -7392,6 +7452,7 @@ function newContactInboxRender(rows,identity,epoch,snoozes){
   search.onsubmit=e=>{e.preventDefault();runSearch(input.value);};
   if(query){const clear=nciText('button','Clear','nci-refresh');clear.type='button';clear.onclick=()=>runSearch('');search.append(clear);}
   el.append(search);
+  if(nciHandledUnavailable)el.append(nciText('p','Some sent-email or saved-alert records could not be verified. Refresh to retry.','nci-note'));
   const filters=document.createElement('div');filters.className='nci-filters';
   const addFilter=(caption,choices,value,change)=>{
     const label=nciText('label',caption), select=document.createElement('select');
@@ -7411,7 +7472,7 @@ function newContactInboxRender(rows,identity,epoch,snoozes){
       const b=document.createElement('button');b.type='button';b.className='nci-contact';
       const p=document.createElement('span');p.className='nci-person';
       p.append(nciText('b',String(l.name||'Unnamed contact')),nciText('small',nciSource(l)+' · '+(l.doNotContact?'Do not contact':l.unsubscribed?'Email unsubscribed':new Date(l.createdAt).toLocaleString('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' CT')));
-      if(!isNew(l))p.append(nciText('small',l.firstTouchAt?'Previously contacted':String(l.stage||'In progress')));const callLabel=crmCallbackLabel(l);if(callLabel)p.append(nciText('small',callLabel,'nci-callback'));b.append(p,nciText('span','Open contact →','nci-open'));b.onclick=()=>newContactInboxOpen(String(l.id));const wrap=document.createElement('div');wrap.style.minWidth='0';b.style.width='100%';wrap.append(b);if(isNew(l))wrap.append(nciSnoozeControl(l));box.appendChild(wrap);
+      if(!isNew(l)){const h=nciHandled.get(String(l.id));p.append(nciText('small',l.firstTouchAt?'Previously contacted':h?.kind==='email-accepted'?'Email accepted · delivery not confirmed':h?.kind==='alert-configured'?'Listing alert set up by agent':String(l.stage||'In progress')));}const callLabel=crmCallbackLabel(l);if(callLabel)p.append(nciText('small',callLabel,'nci-callback'));b.append(p,nciText('span','Open contact →','nci-open'));b.onclick=()=>newContactInboxOpen(String(l.id));const wrap=document.createElement('div');wrap.style.minWidth='0';b.style.width='100%';wrap.append(b);if(isNew(l))wrap.append(nciSnoozeControl(l));box.appendChild(wrap);
     });return box;
   }
   if(recent.length)el.appendChild(grid(recent.slice(0,2)));
@@ -7433,10 +7494,11 @@ async function newContactInboxRefresh(){
     const r=await fetch('/api/crm/leads',{cache:'no-store',signal:controller.signal});
     if(!r.ok)throw Error('Lead request failed');
     const data=await r.json();if(!Array.isArray(data.leads))throw Error('Invalid lead response');
-    if(request===nciRequest)newContactInboxRender(data.leads,identity,epoch,data.inboxSnoozes);
+    if(request===nciRequest)newContactInboxRender(data.leads,identity,epoch,data.inboxSnoozes,data.inboxHandled);
   }catch(e){
     if(identity!==nciWho()||epoch!==nciEpoch||request!==nciRequest)return;
     nciLeadIds.clear();nciContacts.clear();nciRenderKey='';el.replaceChildren();nciHead(el,'Could not check new contacts');
+    const scoreHost=document.getElementById('crm-followup-score');if(scoreHost){scoreHost.hidden=false;scoreHost.replaceChildren(nciText('p','Follow-up score unavailable. Refresh your contacts to try again.','fs-note'));}
     el.appendChild(nciText('p','Select Refresh to try again.','nci-note'));
   }finally{clearTimeout(timer);}
 }
@@ -7593,7 +7655,7 @@ function crmAlertEditor(container,id,search,version,initial,newEligible=false){
     criteria[k]=k==='cities'?x.value.split(',').map(v=>v.trim()).filter(Boolean):x.type==='checkbox'?x.checked:x.value;}
    if(activate&&!confirm.checked)return;for(const b of [prefs,active,cancel])b.disabled=true;
    try{const d=await crmActionPost(id,'alert-preferences',{searchId:search?.id||'',expected:version,criteria,activate,confirmed:confirm.checked});
-    showToast(d.active?'Saved as an active alert.':'Preferences saved without activating emails.');crmReloadAlertPanel(container,id);
+    showToast(d.active?'Saved as an active alert. New-contact reminder will clear.':'Preferences saved without activating emails.');if(d.active)newContactInboxRefresh();crmReloadAlertPanel(container,id);
    }catch(e){status.textContent=e.message;prefs.disabled=false;cancel.disabled=false;active.disabled=!confirm.checked||!eligible;}
   }
   form.onsubmit=e=>e.preventDefault();prefs.onclick=()=>save(false);active.onclick=()=>save(true);container.append(form);
@@ -7711,7 +7773,7 @@ function crmPreviewRender(host,d){
    const send=nciText('button','Send selected','btn-sm primary'),cancel=nciText('button','Cancel preview','btn-sm');send.type=cancel.type='button';review.append(send,cancel);
    for(const c of checks)c.disabled=true;
    cancel.onclick=()=>{for(const c of checks)c.disabled=false;preview.disabled=false;review.textContent='Preview cancelled. Nothing sent.';};
-   send.onclick=async()=>{send.disabled=true;cancel.disabled=true;try{const result=await crmActionPost(id,'selected-homes',{mode:'send',keys,searchId,signature:r.signature,confirmed:true});review.textContent=result.checkpointPending?'Provider accepted the email; history is pending. Do not resend.':'Provider accepted '+result.count+' selected homes.';showToast(review.textContent);crmReloadAlertPanel(host,id);}catch(e){review.textContent=e.message;preview.disabled=false;for(const c of checks)c.disabled=false;}};
+   send.onclick=async()=>{send.disabled=true;cancel.disabled=true;try{const result=await crmActionPost(id,'selected-homes',{mode:'send',keys,searchId,signature:r.signature,confirmed:true});review.textContent=result.checkpointPending?'Provider accepted the email; history is pending. Do not resend.':'Provider accepted '+result.count+' selected homes.';showToast(review.textContent);if(result.accepted)newContactInboxRefresh();crmReloadAlertPanel(host,id);}catch(e){review.textContent=e.message;preview.disabled=false;for(const c of checks)c.disabled=false;}};
   }catch(e){review.textContent=e.message;preview.disabled=false;}
  };
 }
@@ -8130,7 +8192,7 @@ async function loadLeads(opts){
   const inboxEpoch=nciEpoch,inboxIdentity=nciWho();
   const leadOwner=currentAgent?.id,leadRole=currentAgent?.role;
   const reuse = !!(opts && opts.reuse) && window.__leadCacheEpoch===inboxEpoch && Array.isArray(window.__leadsRaw);
-  let inboxReadVersion=nciRequest,inboxSnoozes;
+  let inboxReadVersion=nciRequest,inboxSnoozes,inboxHandled;
   /* ⚠ v294. Instrumented, because "it is still slow" and "the fix did not land" look
      identical from the outside and we have now guessed twice. This says which path
      ran and where the milliseconds went. Rule 1: the thing that reports what is
@@ -8168,7 +8230,7 @@ if(reuse){
 inboxReadVersion=nciRequest;
 const bulk = await fetch('/api/crm/leads');
 if(!bulk.ok){showToast('Could not load leads. Please try again.');return;}
-const bulkData=await bulk.json();const got=bulkData.leads||[];inboxSnoozes=bulkData.inboxSnoozes;
+const bulkData=await bulk.json();const got=bulkData.leads||[];inboxSnoozes=bulkData.inboxSnoozes;inboxHandled=bulkData.inboxHandled;
 if(leadOwner!==currentAgent?.id||leadRole!==currentAgent?.role||inboxEpoch!==nciEpoch)return;
 /* ⚠ Promise.all, not a for-await. These reads are independent; queueing them made
    the wait the SUM of nineteen round trips instead of the longest one. */
@@ -8192,7 +8254,7 @@ agents = data.agents || [];
 try{ window.__leadsRaw = leads;window.__leadCacheEpoch=inboxEpoch; }catch(e){}
 }
 if(leadOwner!==currentAgent?.id||leadRole!==currentAgent?.role||inboxEpoch!==nciEpoch)return;
-if(!reuse&&inboxIdentity&&inboxIdentity===nciIdentity&&inboxReadVersion===nciRequest){nciRequest++;newContactInboxRender(leads,inboxIdentity,inboxEpoch,inboxSnoozes);}
+if(!reuse&&inboxIdentity&&inboxIdentity===nciIdentity&&inboxReadVersion===nciRequest){nciRequest++;newContactInboxRender(leads,inboxIdentity,inboxEpoch,inboxSnoozes,inboxHandled);}
 try{ ltT1 = (typeof performance !== 'undefined') ? performance.now() : Date.now(); }catch(e){}
 /* ⚠ Published for code outside this function. `agents` is declared EIGHT times in this
    file and every one of them is inside a function, and `agentName` below is a const in
@@ -8217,7 +8279,7 @@ document.getElementById('stats-row').innerHTML = `
 `;
 initStageFilters();
 
-window.__leadCount = leads.filter(l => (!l.stage||l.stage==='New')&&!l.firstTouchAt&&!l.relationship?.mergeInto&&Date.parse(l.createdAt)>Date.now()-86400000&&Date.parse(l.createdAt)<=Date.now()+60000).length;
+window.__leadCount = leads.filter(l => (!l.stage||l.stage==='New')&&!l.firstTouchAt&&!nciHandled.has(String(l.id))&&!l.relationship?.mergeInto&&Date.parse(l.createdAt)>Date.now()-86400000&&Date.parse(l.createdAt)<=Date.now()+60000).length;
 DASH_LEADS = leads;
 if(crmDedicatedContactId && ltSheet){
   const target=leads.find(l=>String(l.id)===crmDedicatedContactId);

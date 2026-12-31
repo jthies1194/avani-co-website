@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v298';
+const SERVER_VERSION = 'v299';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -10547,7 +10547,21 @@ app.get('/api/crm/leads', async (req,res) => {
   try {
    const leads=require('./dotloop-import').distinctImportedContacts(await crmLeadRows(sess));let inboxSnoozes;
    try{inboxSnoozes=crmContactSnooze.scoped(await searchRecRead(crmContactSnooze.keyOf(sess)),leads);}catch(e){}
-   res.set('Cache-Control','no-store');res.json({leads,inboxSnoozes});
+   // Derive dashboard handling from existing verified evidence, without changing
+   // stages, first-touch dates or campaigns. Query only role-scoped lead IDs.
+   let inboxHandled=null;
+   try{
+    const candidates=leads.filter(l=>l?.id&&(!l.stage||l.stage==='New')&&!l.firstTouchAt&&!l.relationship?.mergeInto);
+    const ids=[...new Set(candidates.map(l=>String(l.id)).filter(id=>/^[A-Za-z0-9_-]{1,150}$/.test(id)))],ledger=[],searches=[];
+    for(let i=0;i<ids.length;i+=100)for(const [prefix,dest] of [['contactMail:%',ledger],['savedSearch:%',searches]])for(let offset=0;;offset+=100){
+     let q=supabase.from(KV_TABLE).select('key,value').like('key',prefix).in('value->>leadId',ids.slice(i,i+100));
+     if(prefix==='contactMail:%')q=q.eq('value->>state','accepted');
+     if(prefix==='savedSearch:%'&&sess.role!=='broker')q=q.like('key','savedSearch:'+sess.agentId+':%');
+     const {data,error}=await q.order('key').range(offset,offset+99);if(error)throw error;dest.push(...(data||[]));if((data||[]).length<100)break;
+    }
+    inboxHandled=require('./crm-inbox-handled').build(candidates,ledger,searches);
+   }catch(e){console.warn('[contact inbox] handling evidence unavailable');}
+   res.set('Cache-Control','no-store');res.json({leads,inboxSnoozes,inboxHandled});
   } catch(e){res.status(500).json({error:'Could not load leads.'});}
 });
 // Per-signed-in-user inbox snoozes are deliberately separate from lead state and outreach.
