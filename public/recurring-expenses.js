@@ -135,5 +135,21 @@ function reportRows(rows,year,today,agentId){
  const known=new Set(existing.map(r=>r.id));
  return [...existing,...virtual.filter(r=>!known.has(r.id))].sort((a,b)=>b.date.localeCompare(a.date));
 }
-return {dateAt,centralToday,pending,mutate,scheduleDates,reportRows,editVersion,defaultStart};
+// Annual reporting is independent of billing cadence. An annual budget entered
+// as a monthly cost is stored as a monthly expense, not an invented yearly charge.
+function inputFrequency(value){return value==='annual-monthly'?'monthly':Object.hasOwn(months,value)?value:'';}
+function yearTotals(rows,year,today,agentId){
+ const sum=entries=>entries.reduce((n,r)=>n+Math.round(Number(r.amount||0)*100),0)/100;
+ const actual=reportRows(rows,year,today,agentId),full=reportRows(rows,year,String(year)+'-12-31',agentId);
+ return {total:sum(actual),projected:sum(full),scheduled:sum(actual.filter(r=>r.scheduled)),count:actual.length};
+}
+function draftTotals(rows,year,today,agentId,date,amount,choice,ownerId){
+ const n=paidAmount(amount),frequency=inputFrequency(choice);
+ if(n===null||!validDate(date)||date>today||Number(date.slice(0,4))!==year)return null;
+ const draft={id:'__expense_preview__',date,amount:n,agentId:ownerId};
+ if(frequency)draft.repeat={frequency,skipped:[]};
+ const added=yearTotals([draft],year,today,agentId),combined=yearTotals([...rows,draft],year,today,agentId);
+ return {frequency,added,combined};
+}
+return {dateAt,centralToday,pending,mutate,scheduleDates,reportRows,editVersion,defaultStart,inputFrequency,yearTotals,draftTotals};
 });
