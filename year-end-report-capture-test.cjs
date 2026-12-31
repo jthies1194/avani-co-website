@@ -15,5 +15,7 @@ vm.runInContext(code,ctx);ctx.inv=inv;vm.runInContext('yearEndArchiveInventory=i
  const parsed=parseReports(reports,year).map(([n,b])=>[n,b.toString()]);
  const ye=parsed.find(([n])=>n.includes('yearend'))[1],w9=parsed.find(([n])=>n.includes('1099'))[1],expenses=parsed.find(([n])=>n.includes('expenses'))[1];
  assert.match(ye,/W-9-01\.pdf/);assert.match(ye,/Closing-01\.pdf/);assert.match(ye,/\$15,750\.25/);assert.match(w9,/W-9-01\.pdf/);assert.match(w9,/\$3,937\.50/);assert.match(w9,/NOT FILING-READY/);assert.match(expenses,/\$12\.34/);assert.doesNotMatch(ye,/123456789/);
- console.log('PASS: all four actual CRM print functions and capture code generated ZIP-safe accounting reports with exact cents, recorded referral payment year and automatically populated document index.');
+ const {reportBlocks}=require('./year-end-pdf');const blockText=parsed.map(([n,b])=>JSON.stringify(reportBlocks(Buffer.from(b)))).join(' ');
+ assert.match(blockText,/W-9-01\.pdf/);assert.match(blockText,/\$3,937\.50/);assert.match(blockText,/\$12\.34/);assert.match(blockText,/NOT FILING-READY/);
+ console.log('PASS: all four actual CRM print functions and capture code generated PDF-ready accounting reports with exact cents, recorded referral payment year and automatically populated document index.');
 })().catch(e=>{console.error(e);process.exitCode=1});

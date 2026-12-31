@@ -133,7 +133,7 @@ async function streamPackage({snapshot,reports,verifySnapshot,download,readRecei
  if(await verifySnapshot()!==snapshot.version)throw Error('The ledger or retained document list changed during export');
  await zip.finish();return zip.entries.length;
 }
-function install({app,requireSession,requireSupabase,readLedger,readSetting,readAgents,privateBucket,list,download,readReceipt}){
+function install({app,requireSession,requireSupabase,readLedger,readSetting,readAgents,privateBucket,list,download,readReceipt,allowZip=true}){
  const opts={readLedger,readSetting,readAgents,privateBucket,list};
  const auth=async(req,res)=>{res.set('Cache-Control','private, no-store, max-age=0');res.set('X-Content-Type-Options','nosniff');res.set('X-Robots-Tag','noindex,nofollow');const sess=await requireSession(req,res);if(!sess)return false;if(sess.role!=='broker'){res.status(403).json({error:'Only the broker can download the complete private year-end package.'});return false;}return requireSupabase(res);};
  app.get('/api/crm/year-end-package/manifest',async(req,res)=>{
@@ -147,6 +147,7 @@ function install({app,requireSession,requireSupabase,readLedger,readSetting,read
   let acquired=false;
   try{
    if(!await auth(req,res))return;
+   if(!allowZip)return res.status(410).json({error:'The year-end package now downloads as one PDF. Refresh the CRM and use Download year-end PDF.'});
    const year=yearValue(req.body?.year);if(!year)return res.status(400).json({error:'Select a reporting year.'});
    if(busy)return res.status(409).json({error:'A year-end export is already underway. Try again shortly.'});
    busy=acquired=true;
@@ -164,4 +165,4 @@ function install({app,requireSession,requireSupabase,readLedger,readSetting,read
   finally{if(acquired)busy=false;}
  });
 }
-module.exports={install,inventory,publicInventory,ZipWriter,crc32,parseReports,streamPackage,reviewCsvs,referralYear,dateYear};
+module.exports={install,inventory,publicInventory,ZipWriter,crc32,parseReports,streamPackage,reviewCsvs,referralYear,dateYear,receiptTypeMatches};

@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v290';
+const SERVER_VERSION = 'v291';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -4603,7 +4603,7 @@ closedDealDocuments.install({app,requireSession,isStaff,requireSupabase,
 });
 
 // Private broker-only on-demand ZIP. No new storage or shareable URL.
-require('./year-end-package').install({
+const yearEndExportServices={
  app,requireSession,requireSupabase,readLedger:readOfficialLedger,
  readSetting:async key=>{
   const {data,error}=await supabase.from(KV_TABLE).select('value,updated_at').eq('key',key).maybeSingle();
@@ -4623,6 +4623,22 @@ require('./year-end-package').install({
   const rec=await getSetting('receipt:'+id);
   if(!rec||rec.storagePath&&!String(rec.storagePath).startsWith('receipts/'+id+'.'))return null;
   return fileBytes(rec,'b64');
+ }
+};
+require('./year-end-package').install({...yearEndExportServices,allowZip:false});
+require('./year-end-pdf').install({...yearEndExportServices,
+ sendPdf:async ({to,year,bytes,idempotencyKey,sess})=>{
+  if(!mailer||!RESEND_API_KEY)throw Error('Email is not configured.');
+  // A single deliberately addressed private accounting attachment. No marketing
+  // tracking, raw taxpayer information or recipient addresses in application logs.
+  const r=await fetch('https://api.resend.com/emails',{
+   method:'POST',headers:{Authorization:'Bearer '+RESEND_API_KEY,'Content-Type':'application/json','Idempotency-Key':idempotencyKey},
+   body:JSON.stringify({from:RESEND_FROM,to:[to],reply_to:sess.email||undefined,subject:year+' confidential year-end package | '+BROKERAGE_NAME,text:'Attached is the consolidated '+year+' year-end accounting review PDF and retained supporting documents. Please review and reconcile actual payments before filing. This PDF is confidential; the original transaction files are retained by the brokerage.\n\n'+(sess.name||'')+'\n'+BROKERAGE_NAME,attachments:[{filename:'BamaCoast-year-end-'+year+'.pdf',content:bytes.toString('base64'),content_type:'application/pdf'}]}),
+   signal:AbortSignal.timeout(30000)
+  });
+  if(!r.ok)throw Error('Mail service did not confirm acceptance.');
+  const out=await r.json();if(typeof out.id!=='string'||!out.id)throw Error('Missing acceptance receipt.');
+  return {id:out.id};
  }
 });
 

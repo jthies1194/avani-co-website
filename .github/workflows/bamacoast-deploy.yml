@@ -21,6 +21,8 @@ jobs:
           git fetch --depth=1 https://github.com/jthies1194/avani-co-website.git "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Install pinned PDF dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Run safe publishing tests
         run: |
           node growth-distribution-test.cjs
@@ -64,6 +66,7 @@ jobs:
           node year-end-package-test.cjs
           node year-end-report-capture-test.cjs
           node year-end-download-ui-test.cjs
+          node year-end-pdf-test.cjs
           node contact-communications-test.cjs
           node contact-profiles-test.cjs
           node contact-snooze-test.cjs
