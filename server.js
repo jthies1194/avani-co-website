@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v285';
+const SERVER_VERSION = 'v286';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -592,7 +592,7 @@ function publicReadAllowed(key) {
 }
 
 function protectedKvKey(key) {
-  return /^(session|clientSession|clientReset|agentHR|trackerTok|ohTok|ssTok|doc|dripDispatch|prospectPrefs|growthSub|growthDispatch|growthControl|growthGuide|contactMail|contactProfile):/i.test(String(key || ''));
+  return /^(session|clientSession|clientReset|agentHR|trackerTok|ohTok|ssTok|doc|dripDispatch|prospectPrefs|growthSub|growthDispatch|growthControl|growthGuide|contactMail|contactProfile|contactSnooze):/i.test(String(key || ''));
 }
 function adminBlocked(key) {
   const k = String(key || '');
@@ -4467,15 +4467,26 @@ function pickPhoto(r) {
 
 // Authenticated official-ledger import: never serve private sold records publicly.
 const closedDealImport = require('./closed-deal-import');
+// CLOSED LEDGER ONLY: the public merger intentionally excludes Mobile County.
+// The broker's connected Baldwin feed can also contain a Mobile closing.
+// Query that same authorized feed directly, still enforcing Closed and display gates.
+async function closedLedgerMlsQuery(filter,top){
+ const src=mlsSourceById('baldwin');
+ if(!src)return {ok:false,value:[]};
+ const result=await mlsFetchOne(src,{$filter:filter,$top:top,$orderby:'CloseDate desc'});
+ if(!result.ok)return {ok:false,value:[]};
+ const value=(result.rows||[]).filter(r=>r._src==='baldwin'&&mlsDisplayable(r)&&r.IDXParticipationYN!==false&&r.StandardStatus==='Closed').map(mlsApplyAddressOptOut);
+ return {ok:true,value};
+}
 app.get('/api/crm/closed-listing-lookup', async (req,res) => {
  const sess=await requireSession(req,res); if(!sess)return;
  if(!isStaff(sess))return res.status(403).json({error:'Not permitted.'});
  const parsed=closedDealImport.queryFilter(req.query.q);
  if(!parsed)return res.status(400).json({error:'Enter a Baldwin MLS number or a street number and street name.'});
  try {
-   const result=await mlsQuery({filter:parsed.filter,top:parsed.mode==='mls'?10:40,count:false,dedupe:false,orderby:'CloseDate desc',county:parsed.mode!=='mls'});
-   if(!result.configured || !result.sources.some(s=>s.ok))return res.status(503).json({error:'Closed MLS records are temporarily unavailable. Manual entry is still available.'});
-   res.json({ok:true,matches:closedDealImport.matchingCandidates(result.value,parsed),partial:result.partial});
+   const result=await closedLedgerMlsQuery(parsed.filter,parsed.mode==='mls'?10:40);
+   if(!result.ok)return res.status(503).json({error:'Closed MLS records are temporarily unavailable. Manual entry is still available.'});
+   res.set('Cache-Control','no-store');res.json({ok:true,matches:closedDealImport.matchingCandidates(result.value,parsed),partial:false});
  }catch(e){res.status(503).json({error:'Closed MLS records are temporarily unavailable.'});}
 });
 app.post('/api/crm/closed-deal-import', async (req,res)=>{
@@ -4485,10 +4496,10 @@ app.post('/api/crm/closed-deal-import', async (req,res)=>{
  const input=req.body?.deal||{}, selected=req.body?.selected||{};
  if(req.body?.requestId!=null&&input.id!==req.body.requestId)return res.status(400).json({error:'Closing save references do not match.'});
  const key=String(selected.key||''), source=String(selected.source||'');
- if(!key||key.length>128||!source||source.length>100||!input.agentId)return res.status(400).json({error:'Select a closed listing and an agent.'});
+ if(!key||key.length>128||source!=='baldwin'||!input.agentId)return res.status(400).json({error:'Select a closed listing and an agent.'});
  try {
-   const result=await mlsQuery({filter:"StandardStatus eq 'Closed' and ListingKey eq '"+closedDealImport.esc(key)+"'",top:10,count:false,dedupe:false,county:false});
-   if(!result.configured||!result.sources.some(s=>s.id===source&&s.ok))return res.status(503).json({error:'The original MLS source could not be verified. Nothing was added.'});
+   const result=await closedLedgerMlsQuery("StandardStatus eq 'Closed' and ListingKey eq '"+closedDealImport.esc(key)+"'",10);
+   if(!result.ok)return res.status(503).json({error:'The original MLS source could not be verified. Nothing was added.'});
    const verified=result.value.map(closedDealImport.candidate).find(x=>x&&x.key===key&&x.source===source);
    if(!verified)return res.status(409).json({error:'The selected listing is no longer available as a verified closing. Search again.'});
    if(verified.closeDate!==selected.closeDate||verified.price!==selected.price||verified.address!==selected.address)return res.status(409).json({error:'The source record changed. Search again and review the closing.'});
@@ -10422,8 +10433,16 @@ require('./dotloop-import').install({app,requireSession,bboAuthorized,
 app.get('/api/crm/leads', async (req,res) => {
   const sess=await requireSession(req,res); if(!sess)return;
   if(sess.role==='admin')return res.status(403).json({error:'Not permitted.'});
-  try { res.json({leads:await crmLeadRows(sess)}); } catch(e){res.status(500).json({error:'Could not load leads.'});}
+  try {
+   const leads=await crmLeadRows(sess);let inboxSnoozes;
+   try{inboxSnoozes=crmContactSnooze.scoped(await searchRecRead(crmContactSnooze.keyOf(sess)),leads);}catch(e){}
+   res.set('Cache-Control','no-store');res.json({leads,inboxSnoozes});
+  } catch(e){res.status(500).json({error:'Could not load leads.'});}
 });
+// Per-signed-in-user inbox snoozes are deliberately separate from lead state and outreach.
+const crmContactSnooze=require('./contact-snooze');
+crmContactSnooze.install({app,requireSession,contact:crmContactRecord,read:searchRecRead,cas:searchRecCAS,
+ insert:async(key,value)=>{const {error}=await supabase.from(KV_TABLE).insert({key,value,updated_at:new Date().toISOString()});return !error;}});
 // Private manual profile links. Never query third-party sites or alter lead scoring.
 require('./contact-profiles').install({app,requireSession,contact:crmContactRecord,read:searchRecRead,cas:searchRecCAS,
  insert:async(key,value)=>{const {error}=await supabase.from(KV_TABLE).insert({key,value,updated_at:new Date().toISOString()});return !error;}});

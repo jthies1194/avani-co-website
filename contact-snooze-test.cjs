@@ -1,0 +1,26 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const {keyOf,active,scoped,install,isNew}=require('./contact-snooze');
+const t=Date.parse('2026-12-31T03:45:00Z');let now=t;
+const rows={new:{id:'new',stage:'New',assignedAgentId:'a'},touched:{id:'touched',stage:'Contacted',firstTouchAt:'2026-12-01',assignedAgentId:'a'},other:{id:'other',stage:'New',assignedAgentId:'b'},merged:{id:'merged',assignedAgentId:'a',relationship:{mergeInto:'new'}}};
+assert.equal(isNew(rows.new),true);assert.equal(isNew(rows.touched),false);assert.equal(isNew(rows.merged),false);
+const a={role:'agent',agentId:'a'},b={role:'agent',agentId:'b'},broker={role:'broker',agentId:'broker'};
+assert.notEqual(keyOf(a),keyOf(b));assert.match(keyOf(a),/^contactSnooze:[a-f0-9]{64}$/);
+const leadSnapshot=JSON.stringify(rows);
+let route,writes=0,readCount=0,store=new Map(),fail=false;
+install({app:{post:(p,h)=>{assert.equal(p,'/api/crm/lead/:id/inbox-snooze');route=h;}},requireSession:async req=>req.session,contact:async(sess,id)=>rows[id]&&(sess.role==='broker'||rows[id].assignedAgentId===sess.agentId)?{value:rows[id]}:null,read:async k=>{readCount++;return store.get(k)||null;},insert:async(k,v)=>{if(fail||store.has(k))return false;store.set(k,v);writes++;return true;},cas:async(k,old,v)=>{if(fail||store.get(k)!==old)return false;store.set(k,v);writes++;return true;},now:()=>now});
+const call=async(id,session,minutes)=>{let status=200,payload;const res={status(s){status=s;return this},set(){return this},json(d){payload=d;return this}};await route({params:{id},session,body:{minutes}},res);return{status,payload};};
+(async()=>{
+ assert.equal((await call('new',{role:'admin',agentId:'a'},30)).status,403);assert.equal((await call('other',a,30)).status,409);assert.equal((await call('new',a,999)).status,400);assert.equal((await call('merged',a,30)).status,409);assert.equal((await call('touched',a,30)).status,409);assert.equal(writes,0);assert.equal(readCount,0);
+ let r=await call('new',a,30);assert.equal(r.status,200);assert.equal(Date.parse(r.payload.until),t+30*60000);assert.equal(writes,1);
+ assert.equal(scoped(store.get(keyOf(a)),Object.values(rows),now).length,1);assert.deepEqual(scoped(store.get(keyOf(a)),[rows.other],now),[]);assert.equal(scoped(store.get(keyOf(b)),Object.values(rows),now).length,0);
+ r=await call('new',broker,120);assert.equal(Date.parse(r.payload.until),t+120*60000);assert.equal(Date.parse(store.get(keyOf(a)).entries[0].until),t+30*60000);
+ now=t+31*60000;assert.equal(active(store.get(keyOf(a)),now).length,0);assert.equal(active(store.get(keyOf(broker)),now).length,1);
+ r=await call('new',broker,0);assert.equal(r.payload.until,null);assert.equal(active(store.get(keyOf(broker)),now).length,0);
+ fail=true;r=await call('new',a,1440);assert.equal(r.status,409);fail=false;assert.equal(active(store.get(keyOf(a)),now).length,0);
+ assert.equal(JSON.stringify(rows),leadSnapshot,'lead state and first-touch status never change');
+ const server=fs.readFileSync('server.js','utf8'),html=fs.readFileSync('public/index.html','utf8');
+ assert.match(server,/contactProfile\|contactSnooze/);assert.match(server,/crmContactSnooze\.scoped\(await searchRecRead\(crmContactSnooze\.keyOf\(sess\)\),leads\)/);
+ assert.match(html,/Snooze alert/);assert.match(html,/Close for now/);assert.match(html,/Show now/);assert.match(html,/newContactInboxRender\(data.leads,identity,epoch,data.inboxSnoozes\)/);assert.match(html,/awake=all.filter\(l=>!nciSnoozed.has/);assert.match(html,/nciSnoozeTimer=setTimeout/);
+ console.log('PASS per-agent scoped snooze, expiry, resume, merged/touched/unauthorized rejection, conflicts, no change to lead stage or first-touch data, visible UI and recheck wiring.');
+})().catch(e=>{console.error(e);process.exitCode=1});

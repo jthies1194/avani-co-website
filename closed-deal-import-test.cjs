@@ -13,6 +13,10 @@ for(const q of ['123','MLS 123','MLS #123','#123','MLS number: 123']){
  assert.deepEqual(exact.map(x=>x.key),['closed-209']);
 }
 assert.equal(queryFilter("123' or 1 eq 1").mode,'address');assert.equal(queryFilter('1516 Sandpiper Lane').mode,'address');
+const mobileFixture={...row,ListingKey:'synthetic-mobile-key',ListingId:'397182',UnparsedAddress:'1620 Woodridge Court Ct',UnitNumber:'',City:'Mobile',StateOrProvince:'AL',PostalCode:'36695',CountyOrParish:'Mobile',ClosePrice:450000,CloseDate:'2026-08-14'};
+const foleyFixture={...mobileFixture,ListingKey:'synthetic-foley-key',ListingId:'1234567',City:'Foley',PostalCode:'36535',CountyOrParish:'Baldwin'};
+assert.deepEqual(matchingCandidates([mobileFixture,foleyFixture],queryFilter('1620 Woodridge Ct, Mobile, AL 36695')).map(x=>x.key),['synthetic-mobile-key']);
+assert.deepEqual(matchingCandidates([{...row,ListingId:'0415253'}],queryFilter('MLS #0415253')).map(x=>x.listingId),['0415253']);
 const selected=candidate(row), agent={id:'a',name:'Test'};
 assert.throws(()=>makeDeal({address:selected.address,price:500000,closeDate:selected.closeDate,gci:'',side:'buy'},selected,agent));
 assert.throws(()=>makeDeal({address:'1516 Sandpiper Lane #210, Gulf Shores, AL 36542',price:500000,closeDate:selected.closeDate,gci:1000,side:'buy'},selected,agent));
@@ -57,16 +61,19 @@ assert.equal(duplicates([deal],{...deal,mlsSource:null}),true);
       async insert(row){routeWrites++;db.set(row.key,row);return{};},
       update(v){action='update';write=v;return this;}};return builder;
   }};
-  vm.runInNewContext(routeCode,{nextOfficialStamp:()=>new Date().toISOString(),require,app:{get:(url,h)=>handlers[url]=h,post:(url,h)=>handlers[url]=h},requireSession:async()=>role?{role}:null,isStaff:s=>['broker','admin'].includes(s.role),requireSupabase:()=>true,mlsQuery:async opts=>{lastMlsQuery=opts;return {configured:true,sources:[{id:'baldwin',ok:!mlsDown}],value:opts.filter.includes('ListingKey eq')?[row]:opts.filter.includes('ListingId eq')?[row,{...row,ListingId:'1234',ListingKey:'different'}]:candidates}},supabase,KV_TABLE:'kv_store',console:{error(){}}});
-  const invoke=async(url,req)=>{const response={statusCode:200,status(n){this.statusCode=n;return this;},json(payload){this.payload=payload;return this;}};await handlers[url](req,response);return response;};
+  vm.runInNewContext(routeCode,{nextOfficialStamp:()=>new Date().toISOString(),require,app:{get:(url,h)=>handlers[url]=h,post:(url,h)=>handlers[url]=h},requireSession:async()=>role?{role}:null,isStaff:s=>['broker','admin'].includes(s.role),requireSupabase:()=>true,mlsSourceById:id=>id==='baldwin'?{id:'baldwin'}:null,mlsDisplayable:r=>r.InternetEntireListingDisplayYN!==false,mlsApplyAddressOptOut:r=>r,mlsCovered:()=>{throw Error('Public county filter must never run for a private closing')},mlsFetchOne:async(src,opts)=>{assert.equal(src.id,'baldwin');lastMlsQuery=opts;const f=opts.$filter;let rows=f.includes('synthetic-mobile-key')||f.includes('397182')?[mobileFixture,{...mobileFixture,_src:'other-feed',ListingKey:'wrong-feed'}]:f.includes('ListingKey eq')?[row]:f.includes('ListingId eq')?[row,{...row,ListingId:'1234',ListingKey:'different'}]:f.includes('Woodridge')?[mobileFixture,foleyFixture]:candidates;return {ok:!mlsDown,rows};},supabase,KV_TABLE:'kv_store',console:{error(){}}});
+  const invoke=async(url,req)=>{const response={statusCode:200,status(n){this.statusCode=n;return this;},set(){return this;},json(payload){this.payload=payload;return this;}};await handlers[url](req,response);return response;};
   const lookup='/api/crm/closed-listing-lookup', save='/api/crm/closed-deal-import';
   role='agent';assert.equal((await invoke(lookup,{query:{q:'1516 Sandpiper Lane'}})).statusCode,403);
   assert.equal((await invoke(save,{body:{deal,selected}})).statusCode,403);
   role='broker';mlsDown=true;assert.equal((await invoke(lookup,{query:{q:'1516 Sandpiper Lane'}})).statusCode,503);
-  mlsDown=false;let r=await invoke(lookup,{query:{q:'1516 Sandpiper Ln #209'}});assert.equal(r.payload.matches.length,2);assert.equal(routeWrites,0);r=await invoke(lookup,{query:{q:'MLS #123'}});assert.equal(r.payload.matches.length,1);assert.equal(r.payload.matches[0].key,'closed-209');assert.equal(lastMlsQuery.county,false);assert.match(lastMlsQuery.filter,/ListingId eq '123'/);assert.equal(routeWrites,0);
-  r=await invoke(save,{body:{deal,selected:{...selected,price:1}}});assert.equal(r.statusCode,409);assert.equal(routeWrites,0);
+  mlsDown=false;let r=await invoke(lookup,{query:{q:'1516 Sandpiper Ln #209'}});assert.equal(r.payload.matches.length,2);assert.equal(routeWrites,0);r=await invoke(lookup,{query:{q:'MLS #123'}});assert.equal(r.payload.matches.length,1);assert.equal(r.payload.matches[0].key,'closed-209');assert.equal(lastMlsQuery.$filter.includes('CountyOrParish'),false);assert.match(lastMlsQuery.$filter,/ListingId eq '123'/);assert.equal(routeWrites,0);
+  r=await invoke(lookup,{query:{q:'MLS #397182'}});assert.equal(r.payload.matches.length,1);assert.equal(r.payload.matches[0].price,450000);assert.equal(r.payload.matches[0].closeDate,'2026-08-14');assert.equal(r.payload.matches[0].listingId,'397182');assert.equal(routeWrites,0);
+ const mobileSelected=r.payload.matches[0];r=await invoke(lookup,{query:{q:'1620 Woodridge Ct, Mobile, AL 36695'}});assert.equal(r.payload.matches.length,1);assert.equal(r.payload.matches[0].key,mobileSelected.key);assert.equal(routeWrites,0);
+ r=await invoke(save,{body:{deal,selected:{...selected,price:1}}});assert.equal(r.statusCode,409);assert.equal(routeWrites,0);
   dbDown=true;r=await invoke(save,{body:{deal,selected}});assert.equal(r.statusCode,503);assert.equal(routeWrites,0);
   dbDown=false;r=await invoke(save,{body:{deal,selected}});assert.equal(r.statusCode,200);assert.equal(r.payload.ok,true);assert.equal(routeWrites,1);assert.equal(db.get('settings:closedDeals').value[0].gci,12345.67);
   r=await invoke(save,{body:{deal,selected}});assert.equal(r.statusCode,409);assert.equal(routeWrites,1);
+ const md=makeDeal({address:mobileSelected.address,price:450000,closeDate:mobileSelected.closeDate,gci:'9000',side:'list'},mobileSelected,agent);r=await invoke(save,{body:{deal:md,selected:mobileSelected}});assert.equal(r.statusCode,200);assert.equal(routeWrites,2);assert.match(lastMlsQuery.$filter,/ListingKey eq 'synthetic-mobile-key'/);assert.doesNotMatch(lastMlsQuery.$filter,/CountyOrParish/);
   console.log('PASS: closed-only, unit and history, real sale data, protected opt-out, actual commission/notes, duplicate overlap, different sides/agents, closed years, ledger read/save failure, manual selection/save, UI failure/success, no writes before Save.');
 })().catch(e=>{console.error(e);process.exitCode=1});

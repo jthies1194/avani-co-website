@@ -11,6 +11,23 @@ function addrParts(value) {
   const words = fold(base).split(' ').map(w=>suffix[w]||w);
   return { base, words, unit: unitMatch ? fold(unitMatch[1]) : '' };
 }
+function addressLocation(value){
+ const parts=String(value||'').split(',').slice(1).map(clean).filter(Boolean);
+ if(!parts.length)return {};
+ const location=parts.join(' '),zip=location.match(/\b(\d{5})(?:-\d{4})?\s*$/)?.[1]||'';
+ const rest=location.replace(/\s*\d{5}(?:-\d{4})?\s*$/,'').trim();
+ const stateMatch=rest.match(/(?:^|\s)(AL|FL|MS|GA|Alabama|Florida|Mississippi|Georgia)$/i);
+ const states={alabama:'al',florida:'fl',mississippi:'ms',georgia:'ga'};
+ const city=fold(stateMatch?rest.slice(0,stateMatch.index):rest);
+ const st=fold(stateMatch?.[1]);return {city,zip,state:states[st]||st};
+}
+function addressLocationMatches(row,parsed){
+ if(!parsed.location)return true;
+ const l=addressLocation(row.UnparsedAddress);
+ const city=fold(row.City)||l.city||'',zip=(String(row.PostalCode||'').match(/^\d{5}/)||[])[0]||l.zip||'';
+ const st=fold(row.StateOrProvince)||l.state||'',state=({alabama:'al',florida:'fl',mississippi:'ms',georgia:'ga'})[st]||st;
+ return !(parsed.location.city&&city&&parsed.location.city!==city||parsed.location.zip&&zip&&parsed.location.zip!==zip||parsed.location.state&&state&&parsed.location.state!==state);
+}
 function queryFilter(q) {
   const input=clean(q);
   // Baldwin ListingId is a string, even when the displayed MLS number is all digits.
@@ -22,7 +39,7 @@ function queryFilter(q) {
   // Exact number and first street token, allowing suffix abbreviation variants.
   const prefix = a.base.split(/\s+/).slice(0,2).join(' ');
   const variants=[...new Set([prefix,prefix.toLowerCase(),prefix.toUpperCase(),prefix.toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase())])];
-  return { mode:'address', ...a, filter: "StandardStatus eq 'Closed' and ("+variants.map(v=>"contains(UnparsedAddress,'"+esc(v)+"')").join(' or ')+")" };
+  return { mode:'address', ...a, location:addressLocation(q), filter: "StandardStatus eq 'Closed' and ("+variants.map(v=>"contains(UnparsedAddress,'"+esc(v)+"')").join(' or ')+")" };
 }
 function closeDate(v) {
   const s = String(v || '').slice(0,10);
@@ -47,7 +64,7 @@ function candidate(row) {
 }
 function matchingCandidates(rows, parsed) {
   const seen=new Set();
-  return (rows||[]).filter(row=>parsed.mode!=='mls'||clean(row.ListingId)===parsed.listingId).map(candidate).filter(Boolean).filter(c=>{
+  return (rows||[]).filter(row=>parsed.mode==='mls'?clean(row.ListingId)===parsed.listingId:addressLocationMatches(row,parsed)).map(candidate).filter(Boolean).filter(c=>{
     if(parsed.mode!=='mls'){
       const a=addrParts(c.address);
       if (parsed.words.some((v,i)=>a.words[i]!==v) || (parsed.unit && c.unit!==parsed.unit)) return false;
