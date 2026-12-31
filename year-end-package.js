@@ -14,7 +14,7 @@ function referralYear(d){const a=dateYear(d.referralDate),b=yearValue(d.referral
 function safeName(v){return String(v??'').normalize('NFKD').replace(/[^A-Za-z0-9._ -]/g,'').replace(/\.{2,}/g,'.').replace(/^\.+|\.+$/g,'').trim().slice(0,92)||'Unnamed';}
 const maskTin=v=>String(v??'').replace(/\D/g,'').slice(-4);
 const dealFields=['id','agentId','agentName','address','closeDate','price','gci','side','referralTo','referralAmount','referralPct','referralType','referralDate','referralPaymentYear','referralDirection','referralW9','referralNotes'];
-const expenseFields=['id','agentId','agentName','date','category','description','payee','method','ref','amount','scheduled','repeatSource','repeatDue'];
+const expenseFields=['id','agentId','agentName','date','category','description','payee','method','ref','amount','scheduled','repeatSource','repeatDue','expenseReviewStatus'];
 function project(row,fields){return Object.fromEntries(fields.filter(k=>Object.hasOwn(row,k)).map(k=>[k,row[k]]));}
 function projectDeal(d){const r=project(d,dealFields);if(r.referralNotes)r.referralNotes=String(r.referralNotes).replace(/\b(?:\d{3}-?\d{2}-?\d{4}|\d{2}-?\d{7})\b/g,m=>'[TIN ending '+maskTin(m)+']');return {...r,referralEin:maskTin(d.referralEin)};}
 function projectExpense(e){return {...project(e,expenseFields),receipt:e.receipt?.id?{id:e.receipt.id}:null};}
@@ -52,7 +52,7 @@ async function inventory({year,readLedger,readSetting,readAgents,privateBucket,l
  if(docCount+receipts.length+20>MAX_ENTRIES||payloadBytes>MAX_TOTAL)throw Error('Package exceeds the safe ZIP download limit');
  // Every included ledger/doc/receipt/plan/agent change invalidates the report
  // snapshot. Snapshot hash contains metadata only, exposed solely to broker.
- const version=hash(stable({year,tokens:[ledger.token,expenses.token,plans.token,planHistory.token,closedYears.token],agents,docs,receipts,scheduled:exp.filter(e=>e.scheduled)}));
+ const version=hash(stable({year,tokens:[ledger.token,expenses.token,plans.token,planHistory.token,closedYears.token],agents,docs,receipts,scheduled:exp.filter(e=>recurringExpenses.reviewStatus(e)!=='recorded')}));
  const allAgents=agents.map(a=>project(a,['id','name','role']));
  for(const d of deals)if(d.agentId&&!allAgents.some(a=>a.id===d.agentId))allAgents.push({id:d.agentId,name:d.agentName||'Former agent',role:'agent'});
  const reportDeals=ledger.value.filter(d=>d&&(dateYear(d.closeDate)===year||hasReferral(d)&&(referralYear(d)===year||referralYear(d)===null)));
@@ -85,7 +85,7 @@ function reviewCsvs(snapshot){
  return [
  ['Transaction-ledger.csv',csv([['Property','Closing date','Agent','Sale price','Gross commission','Side','Referral amount','Direction','Referral payment year','Exact payment date','Payee / sender','TIN last four','W-9 confirmed','Retained documents'],...closingRows.map(d=>[d.address,d.closeDate,agents.get(d.agentId)||d.agentName,d.price,d.gci,d.side,d.referralAmount,d.referralDirection,hasReferral(d)?referralYear(d)??'Review':'',d.referralDate,d.referralTo,maskTin(d.referralEin),hasReferral(d)?(d.referralW9===true?'Yes':'No / not confirmed'):'Not applicable — no referral',count.get(d.id)?.files.length??0])])],
  ['Referral-payment-review.csv',csv([['Property','Closing date','Recorded payment year','Exact payment date','Direction','Recorded amount','Payee / sender','TIN last four','W-9 confirmed','W-9 files attached','Review status'],...rows.filter(d=>hasReferral(d)&&(referralYear(d)===snapshot.year||referralYear(d)===null)).map(d=>[d.address,d.closeDate,referralYear(d)??'Unassigned',d.referralDate,d.referralDirection,d.referralAmount,d.referralTo,maskTin(d.referralEin),d.referralW9===true?'Yes':'No / not confirmed',count.has(d.id)?count.get(d.id).files.filter(f=>f.category==='w9').length:'Not within selected archive scope','Recorded data only; reconcile actual payment and tax treatment'])])],
- ['Expense-ledger.csv',csv([['Date','Category','Description','Payee','Agent','Method','Reference','Amount','Receipt attached','Entry status'],...snapshot.reportInputs.expenses.map(e=>[e.date,e.category,e.description,e.payee,agents.get(e.agentId)||e.agentName,e.method,e.ref,e.amount,e.receipt?'Yes':'No',e.scheduled?'Scheduled; reconcile before filing':'Recorded'])])]
+ ['Expense-ledger.csv',csv([['Date','Category','Description','Payee','Agent','Method','Reference','Amount','Receipt attached','Entry status'],...snapshot.reportInputs.expenses.map(e=>[e.date,e.category,e.description,e.payee,agents.get(e.agentId)||e.agentName,e.method,e.ref,e.amount,e.receipt?'Yes':'No',recurringExpenses.reviewLabel(e)])])]
  ];
 }
 function parseReports(input,year){

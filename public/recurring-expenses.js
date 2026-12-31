@@ -40,7 +40,7 @@ function paidAmount(v){const s=String(v??'');return /^\d+(?:\.\d{1,2})?$/.test(s
 const okText=(v,max=250)=>typeof v==='string'?v.trim().slice(0,max):'';
 const locked=(years,date)=>(years||[]).some(x=>Number(x.year)===Number(date.slice(0,4)));
 const editFields=['date','amount','category','description','payee','method','ref','notes'];
-function editVersion(row){return JSON.stringify([...editFields.map(k=>row[k]??''),row.repeat??null,row.repeatSource??null,row.repeatDue??null]);}
+function editVersion(row){return JSON.stringify([...editFields.map(k=>row[k]??''),row.repeat??null,row.repeatSource??null,row.repeatDue??null,row.firstChargeStatus??null]);}
 function editValues(b,today){
  const amount=paidAmount(b.amount);
  if(!validDate(b.date)||b.date>today||amount===null)return null;
@@ -63,7 +63,7 @@ function mutate(rows,years,sess,staff,b,today){
   if(b.frequency&&!Object.hasOwn(months,b.frequency))return fail(400,'Choose a valid recurrence.');
   if(b.frequency&&years.some(y=>Number(y.year)>=Number(b.date.slice(0,4))&&Number(y.year)<=Number(today.slice(0,4))))return fail(409,'This schedule would affect a locked year.');
   const row={id,date:b.date,amount,category:okText(b.category),description:okText(b.description),payee:okText(b.payee),method:okText(b.method),ref:okText(b.ref),notes:okText(b.notes,1000),agentId:sess.agentId,agentName:okText(sess.name)};
-  if(b.frequency)row.repeat={frequency:b.frequency,skipped:[]};
+  if(b.frequency){row.repeat={frequency:b.frequency,skipped:[]};row.firstChargeStatus='scheduled';}
   return {status:200,id,rows:[...rows,row]};
  }
  if(!owned(base))return fail(404,'Expense not found.');
@@ -82,6 +82,14 @@ function mutate(rows,years,sess,staff,b,today){
    if(structural&&(rows.some(r=>r.repeatSource===base.id)||(base.repeat.skipped||[]).length||Object.keys(base.repeat.overrides||{}).length||base.repeat.endBefore))return fail(409,'This schedule has retained history. Keep its start date and repeat frequency; edit individual occurrences or stop the schedule.');
   }
   const next={...base,...values};
+  // A schedule anchor is not an attestation that the first charge was paid.
+  // Converted one-time expense records retain their original recorded status;
+  // older recurring anchors with no explicit status remain review-only.
+  if(b.firstChargeStatus!==undefined){
+   if(!base.repeat&&!base.firstChargeStatus||!['recorded','scheduled','review'].includes(b.firstChargeStatus))return fail(400,'Choose a valid first charge status.');
+   next.firstChargeStatus=b.firstChargeStatus;
+  }else if(base.repeat&&!base.firstChargeStatus)next.firstChargeStatus='review';
+  else if(frequency&&!base.repeat&&!base.firstChargeStatus)next.firstChargeStatus='recorded';
   if(frequency)next.repeat={...(base.repeat||{skipped:[]}),frequency};else delete next.repeat;
   return {status:200,id,rows:rows.map(r=>r===base?next:r)};
  }
@@ -129,11 +137,19 @@ function mutate(rows,years,sess,staff,b,today){
  if(rows.some(r=>r.id===row.id))return fail(409,'An expense with this identifier already exists.');
  return {status:200,id:row.id,rows:[...rows,row]};
 }
+function reviewStatus(row){
+ if(row.scheduled)return 'scheduled';
+ if(['recorded','scheduled','review'].includes(row.firstChargeStatus))return row.firstChargeStatus;
+ if(row.repeat)return 'review';
+ if(['recorded','scheduled','review'].includes(row.expenseReviewStatus))return row.expenseReviewStatus;
+ return 'recorded';
+}
+function reviewLabel(row){const status=reviewStatus(row);return status==='scheduled'?'Scheduled; reconcile before filing':status==='review'?'First charge; verify before filing':'Recorded';}
 function reportRows(rows,year,today,agentId){
  const existing=rows.filter(r=>r&&(!agentId||r.agentId===agentId)&&validDate(r.date)&&Number(r.date.slice(0,4))===year);
  const virtual=pending(rows,year,today,agentId).map(r=>({id:'scheduled_'+r.source+'_'+r.due,agentId:r.agentId,agentName:r.agentName,date:r.date,category:r.category,description:r.description,payee:r.payee,method:r.method,ref:r.ref,notes:r.notes,amount:r.amount,scheduled:true,repeatSource:r.source,repeatDue:r.due}));
  const known=new Set(existing.map(r=>r.id));
- return [...existing,...virtual.filter(r=>!known.has(r.id))].sort((a,b)=>b.date.localeCompare(a.date));
+ return [...existing,...virtual.filter(r=>!known.has(r.id))].map(r=>({...r,expenseReviewStatus:reviewStatus(r)})).sort((a,b)=>b.date.localeCompare(a.date));
 }
 // Annual reporting is independent of billing cadence. An annual budget entered
 // as a monthly cost is stored as a monthly expense, not an invented yearly charge.
@@ -141,13 +157,13 @@ function inputFrequency(value){return value==='annual-monthly'?'monthly':Object.
 function yearTotals(rows,year,today,agentId){
  const sum=entries=>entries.reduce((n,r)=>n+Math.round(Number(r.amount||0)*100),0)/100;
  const actual=reportRows(rows,year,today,agentId),full=reportRows(rows,year,String(year)+'-12-31',agentId);
- return {total:sum(actual),projected:sum(full),scheduled:sum(actual.filter(r=>r.scheduled)),count:actual.length};
+ return {total:sum(actual),projected:sum(full),scheduled:sum(actual.filter(r=>reviewStatus(r)==='scheduled')),review:sum(actual.filter(r=>reviewStatus(r)==='review')),count:actual.length};
 }
 function draftTotals(rows,year,today,agentId,date,amount,choice,ownerId){
  const n=paidAmount(amount),frequency=inputFrequency(choice);
  if(n===null||!validDate(date)||date>today||Number(date.slice(0,4))!==year)return null;
  const draft={id:'__expense_preview__',date,amount:n,agentId:ownerId};
- if(frequency)draft.repeat={frequency,skipped:[]};
+ if(frequency){draft.repeat={frequency,skipped:[]};draft.firstChargeStatus='scheduled';}
  const added=yearTotals([draft],year,today,agentId),combined=yearTotals([...rows,draft],year,today,agentId);
  return {frequency,added,combined};
 }
@@ -165,5 +181,5 @@ function groupRows(rows,rootRows){
  for(const group of groups)if(group.root)group.total/=100;
  return groups;
 }
-return {dateAt,centralToday,pending,mutate,scheduleDates,reportRows,editVersion,defaultStart,inputFrequency,yearTotals,draftTotals,groupRows};
+return {dateAt,centralToday,pending,mutate,scheduleDates,reportRows,editVersion,defaultStart,inputFrequency,yearTotals,draftTotals,groupRows,reviewStatus,reviewLabel};
 });

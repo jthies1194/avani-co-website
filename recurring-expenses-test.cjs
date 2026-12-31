@@ -68,3 +68,25 @@ assert.equal((markup.match(/<tr\b/g)||[]).length,2,'one header and one recurring
 assert.match(markup,/\$426\.00/);assert.match(markup,/Show individual entries \(12\)/);assert.doesNotMatch(markup,/<details[^>]*\bopen\b/);assert.match(markup,/Record actual payment/);
 assert.match(html,/Manage active recurring schedules/);assert.match(html,/function expenseScheduleInScope/);
 console.log('PASS 12 monthly occurrences become one visible yearly summary row; totals and individual records preserved; more schedules remain distinct.');
+
+// The first charge in a new schedule is also an estimate, even when it is
+// stored as the schedule anchor. Existing ambiguous records remain review-only.
+const monthly100=r.mutate([],[],a,false,{...initial,date:january,frequency:'monthly',amount:'100'},yearEnd);
+const report100=r.reportRows(monthly100.rows,2026,yearEnd,'a');
+assert.equal(report100.length,12);assert.equal(report100.every(x=>r.reviewStatus(x)==='scheduled'),true);
+assert.deepEqual(r.yearTotals(monthly100.rows,2026,yearEnd,'a'),{total:1200,projected:1200,scheduled:1200,review:0,count:12});
+const legacy={...monthly100.rows[0]};delete legacy.firstChargeStatus;
+assert.deepEqual(r.yearTotals([legacy],2026,yearEnd,'a'),{total:1200,projected:1200,scheduled:1100,review:100,count:12});
+assert.equal(Object.hasOwn(legacy,'firstChargeStatus'),false);
+const oneTime={...legacy};delete oneTime.repeat;
+const converted=r.mutate([oneTime],[],a,false,{...initial,action:'edit',expected:r.editVersion(oneTime),date:january,frequency:'monthly',amount:'100'},yearEnd);
+assert.equal(r.reviewStatus(converted.rows[0]),'recorded');
+const markActual={...initial,action:'edit',expected:r.editVersion(monthly100.rows[0]),date:january,frequency:'monthly',amount:'100',firstChargeStatus:'recorded'};
+const reconciled=r.mutate(monthly100.rows,[],a,false,markActual,yearEnd);
+assert.equal(r.reviewStatus(reconciled.rows[0]),'recorded');assert.equal(r.yearTotals(reconciled.rows,2026,yearEnd,'a').scheduled,1100);
+assert.equal(r.mutate(monthly100.rows,[{year:2026}],a,false,markActual,yearEnd).status,409);
+assert.equal(r.mutate(monthly100.rows,[],b,false,markActual,yearEnd).status,404);
+assert.equal(r.mutate(monthly100.rows,[],a,false,{...markActual,firstChargeStatus:'bad'},yearEnd).status,400);
+assert.equal(r.mutate(reconciled.rows,[],a,false,markActual,yearEnd).status,409);
+assert.equal(r.groupRows(report100,monthly100.rows)[0].total,1200);
+console.log('PASS scheduled first charge, legacy review, explicit correction, converted recorded entry, unchanged annual totals and compact grouping.');
