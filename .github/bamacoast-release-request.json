@@ -1,1 +1,1 @@
-{"mode":"publish","release":"bc-release-20261230-crm-tax-history-finance-explicit-save","requestedAt":"2026-12-31T03:22:15.227238+00:00","reason":"Combined tax, communications and finance workflow fixes; explicit save and clear next transaction state."}
+{"mode":"publish","release":"bc-release-20261230-crm-closed-deal-mls-entry","requestedAt":"2026-12-31T03:35:13.181192+00:00","reason":"Prominent closed deal import entry and exact Baldwin MLS number search; maintain safe explicit save and private records."}

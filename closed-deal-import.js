@@ -12,12 +12,17 @@ function addrParts(value) {
   return { base, words, unit: unitMatch ? fold(unitMatch[1]) : '' };
 }
 function queryFilter(q) {
+  const input=clean(q);
+  // Baldwin ListingId is a string, even when the displayed MLS number is all digits.
+  // Require exact equality; never treat the public MLS number as a ListingKey.
+  const id=input.match(/^(?:MLS(?:\s*(?:number|no\.?))?\s*[:#-]?\s*|#\s*)?(\d{1,18})$/i);
+  if(id)return {mode:'mls',listingId:id[1],filter:"StandardStatus eq 'Closed' and ListingId eq '"+esc(id[1])+"'"};
   const a = addrParts(q);
   if (String(q || '').length > 200 || a.words.length < 2 || !/^\d+[a-z]?$/.test(a.words[0]) || !/[a-z]/.test(a.words[1])) return null;
   // Exact number and first street token, allowing suffix abbreviation variants.
   const prefix = a.base.split(/\s+/).slice(0,2).join(' ');
   const variants=[...new Set([prefix,prefix.toLowerCase(),prefix.toUpperCase(),prefix.toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase())])];
-  return { ...a, filter: "StandardStatus eq 'Closed' and ("+variants.map(v=>"contains(UnparsedAddress,'"+esc(v)+"')").join(' or ')+")" };
+  return { mode:'address', ...a, filter: "StandardStatus eq 'Closed' and ("+variants.map(v=>"contains(UnparsedAddress,'"+esc(v)+"')").join(' or ')+")" };
 }
 function closeDate(v) {
   const s = String(v || '').slice(0,10);
@@ -42,9 +47,11 @@ function candidate(row) {
 }
 function matchingCandidates(rows, parsed) {
   const seen=new Set();
-  return (rows||[]).map(candidate).filter(Boolean).filter(c=>{
-    const a=addrParts(c.address);
-    if (parsed.words.some((v,i)=>a.words[i]!==v) || (parsed.unit && c.unit!==parsed.unit)) return false;
+  return (rows||[]).filter(row=>parsed.mode!=='mls'||clean(row.ListingId)===parsed.listingId).map(candidate).filter(Boolean).filter(c=>{
+    if(parsed.mode!=='mls'){
+      const a=addrParts(c.address);
+      if (parsed.words.some((v,i)=>a.words[i]!==v) || (parsed.unit && c.unit!==parsed.unit)) return false;
+    }
     const id=c.source+'|'+c.key;
     if(seen.has(id))return false; seen.add(id);return true;
   }).sort((a,b)=>b.closeDate.localeCompare(a.closeDate));

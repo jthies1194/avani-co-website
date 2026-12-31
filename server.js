@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v283';
+const SERVER_VERSION = 'v284';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -4471,9 +4471,9 @@ app.get('/api/crm/closed-listing-lookup', async (req,res) => {
  const sess=await requireSession(req,res); if(!sess)return;
  if(!isStaff(sess))return res.status(403).json({error:'Not permitted.'});
  const parsed=closedDealImport.queryFilter(req.query.q);
- if(!parsed)return res.status(400).json({error:'Enter a street number and street name.'});
+ if(!parsed)return res.status(400).json({error:'Enter a Baldwin MLS number or a street number and street name.'});
  try {
-   const result=await mlsQuery({filter:parsed.filter,top:40,count:false,dedupe:false,orderby:'CloseDate desc'});
+   const result=await mlsQuery({filter:parsed.filter,top:parsed.mode==='mls'?10:40,count:false,dedupe:false,orderby:'CloseDate desc',county:parsed.mode!=='mls'});
    if(!result.configured || !result.sources.some(s=>s.ok))return res.status(503).json({error:'Closed MLS records are temporarily unavailable. Manual entry is still available.'});
    res.json({ok:true,matches:closedDealImport.matchingCandidates(result.value,parsed),partial:result.partial});
  }catch(e){res.status(503).json({error:'Closed MLS records are temporarily unavailable.'});}
@@ -4487,7 +4487,7 @@ app.post('/api/crm/closed-deal-import', async (req,res)=>{
  const key=String(selected.key||''), source=String(selected.source||'');
  if(!key||key.length>128||!source||source.length>100||!input.agentId)return res.status(400).json({error:'Select a closed listing and an agent.'});
  try {
-   const result=await mlsQuery({filter:"StandardStatus eq 'Closed' and ListingKey eq '"+closedDealImport.esc(key)+"'",top:10,count:false,dedupe:false});
+   const result=await mlsQuery({filter:"StandardStatus eq 'Closed' and ListingKey eq '"+closedDealImport.esc(key)+"'",top:10,count:false,dedupe:false,county:false});
    if(!result.configured||!result.sources.some(s=>s.id===source&&s.ok))return res.status(503).json({error:'The original MLS source could not be verified. Nothing was added.'});
    const verified=result.value.map(closedDealImport.candidate).find(x=>x&&x.key===key&&x.source===source);
    if(!verified)return res.status(409).json({error:'The selected listing is no longer available as a verified closing. Search again.'});

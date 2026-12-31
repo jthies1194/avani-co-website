@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v482">
+<meta name="build" content="index-v483">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -4662,6 +4662,7 @@ body:not(.is-staff) #sec-setup .broker-only,body:not(.is-staff) #sec-website-set
 <h3>💰 Closed deals & commissions</h3>
 <span id="closed-deals-caret">▾</span>
 </div>
+<div id="cd-entry-launch" style="padding:10px 12px;"></div>
 <div class="setup-body" id="closed-deals-body">
 <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:16px;">
 <div id="cd-tabs" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
@@ -6877,7 +6878,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v482';
+window.BUILD = 'index-v483';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -9408,7 +9409,7 @@ caret.textContent = body.classList.contains('open') ? '▴' : '▾';
    approves it, so agent entries can't skew brokerage reporting.
    settings:agentPlans = per-agent commission plan (split / cap / team / fees)
 */
-let cdTab = 'all';
+let cdTab = '', cdFocusOnLoad=false;
 let cdData = { deals: [], subs: [], plans: {}, agents: [] };
 
 function fmtMoney(n){ return '$' + Math.round(Number(n)||0).toLocaleString(); }
@@ -9567,17 +9568,26 @@ const res = await fetch('/api/agent/list');
 const d = await res.json();
 cdData.agents = d.agents || [];
 }catch(e){ cdData.agents = []; }
+if(!cdTab||(cdTab.startsWith('agent:')&&!cdData.agents.some(a=>a.id===cdTab.slice(6))))cdTab=cdData.agents.some(a=>a.id===currentAgent?.id)?'agent:'+currentAgent.id:'all';
 }else{
 cdData.agents = [currentAgent];
 cdTab = 'agent:' + currentAgent.id;
 }
 renderCdTabs();
 renderCdContent();
+if(cdFocusOnLoad){cdFocusOnLoad=false;if(crmSection==='sec-commissions')focusClosedDealImport();}
 }
 
 function renderCdTabs(){
 const el = document.getElementById('cd-tabs');
 if(!el) return;
+const launch=document.getElementById('cd-entry-launch');
+if(launch){
+ launch.replaceChildren();launch.hidden=!isAdminOrOwner();
+ if(isAdminOrOwner()){
+  const button=document.createElement('button');button.type='button';button.className='btn-sm primary';button.style.cssText='font-size:15px;padding:12px 16px;width:100%;text-align:left';button.textContent='+ Import / log a closed deal';button.onclick=()=>openClosedDealImport();launch.append(button);
+ }
+}
 if(!isAdminOrOwner()){ el.innerHTML = ''; return; }
 const pending = cdData.subs.filter(s => s.status === 'pending').length;
 const mk = (id,label) => `<button class="btn-sm${cdTab===id?' primary':''}" onclick="cdSelectTab('${id}')">${label}</button>`;
@@ -9722,7 +9732,7 @@ function startAnotherClosedDeal(j){
  cdNewDocJobs.delete(j.key);
  if(cdTab==='agent:'+j.agentId){
   renderCdContent();
-  document.getElementById('cd-address')?.focus();
+  focusClosedDealImport();
  }
 }
 function preventClosedDealImplicitSave(event){
@@ -9850,16 +9860,17 @@ function editClosedDealAddress(){
   }
 }
 async function lookupClosedDeal(){
-  const address=document.getElementById('cd-address'), results=document.getElementById('cd-import-results'), status=document.getElementById('cd-import-status');
-  if(!address||!results||!status)return;
-  editClosedDealAddress(); const version=cdLookupVersion;
+  const address=document.getElementById('cd-address'), query=document.getElementById('cd-import-query'), results=document.getElementById('cd-import-results'), status=document.getElementById('cd-import-status');
+  if(!address||!query||!results||!status)return;
+  const term=query.value.trim();if(!term){status.textContent='Enter a Baldwin MLS number or a street address.';return;}
+  results.replaceChildren();const version=++cdLookupVersion;
   status.textContent='Finding closed MLS sales…';
   try{
-    const r=await fetch('/api/crm/closed-listing-lookup?q='+encodeURIComponent(address.value.trim()));
+    const r=await fetch('/api/crm/closed-listing-lookup?q='+encodeURIComponent(term));
     const d=await r.json();
     if(version!==cdLookupVersion||!address.isConnected)return;
     if(!r.ok||!d.ok){status.textContent=d.error||'Closed listing lookup unavailable.';return;}
-    status.textContent=(d.partial?'Some MLS sources are unavailable. ':'')+(d.matches.length?'Select the exact property, unit and closing date.':'No verified closed sale matched. Check the unit/address or enter the deal manually.');
+    status.textContent=(d.partial?'Some MLS sources are unavailable. ':'')+(d.matches.length?'Select the exact property, unit and closing date.':'No verified closed sale matched. Check the MLS number or street address, or enter the deal manually below.');
     for(const m of d.matches){
       const button=document.createElement('button');
       button.type='button';button.className='btn-sm';button.style.cssText='display:block;text-align:left;width:100%;margin:5px 0;white-space:normal;';
@@ -9883,11 +9894,24 @@ async function lookupClosedDeal(){
     if(version===cdLookupVersion&&address.isConnected)status.textContent='Closed listing lookup unavailable. You can still enter this deal manually.';
   }
 }
+function invalidateClosedDealLookup(){
+ ++cdLookupVersion;
+ const results=document.getElementById('cd-import-results'),status=document.getElementById('cd-import-status');
+ if(results)results.replaceChildren();
+ if(status)status.textContent=cdImportedClosing?'A previous MLS closing is still selected. Choose a new result to replace it.':'';
+}
+function focusClosedDealImport(){
+ const body=document.getElementById('closed-deals-body');if(body&&!body.classList.contains('open')){body.classList.add('open');const caret=document.getElementById('closed-deals-caret');if(caret)caret.textContent='▴';}
+ const el=document.getElementById('cd-log-deal');if(el){el.scrollIntoView({block:'start',behavior:'smooth'});document.getElementById('cd-import-query')?.focus({preventScroll:true});}
+}
 function openClosedDealImport(){
-  if(!isAdminOrOwner())return;
-  cdTab='agent:'+currentAgent.id;
-  showCrmSection('sec-commissions');
-  setTimeout(()=>document.getElementById('cd-address')?.focus(),350);
+ if(!isAdminOrOwner())return;
+ if(crmSection!=='sec-commissions'){cdTab='';cdFocusOnLoad=true;showCrmSection('sec-commissions');return;}
+ if(!cdTab.startsWith('agent:')){
+  if(!cdData.agents.some(a=>a.id===currentAgent?.id)){showToast('Select the agent whose closing you want to enter.');return;}
+  cdSelectTab('agent:'+currentAgent.id);
+ }
+ focusClosedDealImport();
 }
 
 let cdEditRequest=0, cdEditState=null, cdEditSaving=false, cdW9Request=0, cdW9State=null, cdW9Saving=false;
@@ -10151,7 +10175,7 @@ const isBroker = isAdminOrOwner();
 const planSummary = `${p.splitPct}% to agent${p.teamSplitPct?` \u00b7 ${escapeHtml(p.teamName||'Team')} takes ${p.teamSplitPct}% off the top`:''}${p.capAmount?` \u00b7 annual cap ${fmtMoney(p.capAmount)}`:' \u00b7 no cap'}${p.deskFeeMonthly?` \u00b7 desk ${fmtMoney(p.deskFeeMonthly)}/mo`:''}${p.transactionFee?` \u00b7 ${fmtMoney(p.transactionFee)}/txn`:''}${p.eoFee?` \u00b7 E&O ${fmtMoney(p.eoFee)}`:''}${p.franchisePct?` \u00b7 franchise ${p.franchisePct}%`:''}`;
 const capLine = p.capAmount?`<div style="margin-top:6px; font-size:12px; color:${t.capRemaining===0?'var(--marsh)':'var(--driftwood)'};">${t.capRemaining===0?'\u2705 Cap met \u2014 now earning 100%':fmtMoney(t.capRemaining)+' left before cap'}</div>`:'';
 
-let html = `<div style="border:1px solid var(--line); border-radius:4px; padding:14px; margin-bottom:16px;">
+const commissionSummaryHtml = `<div style="border:1px solid var(--line); border-radius:4px; padding:14px; margin-bottom:16px;">
 <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap;">
 <div style="flex:1; min-width:200px;">
 <div style="font-family:'Fraunces',serif; font-size:17px; color:var(--marsh);">${escapeHtml(agent.name)}</div>
@@ -10162,7 +10186,7 @@ ${isBroker?`<button class="btn-sm" id="plan-toggle-${agentId}" onclick="togglePl
 </div>
 ${isBroker?`<div id="plan-editor-${agentId}" style="display:none; margin-top:14px; padding-top:14px; border-top:1px solid var(--line);">${planEditor(agentId, p)}</div>`:''}
 </div>
-` + yearSelector() + `
+` + `
 <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:18px;">
 ${statBox('Deals', r.rows.length)}
 ${(function(){const dbl=r.rows.filter(d=>d.side==='both').length; return dbl?statBox('Double-sided', dbl, 'var(--coral)'):'';})()}
@@ -10195,14 +10219,17 @@ ${isBroker?`<td style="padding:8px;">${isYearClosed(cdYear)?'<span title="Year c
 <tr id="dd-${d.id}" class="deal-detail" style="display:none;"><td colspan="${isBroker?9:8}">${dealDetailHtml(d)}</td></tr>`).join('')}
 </table></div>` : '<p style="font-size:12.5px; color:var(--driftwood);">No closed deals logged for this year yet.</p>';
 
-html += '<nav aria-label="Commission tasks" style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;"><button type="button" class="btn-sm primary" onclick="scrollCommissionTo(\'cd-log-deal\')">'+(isBroker?'Log a closed deal':'Submit a deal')+'</button><button type="button" class="btn-sm" onclick="scrollCommissionTo(\'cd-saved-deals\')">Saved deals</button><button type="button" class="btn-sm" onclick="scrollCommissionTo(\'cd-earnings-calculator\')">Earnings calculator</button></nav>';
+let html = '<nav aria-label="Commission tasks" style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;"><button type="button" class="btn-sm primary" onclick="scrollCommissionTo(\'cd-log-deal\')">'+(isBroker?'Log a closed deal':'Submit a deal')+'</button><button type="button" class="btn-sm" onclick="scrollCommissionTo(\'cd-saved-deals\')">Saved deals</button><button type="button" class="btn-sm" onclick="scrollCommissionTo(\'cd-earnings-calculator\')">Earnings calculator</button></nav>';
 if(isBroker){
 gciEditedManually['cd'] = false; resetReferralCalculator('cd');
 setTimeout(()=>{ try{ pickSide(''); }catch(e){} }, 20);
-html += `<h4 id="cd-log-deal" style="margin:20px 0 8px; font-size:16px;">Log a closed deal (official)</h4>
+html += `<h4 id="cd-log-deal" style="margin:12px 0 8px;font-size:19px;">Import / log a closed deal</h4>
+<p style="margin:0 0 10px;font-size:13px;">Recording for <strong>${escapeHtml(agent.name)}</strong>. Search a Baldwin MLS number or enter a closing manually.</p>
 <div id="cd-new-state" style="margin-bottom:10px;"></div>
 <fieldset id="cd-new-fields" class="setup-grid" style="min-width:0;border:0;margin:0;padding:0;" onkeydown="preventClosedDealImplicitSave(event)" aria-label="New closed deal details">
-<div style="grid-column:1/-1;"><div class="field-label">Import a closed sale from MLS by address (optional)</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;"><input id="cd-address" placeholder="Street address, including unit if applicable" style="flex:1;min-width:180px;" oninput="editClosedDealAddress()"><button class="btn-sm" type="button" onclick="lookupClosedDeal()">Search closed listings</button></div><div id="cd-import-status" role="status" style="font-size:12px;line-height:1.45;padding:6px 0;"></div><div id="cd-import-results"></div></div>
+<div style="grid-column:1/-1;background:#f2f7f6;border:2px solid var(--marsh);border-radius:10px;padding:12px;">
+<label for="cd-import-query" class="field-label" style="font-size:15px;font-weight:700;">Find a closed sale by Baldwin MLS # or address</label><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"><input id="cd-import-query" placeholder="e.g. 413504 or 123 Main St" style="flex:1;min-width:0;" oninput="invalidateClosedDealLookup()" onkeydown="if(event.key==='Enter'){event.preventDefault();event.stopPropagation();lookupClosedDeal();}"><button class="btn-sm primary" type="button" onclick="lookupClosedDeal()">Search closed MLS</button></div><div id="cd-import-status" role="status" style="font-size:12px;line-height:1.45;padding:6px 0;"></div><div id="cd-import-results"></div><small>Select the exact closing to fill the address, sale price and closing date. You enter actual commission.</small></div>
+<div style="grid-column:1/-1;"><label for="cd-address" class="field-label">Property address (or enter manually)</label><input id="cd-address" placeholder="Street address, including unit if applicable" style="width:100%;" oninput="editClosedDealAddress()"></div>
 <input id="cd-price" type="number" placeholder="Sale price ($)" oninput="calcGci('cd')" onchange="calcGci('cd')">
 <input id="cd-date" type="date">
 <input id="cd-pct" type="number" step="0.01" placeholder="Commission % (e.g. 3)" oninput="calcGci('cd')" onchange="calcGci('cd')">
@@ -10358,7 +10385,8 @@ html += `<h4 style="margin:18px 0 8px; font-size:13px;">Your submissions</h4>` +
 </div></div>`).join('');
 }
 }
-html += `<h4 id="cd-saved-deals" style="margin:24px 0 8px;font-size:16px;">Saved closed deals</h4><button type="button" class="btn-sm" onclick="scrollCommissionTo('cd-log-deal')" style="margin-bottom:8px;">Back to log a deal</button>`+savedPanelsHtml+savedDealsHtml;
+html += `<h4 id="cd-saved-deals" style="margin:24px 0 8px;font-size:16px;">Saved closed deals</h4><button type="button" class="btn-sm" onclick="scrollCommissionTo('cd-log-deal')" style="margin-bottom:8px;">Back to log a deal</button>`+yearSelector()+savedPanelsHtml+savedDealsHtml;
+html += `<details style="margin:18px 0;border:1px solid var(--line);border-radius:8px;padding:12px;"><summary style="font-weight:600;cursor:pointer;">Agent plan and year-to-date totals</summary>`+commissionSummaryHtml+'</details>';
 html += `<details id="cd-earnings-calculator" style="margin-top:20px;border:1px solid var(--line);border-radius:8px;padding:12px;"><summary style="cursor:pointer;font-weight:600;">Earnings calculator (optional)</summary>${renderWhatIf(agentId)}</details>`;
 return html;
 }
@@ -14101,7 +14129,7 @@ async function renderDashboard(){
 
     <div class="dash-actions">
       ${canSeeLeads() ? `<button class="da" onclick="openLeadModal('manual')"><span>+</span> Add a lead</button>` : ''}
-      <button class="da" onclick="showCrmSection('sec-commissions')"><span>$</span> Log a closing</button>
+      <button class="da" onclick="isAdminOrOwner()?openClosedDealImport():showCrmSection('sec-commissions')"><span>$</span> Import / log a closing</button>
       <button class="da" onclick="showCrmSection('sec-expenses')"><span>&#8942;</span> Log an expense</button>
       <button class="da" onclick="switchView('site')"><span>&#8981;</span> Search the MLS</button>
       ${isBroker ? `<button class="da" onclick="showCrmSection('sec-agents')"><span>&#9786;</span> Manage agents</button>` : ''}
