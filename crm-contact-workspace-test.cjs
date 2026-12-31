@@ -1,0 +1,18 @@
+'use strict';
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
+const html=fs.readFileSync('public/index.html','utf8');
+const fragment=html.slice(html.indexOf('function newContactInboxOpen(id)'),html.indexOf('/* Direct contact details:'));
+const sheet={hidden:true,classList:{values:new Set(),add(...n){n.forEach(x=>this.values.add(x))},remove(...n){n.forEach(x=>this.values.delete(x))}}};
+const host={children:[],scrollTop:10,replaceChildren(...e){this.children=e},focus(){this.focused=true}};
+const previous={isConnected:true,focus(){this.focused=true}};
+const document={activeElement:previous,body:{style:{}},getElementById(id){return id==='lt-sheet'?sheet:id==='lt-sheet-body'?host:null}};
+const A={id:'a',name:'Synthetic A',assignedAgentId:'owner'},B={id:'b',name:'Synthetic B',assignedAgentId:'other'};
+let ctx={document,window:{__focusLead:'stale'},nciWho:()=>ctx.currentAgent.role==='admin'?'':'owner:'+ctx.currentAgent.role,nciIdentity:'owner:broker',currentAgent:{role:'broker',id:'owner'},nciLeadIds:new Set(['a','b']),nciContacts:new Map([['a',A],['b',B]]),DASH_LEADS:[],crmDedicatedContactId:'',crmContactFocusReturn:null,ltSel:null,ltMore:false,ltSheet:false,ltLocked:false,opened:[],toasts:[],nciText:(_,text)=>({text}),showToast(v){ctx.toasts.push(v)},ltPanel(id){ctx.opened.push(id)},ltCloseSheet(){ctx.ltSheet=false;ctx.crmDedicatedContactId='';ctx.crmContactFocusReturn=null;sheet.hidden=true;sheet.classList.remove('on');document.body.style.overflow='';}};
+vm.createContext(ctx);vm.runInContext(fragment,ctx);
+ctx.newContactInboxOpen('b');assert.deepEqual(ctx.opened,['b']);assert.equal(ctx.DASH_LEADS[0],B);assert.equal(ctx.ltSel,'b');assert.equal(sheet.hidden,false);assert.equal(host.focused,true);assert.equal(ctx.ltMore,true);assert.equal(document.body.style.overflow,'hidden');assert.equal(ctx.window.__focusLead,null);
+ctx.crmCloseContactWorkspace();assert.equal(sheet.hidden,true);assert.equal(previous.focused,true);
+ctx.currentAgent.role='agent';ctx.nciIdentity='owner:agent';ctx.newContactInboxOpen('b');assert.deepEqual(ctx.opened,['b']);assert.match(ctx.toasts.at(-1),/Could not open/);
+ctx.newContactInboxOpen('a');assert.deepEqual(ctx.opened,['b','a']);assert.equal(ctx.ltSel,'a');assert.equal(ctx.DASH_LEADS.length,2);
+ctx.crmCloseContactWorkspace();ctx.currentAgent.role='admin';ctx.newContactInboxOpen('a');assert.deepEqual(ctx.opened,['b','a']);assert.equal(sheet.hidden,true);
+assert.ok(html.indexOf('id="lt-sheet"')<html.indexOf('id="sec-leads"'));assert.match(html,/queueMicrotask\(\(\)=>\{if\(results.isConnected&&crmDedicatedContactId===id\)crmPreviewLeadOptions/);assert.match(html,/nciRenderKey===renderKey/);assert.match(html,/Email unsubscribed/);assert.match(html,/Recommended homes · current options/);
+console.log('PASS dedicated contact direct action, authorization, focus return, unchanged source, and read-only automatic recommendations wiring.');

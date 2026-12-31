@@ -1,6 +1,8 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto'),S=require('./search-recommendations');
 const src=fs.readFileSync(__dirname+'/server.js','utf8');
+const adapter=src.slice(src.indexOf('const RESEND_API_KEY ='),src.indexOf('// ---------- Client accounts'));
+const receiptId='49a3999c-0ce1-4ea6-ab68-af2d76f518ac';
 const worker=src.slice(src.indexOf('const SEARCH_GAP = '),src.indexOf('/* ==================== THE TIMER ===================='));
 const filter=src.slice(src.indexOf('function searchFilter(c){'),src.indexOf('async function searchRun(criteria'));
 const html=src.slice(src.indexOf('function listingEmailHtml('),src.indexOf('function unsubToken('));
@@ -25,7 +27,7 @@ assert.equal(S.starterEligible(recBase,time),true);assert.equal(S.starterEligibl
 class FakeDate extends Date{constructor(...a){super(...(a.length?a:[FakeDate.now()]));}static now(){return FakeDate.t??time;}}
 function testEnv(rec,inventory,options={}){
  FakeDate.t=time;
- const db=new Map([[key,structuredClone(rec)],['lead:synthetic-lead',{id:'synthetic-lead',email:'test@example.invalid',...(options.lead||{})}]]),sent=[],queries=[];let failCAS=!!options.failCAS,accepted=options.accepted!==false,changed=options.changed||{};const versions=new Map([[key,iso(time-3600000)]]);
+ const db=new Map([[key,structuredClone(rec)],['lead:synthetic-lead',{id:'synthetic-lead',email:'test@example.invalid',...(options.lead||{})}]]),sent=[],requests=[],queries=[];let failCAS=!!options.failCAS,changed=options.changed||{};const versions=new Map([[key,iso(time-3600000)]]);
  const copy=v=>v==null?v:structuredClone(v);
  class Query{
   constructor(){this.mode='read';this.filters={};}
@@ -66,13 +68,17 @@ function testEnv(rec,inventory,options={}){
   bboQuote:t=>"'"+t+"'",searchToken:()=> 'synthetic-feed-token',slugify:s=>s,
   PUBLIC_ORIGIN:'https://example.invalid',BROKERAGE_NAME:'Fixture Realty',BROKERAGE_PHONE:'555-555-5555',BROKERAGE_ADDRESS:'Fixture Address',GROWTH_IDX_CREDIT:'Fixture IDX',GROWTH_ACCURACY:'Verify listing information.',
   listingCredit:r=>'Listed by '+r.ListOfficeName,listingCardHtml:r=>'<p>fixture '+r.ListingKey+'</p>',growthCheckTemplate:()=>true,
-  mailer:{sendMail:async payload=>{sent.push(copy(payload));return {accepted:accepted?[payload.to]:[]};}}
+  process:{env:{RESEND_API_KEY:'fixture-only'}},
+  fetch:async(url,req)=>{assert.equal(url,'https://api.resend.com/emails');assert.equal(req.method,'POST');requests.push(copy(req));sent.push(JSON.parse(req.body));if(options.networkError)throw Error('synthetic network uncertainty');return {ok:!options.httpError,status:options.httpError?422:200,text:async()=> 'synthetic provider rejection',json:async()=>{if(options.invalidJson)throw Error('bad JSON');return options.accepted===false?{}:Object.hasOwn(options,'response')?options.response:{id:receiptId};}}}
+
  };
- vm.createContext(context);vm.runInContext(filter+'\n'+html+'\n'+worker,context);
- return {db,sent,queries,pass:()=>context.searchAlertPass({keyFilter:'savedSearch:%',origin:'https://example.invalid',why:'synthetic'}),advance:ms=>{FakeDate.t+=ms}};
+ vm.createContext(context);vm.runInContext(adapter+'\n'+filter+'\n'+html+'\n'+worker,context);
+ return {db,sent,requests,queries,pass:()=>context.searchAlertPass({keyFilter:'savedSearch:%',origin:'https://example.invalid',why:'synthetic'}),advance:ms=>{FakeDate.t+=ms}};
 }
 (async()=>{
  let e=testEnv(recBase,[exact,near,...invalid]);let r=await e.pass();assert.equal(r.error,null,JSON.stringify(r));assert.equal(e.sent.length,1);assert.match(e.sent[0].text,/Exact match/);assert(!e.sent[0].text.includes('closeB'));assert.deepEqual(e.db.get(key).sentKeys,['exactA']);assert(e.db.get(key).initialInventoryDoneAt);
+ const [claimKey,claim]=[...e.db.entries()].find(([k])=>k.startsWith('growthDispatch:search-v2:'));
+ assert.equal(claim.state,'accepted');assert.equal(claim.provider,'resend');assert.equal(claim.providerEmailId,receiptId);assert.equal(e.requests[0].headers['Idempotency-Key'],claimKey);
  await e.pass();assert.equal(e.sent.length,1);
  console.log('PASS existing consented buyer receives exact current inventory once; close alternatives require preference');
  const opted={...recBase,closeMatches:true,closeMatchesConsentAt:iso(time-1000)};
@@ -85,10 +91,15 @@ function testEnv(rec,inventory,options={}){
  }
  for(const lead of [{unsubscribed:true},{doNotContact:true}]){e=testEnv(opted,[near],{lead});await e.pass();assert.equal(e.sent.length,0);}
  console.log('PASS opted-out, paused, frequency suppressed, unconsented records held');
- e=testEnv(opted,[near],{failCAS:true});r=await e.pass();assert(r.error);assert.equal(e.sent.length,1);assert.equal(e.db.get(key).initialInventoryDoneAt,undefined);r=await e.pass();assert.equal(r.error,null);assert.equal(e.sent.length,1);assert.deepEqual(e.db.get(key).sentRecommendedKeys,['closeB']);
+ e=testEnv(opted,[near],{failCAS:true});r=await e.pass();assert(r.error);assert.equal(e.sent.length,1);assert.equal(e.db.get(key).initialInventoryDoneAt,undefined);assert.equal([...e.db.values()].find(x=>x.state==='accepted').providerEmailId,receiptId);r=await e.pass();assert.equal(r.error,null);assert.equal(e.sent.length,1);assert.deepEqual(e.db.get(key).sentRecommendedKeys,['closeB']);
  console.log('PASS provider accepted but checkpoint failed: accepted receipt recovered without resend');
  e=testEnv(opted,[near],{accepted:false});r=await e.pass();assert(r.error);assert.equal(e.sent.length,1);r=await e.pass();assert(r.error);assert.equal(e.sent.length,1);assert(!e.db.get(key).sentRecommendedKeys);
  console.log('PASS ambiguous delivery holds stable slot and cannot resend');
+ for(const opt of [{httpError:true},{networkError:true},{invalidJson:true},{response:{accepted:['test@example.invalid']}},{response:{id:'not-a-uuid'}},{response:{id:'00000000-0000-0000-0000-000000000000'}},{response:{id:receiptId,error:'rejected'}}]){
+   e=testEnv(opted,[near],opt);r=await e.pass();assert(r.error);const [id,old]=[...e.db.entries()].find(([k])=>k.startsWith('growthDispatch:search-v2:'));assert.equal(old.state,'needsReview');assert.equal(old.providerEmailId,undefined);assert.equal(e.requests.length,1);
+   r=await e.pass();assert(r.error);assert.equal(e.requests.length,1);assert.deepEqual(e.db.get(id),old);assert(!e.db.get(key).sentRecommendedKeys);
+ }
+ console.log('PASS actual Resend adapter: HTTP rejection, uncertain network, malformed JSON, SMTP-shaped success, invalid IDs remain held; original claim preserved');
  e=testEnv(opted,[near],{changed:{closeB:{ListPrice:450000}}});r=await e.pass();assert.equal(r.error,null);assert.equal(e.sent.length,0);assert(e.db.get(key).initialInventoryDoneAt);
  e=testEnv(opted,[near],{feedError:true});r=await e.pass();assert(r.error);assert.equal(e.sent.length,0);assert.equal(e.db.get(key).initialInventoryDoneAt,undefined);
  console.log('PASS recheck price decline/hold and feed errors do not send empty mail');

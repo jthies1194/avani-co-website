@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v478">
+<meta name="build" content="index-v479">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -3255,6 +3255,13 @@ function wcTick(){ wcPaintUS(); wcPaintWorld(); }
 
 <div id="profile-gate-overlay"><div class="box"><div id="profile-gate-body"></div></div></div>
 <div id="crm-main" class="crm-wrap" style="display:none;">
+<div id="lt-sheet" role="dialog" aria-modal="true" aria-label="Contact workspace" hidden>
+  <div class="lt-sheet-bar">
+    <button type="button" onclick="crmCloseContactWorkspace()" aria-label="Back to CRM">&larr; Back to CRM</button>
+    <strong>Contact workspace</strong>
+  </div>
+  <div id="lt-sheet-body" tabindex="-1"></div>
+</div>
 <style>
 /* ================= CRM SHELL — tabs down the left, navy and gold =================
    ⚠ READ THIS BEFORE MOVING THEM AGAIN. The tabs have now been in three places.
@@ -3721,6 +3728,7 @@ html,body{overflow-x:hidden;overflow-x:clip}
 </div>
 <div id="celebrations"></div>
 <section id="new-contact-inbox" class="new-contact-inbox" hidden aria-label="New contacts"></section>
+
 <style>
 .new-contact-inbox[hidden]{display:none!important}
 .new-contact-inbox{background:#fff8e8;color:#173d48;border:1px solid #e7c988;border-left:5px solid #c89538;border-radius:12px;padding:13px 15px;margin:0 0 14px;box-shadow:0 3px 10px rgba(23,61,72,.07)}
@@ -3817,12 +3825,7 @@ html,body{overflow-x:hidden;overflow-x:clip}
 <!-- ⚠ Inside #crm-main on purpose. It is position:fixed so the DOM position does not
      affect where it appears, but every .lt-* rule is scoped to #crm-main — put it
      outside and the sheet renders completely unstyled. -->
-<div id="lt-sheet">
-  <div class="lt-sheet-bar">
-    <button onclick="ltCloseSheet()" aria-label="Back">&larr; Back to the list</button>
-  </div>
-  <div id="lt-sheet-body"></div>
-</div>
+
 <div class="lead-list-wrap">
 <div class="bc-panel" id="lead-directory">
   <div class="bc-actions" style="align-items:center;justify-content:space-between;margin:0 0 10px"><h3 style="margin:0">Lead directory <span id="ld-match-count"></span></h3><button class="btn-sm" id="ld-toggle" onclick="ldToggleDirectory()" aria-expanded="false">Expand leads</button></div>
@@ -6871,7 +6874,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v478';
+window.BUILD = 'index-v479';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -7235,10 +7238,12 @@ showToast("Back to your broker view.");
 /* New-contact inbox: role-scoped live lead data, independent of the slower dashboard.
    Never persist contact data or mark a lead contacted simply because it was viewed. */
 let nciEpoch=0, nciRequest=0, nciIdentity='', nciLeadIds=new Set(), nciDetail=false;
+let nciContacts=new Map(), crmDedicatedContactId='', crmContactFocusReturn=null, nciRenderKey='';
 const crmNoteDrafts=new Map(), crmAlertPreviewCache=new Map();
 function nciWho(){return document.getElementById('view-crm')?.classList.contains('active')&&canSeeLeads()&&!brokerIdentity&&currentAgent?.id?String(currentAgent.id)+':'+currentAgent.role:'';}
 function newContactInboxReset(){
-  nciEpoch++;nciRequest++;nciIdentity='';nciLeadIds=new Set();nciDetail=false;crmNoteDrafts.clear();crmAlertPreviewCache.clear();
+  nciEpoch++;nciRequest++;nciIdentity='';nciLeadIds=new Set();nciContacts.clear();nciRenderKey='';nciDetail=false;crmNoteDrafts.clear();crmAlertPreviewCache.clear();
+  if(typeof ltCloseSheet==='function')ltCloseSheet();
   const el=document.getElementById('new-contact-inbox');if(el){el.replaceChildren();el.hidden=true;el.classList.remove('nci-clear');}
 }
 function nciDate(value){
@@ -7262,8 +7267,12 @@ function newContactInboxRender(rows,identity,epoch){
     (currentAgent.role==='broker'||l.assignedAgentId===currentAgent.id)&&Number.isFinite(Date.parse(l.createdAt))&&Date.parse(l.createdAt)<=now+60000)
     .sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt))
     .filter(l=>{const id=String(l.id);if(seen.has(id))return false;seen.add(id);return true;});
-  nciLeadIds=new Set(all.map(l=>String(l.id)));
+  nciLeadIds=new Set(all.map(l=>String(l.id)));nciContacts=new Map(all.map(l=>[String(l.id),l]));
   const recent=all.filter(l=>nciDate(l.createdAt)===today),older=all.filter(l=>nciDate(l.createdAt)!==today);
+  const renderKey=JSON.stringify(all.map(l=>[String(l.id),l.name,l.source,l.createdAt,!!l.doNotContact,!!l.unsubscribed]));
+  // Keep identical buttons mounted when the slower dashboard read lands.
+  if(nciRenderKey===renderKey && el.querySelector('.nci-head')&&!el.hidden)return;
+  nciRenderKey=renderKey;
   el.replaceChildren();el.hidden=false;el.classList.toggle('nci-clear',!all.length);
   const title=recent.length?recent.length+' new '+(recent.length===1?'contact':'contacts')+' today':older.length?older.length+' new '+(older.length===1?'contact':'contacts')+' awaiting first contact':'No new contacts awaiting first contact';
   nciHead(el,title);
@@ -7274,7 +7283,7 @@ function newContactInboxRender(rows,identity,epoch){
     list.forEach(l=>{
       const b=document.createElement('button');b.type='button';b.className='nci-contact';
       const p=document.createElement('span');p.className='nci-person';
-      p.append(nciText('b',String(l.name||'Unnamed contact')),nciText('small',nciSource(l)+' · '+(l.doNotContact||l.unsubscribed?'Contact restricted':new Date(l.createdAt).toLocaleString('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' CT')));
+      p.append(nciText('b',String(l.name||'Unnamed contact')),nciText('small',nciSource(l)+' · '+(l.doNotContact?'Do not contact':l.unsubscribed?'Email unsubscribed':new Date(l.createdAt).toLocaleString('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' CT')));
       b.append(p,nciText('span','Open contact →','nci-open'));b.onclick=()=>newContactInboxOpen(String(l.id));box.appendChild(b);
     });return box;
   }
@@ -7288,8 +7297,10 @@ async function newContactInboxRefresh(){
   nciIdentity=identity;
   const epoch=nciEpoch,request=++nciRequest,el=document.getElementById('new-contact-inbox');
   if(!el)return;
-  el.hidden=false;el.classList.remove('nci-clear');el.replaceChildren();
-  nciHead(el,'Checking new contacts…');
+  if(el.hidden||!el.querySelector('.nci-head')){
+    nciRenderKey='';el.hidden=false;el.classList.remove('nci-clear');el.replaceChildren();
+    nciHead(el,'Checking new contacts…');
+  }
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
   try{
     const r=await fetch('/api/crm/leads',{cache:'no-store',signal:controller.signal});
@@ -7298,18 +7309,41 @@ async function newContactInboxRefresh(){
     if(request===nciRequest)newContactInboxRender(data.leads,identity,epoch);
   }catch(e){
     if(identity!==nciWho()||epoch!==nciEpoch||request!==nciRequest)return;
-    nciLeadIds.clear();el.replaceChildren();nciHead(el,'Could not check new contacts');
+    nciLeadIds.clear();nciContacts.clear();nciRenderKey='';el.replaceChildren();nciHead(el,'Could not check new contacts');
     el.appendChild(nciText('p','Select Refresh to try again.','nci-note'));
   }finally{clearTimeout(timer);}
 }
 function newContactInboxOpen(id){
-  if(!nciWho()||nciWho()!==nciIdentity||!nciLeadIds.has(id))return;
-  nciDetail=true;window.__focusLead=id;window.__focusUntil=Date.now()+30000;window.__focusScrolled=false;
-  window.__ldExpanded=true;window.__ldPage=0;window.__wnFilter=null;currentFilterStage='all';
-  ltQuery='';ltSel=id;ltCloseSheet();
-  showCrmSection('sec-leads');
-  // The fresh lead inbox is authorized; reuse only the current session's cache.
-  if(window.__leadCacheEpoch===nciEpoch&&Array.isArray(window.__leadsRaw)&&window.__leadsRaw.some(l=>String(l.id)===id)) loadLeads({reuse:true});
+  if(!nciWho()||nciWho()!==nciIdentity||!nciLeadIds.has(id)){
+    showToast('Contact list changed. Refresh new contacts and try again.');return;
+  }
+  // Use the live, role-scoped inbox snapshot; never wait on or alter lead-list filters.
+  crmOpenContactWorkspace(id,nciContacts.get(id));
+}
+function crmOpenContactWorkspace(id,snapshot){
+  id=String(id||'');
+  const l=snapshot||(Array.isArray(DASH_LEADS)?DASH_LEADS:[]).find(x=>String(x.id)===id);
+  if(!nciWho()||!l||String(l.id)!==id||(currentAgent.role!=='broker'&&l.assignedAgentId!==currentAgent.id)){
+    showToast('Could not open this contact. Refresh and try again.');return;
+  }
+  const sheet=document.getElementById('lt-sheet'),host=document.getElementById('lt-sheet-body');
+  if(!sheet||!host){showToast('Contact workspace unavailable. Refresh and try again.');return;}
+  const previousFocus=document.activeElement;
+  ltCloseSheet();crmContactFocusReturn=previousFocus;
+  // Existing authorized contact tools read the same in-memory record.
+  const i=DASH_LEADS.findIndex(x=>String(x.id)===id);
+  if(i<0)DASH_LEADS=[l,...DASH_LEADS];else DASH_LEADS[i]=l;
+  crmDedicatedContactId=id;ltSel=id;ltMore=true;ltSheet=true;
+  window.__focusLead=null;window.__focusUntil=0;
+  sheet.hidden=false;sheet.classList.add('on','crm-contact-workspace');
+  document.body.style.overflow='hidden';ltLocked=true;
+  host.replaceChildren(nciText('p','Opening '+(l.name||'contact')+'…','lt-empty'));
+  ltPanel(id);host.scrollTop=0;host.focus({preventScroll:true});
+}
+function crmCloseContactWorkspace(){
+  const prev=crmContactFocusReturn;
+  ltCloseSheet();
+  if(prev?.isConnected)try{prev.focus({preventScroll:true});}catch(e){}
 }
 /* Direct contact details: explicit, notes-only persistence and read-only alert history. */
 
@@ -7399,7 +7433,7 @@ function crmAlertDate(s){
  return new Date(s).toLocaleString('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' CT';
 }
 function crmPreviewRender(host,d){
- host.replaceChildren(nciText('p','Current preview only. Nothing sent or changed. '+(d.closeMatchesEnabled?'Buyer opted in to labeled close matches.':'Close options are for your review; this buyer has not opted in to automatic close-match emails.'),'ca-meta'));
+ host.replaceChildren(nciText('h4','Recommended homes · current options','ca-title'),nciText('p','For your review. Nothing sent or changed. '+(d.closeMatchesEnabled?'Buyer opted in to labeled close matches.':'Close options are for your review; this buyer has not opted in to automatic close-match emails.'),'ca-meta'));
  if(!d.results.length){host.append(nciText('p','No verified current or close options within firm limits.','ca-meta'));return;}
  const ul=document.createElement('ul');ul.className='ca-history';
  for(const item of d.results){
@@ -7451,18 +7485,32 @@ async function crmLoadLeadAlerts(host,id){
   const paces={instant:'As it happens',daily:'Daily digest',weekly:'Weekly',paused:'Paused',unknown:'Frequency unknown'};
   for(const a of data.alerts){
    const el=document.createElement('article');el.className='ca-card';
-   el.append(nciText('div',a.pace==='paused'?'Paused':a.pace==='unknown'?'Status unknown':'Active · '+paces[a.pace], 'ca-status'+(a.pace==='paused'?' paused':'')));
+   const person=DASH_LEADS.find(l=>String(l.id)===id),restricted=!!(person?.doNotContact||person?.unsubscribed);
+   el.append(nciText('div',restricted?'Saved search · automated emails blocked':a.pace==='paused'?'Paused':a.pace==='unknown'?'Status unknown':'Active · '+paces[a.pace], 'ca-status'+(restricted||a.pace==='paused'?' paused':'')));
    const tags=document.createElement('div');tags.className='ca-criteria';
    for(const t of crmAlertCriteria(a.criteria))tags.appendChild(nciText('span',t,'ca-chip'));
    if(tags.childElementCount===0)tags.appendChild(nciText('span','No specific filters','ca-chip'));
    el.append(tags,nciText('p','Last checked: '+crmAlertDate(a.lastCheckedAt),'ca-meta'));
-   if(a.id){const preview=nciText('button','Preview current homes','btn-sm');preview.type='button';const results=document.createElement('div');results.className='ca-preview';const k=id+'|'+a.id;results.dataset.previewKey=k;
+   if(a.id){const preview=nciText('button','Refresh current homes','btn-sm');preview.type='button';const results=document.createElement('div');results.className='ca-preview';const k=id+'|'+a.id;results.dataset.previewKey=k;
     preview.onclick=()=>crmPreviewLeadOptions(results,id,a.id,preview);el.append(preview,results);
-    const saved=crmAlertPreviewCache.get(k);if(saved&&Date.now()-saved.at<120000){if(saved.state==='ready')crmPreviewRender(results,saved.data);else if(saved.state==='loading'){preview.disabled=true;results.append(nciText('p','Checking current eligible listings…','ca-meta'));}}}
+    const saved=crmAlertPreviewCache.get(k);
+    if(saved&&Date.now()-saved.at<120000){
+      if(saved.state==='ready')crmPreviewRender(results,saved.data);
+      else if(saved.state==='loading'){preview.disabled=true;results.append(nciText('p','Checking current eligible listings…','ca-meta'));}
+      else results.append(nciText('p','Could not verify current listings. Refresh to try again.','ca-meta'));
+    }else if(crmDedicatedContactId===id && data.alerts.indexOf(a)<3){
+      results.append(nciText('p','Checking current eligible listings…','ca-meta'));
+      queueMicrotask(()=>{if(results.isConnected&&crmDedicatedContactId===id)crmPreviewLeadOptions(results,id,a.id,preview);});
+    }else preview.textContent='Preview current homes';
+   }
 
    const news=Array.isArray(a.newListings)?a.newListings:[],drops=Array.isArray(a.priceReductions)?a.priceReductions:[],recs=Array.isArray(a.recommendations)?a.recommendations:[];
    el.append(nciText('p',news.length+' new listing'+(news.length===1?'':'s')+' · '+drops.length+' price reduction'+(drops.length===1?'':'s')+' · '+recs.length+' close match'+(recs.length===1?'':'es')+' recorded as sent','ca-title'));
    el.append(nciText('p',a.closeMatches?'Close-match emails: enabled by buyer':'Close-match emails: not opted in','ca-meta'));
+   if(a.deliveryReview){
+    const d=a.deliveryReview,msg=d.state==='accepted'?'Provider accepted '+d.count+' listing options; history checkpoint pending.':d.state==='unknown'?'Delivery verification temporarily unavailable.':'Delivery attempt for '+d.count+' listing options needs verification. No duplicate retry is queued.';
+    el.append(nciText('p',msg+(d.at?' · '+crmAlertDate(d.at):''),'ca-meta'));
+   }
    if(a.initialInventoryDoneAt)el.append(nciText('p','Initial inventory checked: '+crmAlertDate(a.initialInventoryDoneAt),'ca-meta'));
    if(!news.length&&!drops.length&&!recs.length)el.append(nciText('p','No property emails recorded for this alert yet. An active alert is not proof of delivery.','ca-meta'));
    function hist(items,kind){
@@ -7837,6 +7885,15 @@ initStageFilters();
 
 window.__leadCount = leads.filter(l => l.stage === 'New').length;
 DASH_LEADS = leads;
+if(crmDedicatedContactId && ltSheet){
+  const target=leads.find(l=>String(l.id)===crmDedicatedContactId);
+  if(!target){
+    const host=document.getElementById('lt-sheet-body');
+    if(host)host.replaceChildren(nciText('p','This contact is no longer available to your account. Return to the CRM.','lt-empty'));
+    return;
+  }
+  ltPanel(crmDedicatedContactId);return;
+}
 /* ⚠ The counters on Today are rendered from the Today path, which awaits the deals
    and the tasks but NOT the leads — so even reading the right variable they could
    paint before there was anything to count. Re-rendered here, at the moment the data
@@ -8023,7 +8080,7 @@ if(ltWant === 'table' && typeof ltRows === 'function'){
   if(ltSel && !phone) ltPanel(ltSel);
   else if(wide){const panel=document.getElementById('lt-panel');if(panel)panel.innerHTML='<div class="workspace-empty">Select a contact to see their details, activity and next steps.</div>';}
   if(focusId&&focusIndex>=0&&phone&&!ltSheet)ltPick(focusId);
-  if(phone && ltSheet) ltPanel(ltSel);
+  if(phone && ltSheet && !crmDedicatedContactId) ltPanel(ltSel);
   try{ if(typeof ltAfterPaint === 'function') ltAfterPaint('table'); }catch(e){}
   try{ window.__ltTime('table view'); }catch(e){}
   return;
@@ -26413,7 +26470,15 @@ async function ntToggle(k){
    fixed inset, scrolled internally, and the body underneath is locked. */
 #crm-main #lt-sheet{position:fixed;inset:0;background:var(--ivory,#FBFAF7);z-index:9400;
   display:none;flex-direction:column}
+#crm-main #lt-sheet[hidden]{display:none!important}
 #crm-main #lt-sheet.on{display:flex}
+#crm-main #lt-sheet.crm-contact-workspace{background:#f4f7f9;z-index:8990}
+#crm-main #lt-sheet.crm-contact-workspace .lt-sheet-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px max(16px,calc((100vw - 960px)/2));flex-wrap:wrap;color:#173d48}
+#crm-main #lt-sheet.crm-contact-workspace #lt-sheet-body{width:min(100%,980px);margin:0 auto;background:#fff;box-sizing:border-box;padding:20px clamp(14px,3vw,38px) 50px}
+#crm-main #lt-sheet.crm-contact-workspace .lt-lab{font-size:13px;margin-top:20px;color:#244956;border-top:1px solid #e6ebed;padding-top:14px}
+#crm-main #lt-sheet.crm-contact-workspace .lt-facts,#crm-main #lt-sheet.crm-contact-workspace .lt-contact{font-size:14px;overflow-wrap:anywhere}
+#crm-main #lt-sheet.crm-contact-workspace .lt-hd .nm{font-size:26px}
+#crm-main #lt-sheet.crm-contact-workspace .lt-note,#crm-main #lt-sheet.crm-contact-workspace .lt-sel{font-size:16px}
 #crm-main #lt-sheet .lt-sheet-bar{flex:0 0 auto;padding:12px 14px;
   border-bottom:1px solid var(--hair2);background:#fff}
 #crm-main #lt-sheet .lt-sheet-bar button{font:inherit;font-size:14px;font-weight:600;
@@ -31630,7 +31695,7 @@ function renderWorkspaceBoard(host,leads){
    const card=document.createElement('div');card.className='workspace-lead';card.draggable=!previewing();
    card.addEventListener('dragstart',e=>{e.dataTransfer.setData('application/x-bc-lead',String(l.id));e.dataTransfer.effectAllowed='move';});
    const name=document.createElement('button');name.className='workspace-name';name.type='button';name.textContent=l.name||'Unnamed contact';
-   name.onclick=()=>{window.__focusLead=l.id;ltSel=l.id;ltSetView('table');};
+   name.onclick=()=>{if(nciWho())crmOpenContactWorkspace(l.id,l);else{window.__focusLead=l.id;ltSel=l.id;ltSetView('table');}};
    const context=document.createElement('small');context.textContent=[l.source||'Source unknown',ltAgentName(l.assignedAgentId)||'Unassigned',ltWants(l)].filter(Boolean).join(' · ');
    const select=document.createElement('select');select.setAttribute('aria-label','Move '+(l.name||'contact')+' to stage');
    lanes.forEach(st=>{const option=document.createElement('option');option.value=st;option.textContent=st;option.disabled=st==='Unspecified';select.append(option);});
@@ -31728,7 +31793,9 @@ let ltLocked = false;
 function ltCloseSheet(){
   ltSheet = false;
   const s = document.getElementById('lt-sheet');
-  if(s) s.classList.remove('on');
+  if(s){s.classList.remove('on','crm-contact-workspace');s.hidden=true;}
+  if(crmDedicatedContactId){crmDedicatedContactId='';ltSel=null;ltMore=false;const h=document.getElementById('lt-sheet-body');if(h)h.replaceChildren();}
+  crmContactFocusReturn=null;
   if(ltLocked){ document.body.style.overflow = ''; ltLocked = false; }
 }
 
@@ -31782,6 +31849,7 @@ function ltRows(list, inline){
 }
 
 function ltPick(id){
+  if(nciWho()){crmOpenContactWorkspace(id);return;}
   ltSel = id;
   /* \u26a0 On narrow the detail lives inside the row, so the table has to be repainted to
      move it. On wide only the panel changes and the list stays perfectly still, which
@@ -31791,7 +31859,7 @@ function ltPick(id){
     document.body.style.overflow = 'hidden';
     ltLocked = true;
     const s = document.getElementById('lt-sheet');
-    if(s) s.classList.add('on');
+    if(s){s.hidden=false;s.classList.add('on');}
     ltPanel(id);
     return;
   }
@@ -31818,7 +31886,7 @@ function ltFilter(v){window.__focusLead=null;ltQuery=v;window.__ldPage=0;window.
    at all — the only escape was leaving the screen entirely. */
 function ltDeselect(){
   const s = document.getElementById('lt-sheet');
-  if(s && s.classList.contains('on')){ ltCloseSheet(); return; }
+  if(s && s.classList.contains('on')){ crmCloseContactWorkspace(); return; }
   ltSel = null;
   /* ⚠ loadLeads re-selects list[0] whenever ltSel is empty, so setting it to null and
      repainting put the first lead straight back on screen. This tells that one repaint
@@ -31834,7 +31902,7 @@ document.addEventListener('keydown', (e) => {
   if(e.key !== 'Escape') return;
   try{
     const s = document.getElementById('lt-sheet');
-    if(s && s.classList.contains('on')){ e.preventDefault(); ltCloseSheet(); return; }
+    if(s && s.classList.contains('on')){ e.preventDefault(); crmCloseContactWorkspace(); return; }
     if(ltSel && typeof crmSection !== 'undefined' && crmSection === 'sec-leads'
        && ltView === 'table' && document.getElementById('lt-panel')){
       e.preventDefault(); ltDeselect();
@@ -31847,7 +31915,7 @@ async function ltPanel(id){
   try{ return await ltPanelInner(id); }
   catch(err){
     console.error('[leads] the detail panel failed:', err);
-    const h = document.getElementById('lt-panel') || document.getElementById('lt-sheet-body');
+    const h = document.getElementById('lt-sheet')?.classList.contains('on')?document.getElementById('lt-sheet-body'):document.getElementById('lt-panel');
     if(h) h.innerHTML = '<div class="lt-empty">Could not show this one \u2014 the console '
       + 'has the reason.</div>';
   }
@@ -31873,7 +31941,7 @@ async function ltPanelInner(id){
       + '. The table view is probably not the thing on screen.');
     return;
   }
-  const l = (typeof DASH_LEADS !== 'undefined' ? DASH_LEADS : []).find(x => x.id === id);
+  const l = (typeof DASH_LEADS !== 'undefined' ? DASH_LEADS : []).find(x => String(x.id) === String(id));
   if(!l){ host.innerHTML = '<div class="lt-empty">Pick somebody on the left.</div>'; return; }
 
   const B = (typeof LS_BANDS !== 'undefined' && LS_BANDS[l.band||'nurture']) || { label:'New', color:'#8C93AD' };
@@ -31881,11 +31949,11 @@ async function ltPanelInner(id){
   const phone = String(l.phone||'').replace(/[^0-9+]/g,'');
   const q = l.quiz || {}, c = l.criteria || {};
   const facts = [
-    (q.cities || c.cities || []).join(', ') || c.city || '',
+    (Array.isArray(q.cities||c.cities)?(q.cities||c.cities).join(', '):String(q.cities||c.cities||'')) || c.city || '',
     q.address || '',
     (q.maxPrice || c.maxPrice) ? 'Up to $' + Number(q.maxPrice || c.maxPrice).toLocaleString() : '',
     (q.beds || c.beds) ? (q.beds || c.beds) + '+ beds' : '',
-    (q.musts || []).join(', '),
+    (Array.isArray(q.musts)?q.musts.join(', '):String(q.musts||'')),
     l.source ? 'Came in through ' + l.source : '',
   ].filter(Boolean);
 
@@ -31908,6 +31976,7 @@ async function ltPanelInner(id){
        ${l.email?`<a class="btn-sm" href="mailto:${escapeHtml(l.email)}">Email</a>`:''}
      </div>
      ${wait ? `<div class="lt-alert">Nobody has spoken to them · ${wait.replace(/<[^>]*>/g,'')}</div>` : ''}
+     ${l.doNotContact||l.unsubscribed ? `<div class="lt-alert" role="status"><b>${l.doNotContact?'Do not contact':'Email unsubscribed'}</b>${l.unsubscribedAt?' · '+escapeHtml(crmAlertDate(l.unsubscribedAt)):''}<br>${l.doNotContact?'Outreach is restricted.':'Automated marketing and listing emails are suppressed. Do not reset without renewed consent.'}</div>` : ''}
 
      ${facts.length ? `<div class="lt-lab">What they want</div>
        <div class="lt-facts">${facts.map(escapeHtml).join('<br>')}</div>` : ''}
@@ -32946,11 +33015,12 @@ async function grSave(){
    ⚠ It is a guess, and it is presented as a guess. Every row is editable and the count
    of what will and will not be added is shown before anything is written. */
 
-let dlRows = [], dlSkipped = 0;
+let dlRows = [], dlSkipped = 0, dlBusy = false, dlReady = false, dlVersion = 0, dlError = '';
 
 const DL_TRADE = /(realt|real ?estate|homes|mortgage|lending|lender|loans|title|escrow|insurance|apprais|inspect|broker|properties|century ?21|remax|re\/max|coldwell|exp realty|keller ?williams|kw\.com|compass)/i;
 
 function dlParse(){
+  if(dlBusy)return;
   const raw = (document.getElementById('dl-paste') || {}).value || '';
   const lines = String(raw).replace(/\r/g, '').split('\n').map(l => l.trim());
 
@@ -33027,19 +33097,23 @@ function dlParse(){
 }
 
 async function dlDedupe(){
+  const version=++dlVersion;dlBusy=true;dlReady=false;dlError='';dlSkipped=0;dlRender();
   try{
-    const leads = (typeof DASH_LEADS !== 'undefined' ? DASH_LEADS : []) || [];
-    const have = new Set(leads.map(l => String(l.email || '').trim().toLowerCase()).filter(Boolean));
-    const before = dlRows.length;
-    dlRows = dlRows.filter(r => !(r.email && have.has(r.email.trim().toLowerCase())));
-    dlSkipped = before - dlRows.length;
-  }catch(e){ dlSkipped = 0; }
-  dlRender();
+    const r=await fetch('/api/crm/dotloop-import/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rows:dlRows})});
+    const d=await r.json();
+    if(version!==dlVersion)return;
+    if(!r.ok||!d.ok)throw Error(d.error||'Existing contacts could not be checked.');
+    const duplicates=new Set(d.results.filter(x=>x.status==='duplicate').map(x=>x.index));
+    dlRows=dlRows.filter((_,i)=>!duplicates.has(i));dlSkipped=duplicates.size;dlReady=true;
+  }catch(e){if(version===dlVersion)dlError=e.message;}
+  finally{if(version===dlVersion){dlBusy=false;dlRender();}}
 }
 
 function dlRender(){
   const host = document.getElementById('dl-rows');
   if(!host) return;
+  if(dlBusy){host.innerHTML='<p>Checking current contacts…</p>';return;}
+  if(dlError){host.textContent=dlError+' Use Read them again to retry.';return;}
   if(!dlRows.length){
     host.innerHTML = '<p style="font-size:13px;color:var(--driftwood)">'
       + (dlSkipped ? 'All ' + dlSkipped + ' of those are already in your list.'
@@ -33091,43 +33165,30 @@ function dlSet(i, k, v){
 function dlAll(on){ dlRows.forEach(r => { if(r.email) r.keep = on; }); dlRender(); }
 
 async function dlSave(){
+  if(dlBusy||!dlReady)return;
   const keep = dlRows.filter(r => r.keep && String(r.email || '').trim());
   if(!keep.length){ showToast('Nothing ticked.'); return; }
   const trade = keep.filter(r => r.trade).length;
   if(!confirm('Add ' + keep.length + ' contact' + (keep.length === 1 ? '' : 's') + ' to your leads?\n\n'
     + (trade ? trade + ' of them look like agents, lenders or title companies.\n\n' : '')
-    + 'Nothing is emailed to them by this. They will sit in your leads list until you '
-    + 'choose to do something with them.')) return;
-
-  let added = 0, failed = 0;
-  for(const r of keep){
-    const id = 'lead_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
-    const lead = {
-      id,
-      name: String(r.name).trim().slice(0, 120),
-      email: String(r.email).trim().slice(0, 160),
-      phone: String(r.phone || '').trim().slice(0, 40),
-      /* ⚠ Its own source so these are always separable from people who asked to hear
-         from you. There is NO consent record here \u2014 a transaction contact never gave
-         one \u2014 which is why the call list will show them amber, manual dial only. */
-      source: r.trade ? 'dotloop-trade' : 'dotloop',
-      message: r.trade ? 'Imported from Dotloop. Looks like an agent, lender or title contact.'
-                       : 'Imported from Dotloop contacts.',
-      stage: 'New', notes: '', lane: 'steady',
-      createdAt: new Date().toISOString(),
-      assignedAgentId: currentAgent ? currentAgent.id : '',
-    };
-    try{
-      const ok = await storeSet('lead:' + id, lead);
-      if(ok === false){ failed++; continue; }
-      added++;
-    }catch(e){ failed++; }
-  }
-  showToast(added + ' added' + (failed ? ' \u2014 ' + failed + ' failed to save' : '') + '.');
-  dlRows = dlRows.filter(r => !r.keep);
-  dlRender();
-  if(typeof loadLeads === 'function') loadLeads();
+    + 'Existing contacts will be skipped. Nothing is emailed to them.')) return;
+  dlBusy=true;dlRender();
+  try{
+    const r=await fetch('/api/crm/dotloop-import/commit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rows:keep})});
+    const d=await r.json();
+    if(!r.ok||!d.ok)throw Error(d.error||'Import could not be confirmed.');
+    const done=new Set(),count={added:0,duplicate:0,failed:0,invalid:0};
+    for(const x of d.results){
+      if(Object.hasOwn(count,x.status))count[x.status]++;
+      if(['added','duplicate'].includes(x.status))done.add(keep[x.index]);
+    }
+    dlRows=dlRows.filter(r=>!done.has(r));dlSkipped+=count.duplicate;
+    showToast(count.added+' added · '+count.duplicate+' already existed'+(count.failed?' · '+count.failed+' failed':'')+(count.invalid?' · '+count.invalid+' invalid':'')+'.');
+    if(typeof loadLeads==='function')loadLeads();
+  }catch(e){showToast(e.message+' Review the current contacts before retrying.');}
+  finally{dlBusy=false;dlRender();}
 }
+
 </script>
 <style>
 #goal-card{border:1px solid var(--hair2);border-radius:8px;background:#fff;

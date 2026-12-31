@@ -225,7 +225,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v279';
+const SERVER_VERSION = 'v280';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -4803,13 +4803,17 @@ const MARKETING_READY = !!process.env.RESEND_MARKETING_FROM;
 let mailer = null;
 if (RESEND_API_KEY) {
   mailer = {
-    sendMail: async ({ to, subject, text, html, marketing }) => {
+    sendMail: async ({ to, subject, text, html, marketing, idempotencyKey }) => {
       const from = marketing && MARKETING_READY ? RESEND_MARKETING_FROM : RESEND_FROM;
+      // Optional for new saved-search dispatches only. Existing callers retain
+      // their existing request; old ambiguous claims are never retried.
+      if(idempotencyKey!==undefined&&!(typeof idempotencyKey==='string'&&/^growthDispatch:search-v2:[a-f0-9]{64}$/.test(idempotencyKey)))throw Error('Invalid listing-alert idempotency key.');
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${RESEND_API_KEY}`,
           'Content-Type': 'application/json',
+          ...(idempotencyKey?{'Idempotency-Key':idempotencyKey}:{}),
         },
         // ⚠ html is optional; when present Resend sends multipart and `text` is the
       //   fallback for clients that will not render it.
@@ -7389,11 +7393,15 @@ async function searchRecProceed(row,rec,day,dropDay){
  if(!await growthReserve(claim,meta))throw Error('Alert dispatch already reserved.');
  // If recipient changes preferences after reservation, retain a reviewable claim and do not send.
  if(!await stillAllowed()){await setSetting(claim,{...meta,state:'needsReview',at:new Date().toISOString()});return 0;}
+ let providerEmailId;
  try{
-  const info=await mailer.sendMail({to:rec.email,subject:someClose?'Homes to consider for your saved search':initial?'Available homes matching your saved search':'New homes matching your saved search',html,text});
-  if(!Array.isArray(info?.accepted)||!info.accepted.some(x=>String(x).trim().toLowerCase()===email))throw Error('Provider acceptance not confirmed.');
+  const info=await mailer.sendMail({idempotencyKey:claim,to:rec.email,subject:someClose?'Homes to consider for your saved search':initial?'Available homes matching your saved search':'New homes matching your saved search',html,text});
+  // The HTTP Resend adapter above throws non-2xx responses and returns the
+  // successful JSON receipt, not the old SMTP transport's accepted array.
+  if(typeof info?.id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(info.id)||info.id==='00000000-0000-0000-0000-000000000000'||info.error)throw Error('Provider acceptance not confirmed.');
+  providerEmailId=info.id;
  }catch(e){await setSetting(claim,{...meta,state:'needsReview',at:new Date().toISOString()});throw Error('Alert delivery needs review.');}
- const receipt={...meta,state:'accepted',at:new Date().toISOString()};
+ const receipt={...meta,state:'accepted',provider:'resend',providerEmailId,at:new Date().toISOString()};
  if(!await setSetting(claim,receipt))throw Error('Delivery accepted; receipt needs review.');
  await checkpoint(receipt);
  return 1;
@@ -10314,6 +10322,16 @@ async function crmLeadRows(sess) {
   }
   return rows;
 }
+// Dotloop imports use fresh owner-scoped records plus an insert-only stable ID.
+require('./dotloop-import').install({app,requireSession,bboAuthorized,
+ read: session=>crmLeadRows({role:'agent',agentId:session.agentId}),
+ insert: async lead=>{
+  const {error}=await supabase.from(KV_TABLE).insert({key:'lead:'+lead.id,value:lead,updated_at:new Date().toISOString()});
+  if(error?.code==='23505')return false;
+  if(error)throw error;
+  return true;
+ }
+});
 app.get('/api/crm/leads', async (req,res) => {
   const sess=await requireSession(req,res); if(!sess)return;
   if(sess.role==='admin')return res.status(403).json({error:'Not permitted.'});
@@ -10347,7 +10365,17 @@ app.get('/api/crm/lead/:id/alerts',async(req,res)=>{
     if((r.data||[]).length<100)break;
    }
   }
-  const alerts=[...searchRows.values()].map(x=>crmContactAlerts.shapeSearch(x.value));
+  const alerts=await Promise.all([...searchRows.values()].map(async x=>{
+    const a=crmContactAlerts.shapeSearch(x.value),rec=x.value;
+    try {
+      const slot=crypto.createHash('sha256').update(JSON.stringify([x.key,rec.lastSent||rec.createdAt,rec.lastCheckedAt||null,rec.dropCheckedAt||null])).digest('hex');
+      const receipt=await searchRecRead('growthDispatch:search-v2:'+slot);
+      if(receipt&&['claimed','needsReview','accepted'].includes(receipt.state)&&Array.isArray(receipt.items)){
+        a.deliveryReview={state:receipt.state,count:Math.min(100,receipt.items.length),at:Number.isFinite(Date.parse(receipt.at))?receipt.at:null};
+      }
+    }catch(e){a.deliveryReview={state:'unknown',count:null,at:null};}
+    return a;
+  }));
   let followUp=null;
   if(lead.drip?.campaignId){
     const id=String(lead.drip.campaignId),done=Array.isArray(lead.drip.done)?lead.drip.done:[];
@@ -10402,7 +10430,8 @@ app.get('/api/crm/lead/:id/alerts/preview',async(req,res)=>{
   const rec=selected[0].value,c=rec.criteria||{},S=searchRecommendations;
   const raw=await searchRecRows(rec,'current',new Date().toISOString().slice(0,10));
   const items=raw.map(r=>({row:r,match:S.classify(c,rec,r),source:'startup'})).filter(x=>x.match);
-  const picked=S.picked(items);
+  // CRM review shows verified similar homes even when plenty of exact results exist. Email limits remain unchanged.
+  const picked=[...S.picked(items.filter(x=>x.match.kind==='exact')),...S.picked(items.filter(x=>x.match.kind==='close'),3)];
   const seen=new Set([...(Array.isArray(rec.sentKeys)?rec.sentKeys:[]),...(Array.isArray(rec.sentRecommendedKeys)?rec.sentRecommendedKeys:[])]);
   for(const d of Array.isArray(rec.sentDrops)?rec.sentDrops:[]){if(typeof d==='string')seen.add(d.slice(0,d.lastIndexOf(':')));}
   if(!await crmContactRecord(sess,req.params.id))return res.status(404).json({error:'Contact no longer available.'});
