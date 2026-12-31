@@ -1,1 +1,1 @@
-{"mode":"publish","release":"bc-release-20261231-explicit-callback-opt-in","requestedAt":"2026-12-31T19:56:46.532Z","reason":"User requested explicit distinction between providing required account phone and separately opting in to a manual callback; no consent or recovery mechanism change."}
+{"mode":"publish","release":"bc-release-20261231-mobile-login-contact-range","requestedAt":"2026-12-31T20:34:12.292158+00:00","reason":"Requested visible mobile agent login and selectable recent-contact date range; preserve existing auth and calm one-day default."}
