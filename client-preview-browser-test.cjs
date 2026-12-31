@@ -1,13 +1,18 @@
 'use strict';
-const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http'),{spawn}=require('node:child_process');
+const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http'),{randomUUID}=require('node:crypto'),{spawn}=require('node:child_process');
 const {makePreviewDocument,publicPreviewListings}=require('./public/client-preview');
 const chrome=process.env.CHROME_BIN||'google-chrome';
 (async()=>{
  const shell=fs.readFileSync('public/index.html','utf8'),calls=[];
- let hostHtml='';
+ let hostHtml='',child=null,notifyResult=null;
+ const runToken=randomUUID();
  const server=http.createServer((req,res)=>{
    calls.push({method:req.method,path:req.url});
-   if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html'});return res.end(hostHtml);}
+   if(req.url==='/'&&req.method==='GET'){res.writeHead(200,{'Content-Type':'text/html'});return res.end(hostHtml);}
+   if(req.url==='/__preview_test_result'&&req.method==='POST'){
+    let body='';req.on('data',b=>{body+=b;if(body.length>4096)req.destroy();});
+    req.on('end',()=>{let data;try{data=JSON.parse(body);}catch{}if(data?.token!==runToken){res.writeHead(403);return res.end();}res.writeHead(204);res.end();if(notifyResult)notifyResult(data);});return;
+   }
    res.writeHead(404);res.end();
  });
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bc-client-preview-ci-'));
@@ -18,7 +23,7 @@ const chrome=process.env.CHROME_BIN||'google-chrome';
    let attempts=0,phase=0;
    const timer=setInterval(()=>{
      try{
-       if(++attempts>200)throw Error('Timed out waiting for client UI');
+       if(++attempts>600)throw Error('Timed out waiting for client UI');
        if(phase===0){
          if(!document.querySelector('#client-bar.show'))return;
          if(!document.getElementById('cb-who').textContent.includes('Demo Client')||window.AUTH_TOKEN)throw Error('Demo account or isolation failed');
@@ -40,19 +45,22 @@ const chrome=process.env.CHROME_BIN||'google-chrome';
   // inspector, no access to parent, and no messaging of client information.
   const doc=makePreviewDocument(shell,origin,publicPreviewListings([])).replace(/<\/body>\s*<\/html>\s*$/i,'<script>'+inspector+'</script></body></html>');
   const payload=JSON.stringify(doc).replace(/</g,'\\u003c').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
-  hostHtml='<!doctype html><meta charset="utf-8"><pre id="result" data-status="pending">Pending</pre><iframe sandbox="allow-scripts" style="width:390px;height:844px"></iframe><script>const f=document.querySelector("iframe");window.addEventListener("message",e=>{if(e.source!==f.contentWindow||e.data?.kind!=="bc-preview-ci")return;const r=document.getElementById("result");r.dataset.status=e.data.ok?"passed":"failed";r.textContent=e.data.ok?"Actual client layout verified":e.data.detail;});f.srcdoc='+payload+';</script>';
-  const args=['--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--disable-background-networking','--no-first-run','--no-default-browser-check','--window-size=390,844','--virtual-time-budget=16000','--user-data-dir='+dir,'--dump-dom',origin+'/'];
+  hostHtml='<!doctype html><meta charset="utf-8"><pre id="result" data-status="pending">Pending</pre><iframe sandbox="allow-scripts" style="width:390px;height:844px"></iframe><script>const f=document.querySelector("iframe");window.addEventListener("message",e=>{if(e.source!==f.contentWindow||e.data?.kind!=="bc-preview-ci")return;const r=document.getElementById("result");r.dataset.status=e.data.ok?"passed":"failed";r.textContent=e.data.ok?"Actual client layout verified":e.data.detail;fetch("/__preview_test_result",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:'+JSON.stringify(runToken)+',ok:e.data.ok,detail:e.data.detail||""})}).catch(()=>{});});f.srcdoc='+payload+';</script>';
+  // A real-time callback from the synthetic parent waits for the actual child
+  // DOM assertions. Chrome --dump-dom with virtual time can finish before an
+  // opaque iframe's timers have started; do not weaken the browser assertions.
+  const args=['--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--disable-background-networking','--disable-background-timer-throttling','--disable-renderer-backgrounding','--no-first-run','--no-default-browser-check','--window-size=390,844','--user-data-dir='+dir,origin+'/'];
   const result=await new Promise((resolve,reject)=>{
-   const proc=spawn(chrome,args,{stdio:['ignore','pipe','pipe']});let out='',err='';
-   const timeout=setTimeout(()=>{proc.kill('SIGKILL');reject(Error('Chrome preview smoke timed out'));},45000);
-   proc.stdout.on('data',b=>out+=b);proc.stderr.on('data',b=>err+=b);
-   proc.on('error',e=>{clearTimeout(timeout);reject(e);});
-   proc.on('close',code=>{clearTimeout(timeout);resolve({code,out,err});});
+   child=spawn(chrome,args,{stdio:['ignore','ignore','pipe']});let err='',settled=false;
+   const finish=(error,value)=>{if(settled)return;settled=true;clearTimeout(timeout);notifyResult=null;error?reject(error):resolve(value);};
+   const timeout=setTimeout(()=>finish(Error('Chrome preview smoke timed out (no actual DOM result): '+err.slice(-800))),45000);
+   notifyResult=value=>finish(null,value);
+   child.stderr.on('data',b=>{err=(err+b).slice(-4000);});
+   child.on('error',e=>finish(e));child.on('close',code=>finish(Error('Chrome closed before DOM proof: '+code+' '+err.slice(-800))));
   });
-  assert.equal(result.code,0,'Chrome failed: '+result.err.slice(-800));
-  const status=result.out.match(/<pre id="result" data-status="([^"]+)">([^<]*)<\/pre>/);
-  assert.equal(status?.[1],'passed','Actual client iframe not ready: '+(status?.[2]||'no result'));
-  assert.equal(calls.filter(x=>x.method!=='GET'||x.path.startsWith('/api/')).length,0,'Opaque preview touched the local mock API');
+  assert.equal(result.ok,true,'Actual client iframe not ready: '+(result.detail||'no result'));
+  assert.equal(calls.filter(x=>x.path.startsWith('/api/')||x.method!=='GET'&&!(x.path==='/__preview_test_result'&&x.method==='POST')).length,0,'Opaque preview touched the local mock API');
+  assert.equal(calls.filter(x=>x.path==='/__preview_test_result'&&x.method==='POST').length,1,'Only the isolated test parent may report the browser result');
   console.log('PASS actual mobile-sized public client page inside isolated iframe, logged-in demo, account modal, saved searches, no real API calls.');
- }finally{server.close();fs.rmSync(dir,{recursive:true,force:true});}
+ }finally{if(child&&child.exitCode===null){child.kill('SIGTERM');await new Promise(r=>{const t=setTimeout(()=>{child.kill('SIGKILL');r();},3000);child.once('close',()=>{clearTimeout(t);r();});});}server.closeAllConnections?.();server.close();try{fs.rmSync(dir,{recursive:true,force:true});}catch{}}
 })().catch(e=>{console.error(e);process.exitCode=1});
