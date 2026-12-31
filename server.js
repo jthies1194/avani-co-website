@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v286';
+const SERVER_VERSION = 'v287';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -822,6 +822,11 @@ app.post('/api/kv', async (req, res) => {
     }
     const safeValue = sess && !quiz ? value : {...value};
     if (!sess || quiz) { delete safeValue._quizReceipt; delete safeValue.relationship; delete safeValue.drip; delete safeValue.unsubscribed; delete safeValue.laneLocked; delete safeValue.laneLog; delete safeValue.stageHistory; safeValue.stage='New'; }
+    if((!sess||quiz)&&['quiz-buyer','quiz-seller','cash-offer','account-signup','saved-list'].includes(safeValue.source)){
+      const answer=safeValue.callbackRequest?.choice;
+      if(answer==='yes'&&!callbackPhoneValid(safeValue.phone))return res.status(400).json({error:'Enter a valid phone number for the requested call.'});
+      safeValue.callbackRequest={choice:['yes','no'].includes(answer)?answer:'unanswered',...(['yes','no'].includes(answer)?{at:new Date().toISOString()}: {})};
+    }
     if(quiz&&safeValue.source==='quiz-buyer'){
       safeValue.quiz={...(safeValue.quiz||{}),representation:quizRepresentation(safeValue)};
       safeValue.campaign=quizOriginCampaign(safeValue.campaign);
@@ -7992,6 +7997,7 @@ app.post('/api/review', async (req, res) => {
    the API — the public lead form and anything added later — so a campaign can
    never be lost just because a new form forgot to call stampLead(). */
 
+function callbackPhoneValid(phone){const s=String(phone||'').trim(),n=s.replace(/\D/g,'');return /^\+?[0-9() .-]+$/.test(s)&&n.length>=10&&n.length<=15;}
 /* Quiz origin deliberately preserves only campaign labels, platform and public path.
    Legacy click-id values/referrer URLs are never displayed or copied to quiz records. */
 function quizOriginTouch(o){

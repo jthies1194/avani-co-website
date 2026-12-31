@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v485">
+<meta name="build" content="index-v486">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -4854,7 +4854,7 @@ body:not(.is-staff) #sec-setup .broker-only,body:not(.is-staff) #sec-website-set
 .qz-f{margin-bottom:15px}
 .qz-f label{display:block;font-size:11px;letter-spacing:.11em;text-transform:uppercase;
   font-weight:700;color:var(--mut,#7A8199);margin-bottom:6px}
-.qz-f input{width:100%;font:inherit;font-size:15px;padding:13px 14px;border-radius:5px;
+.qz-f input,.qz-f select{width:100%;font:inherit;font-size:15px;padding:13px 14px;border-radius:5px;
   border:1.5px solid rgba(20,26,60,.12);background:#fff;color:var(--rl,#0E1433)}
 .qz-nav{display:flex;gap:10px;align-items:center;margin-top:6px}
 .qz-next{font:inherit;font-size:15px;font-weight:600;padding:14px 30px;border-radius:5px;
@@ -4959,6 +4959,7 @@ body:not(.is-staff) #sec-setup .broker-only,body:not(.is-staff) #sec-website-set
 <div class="field"><label>Name</label><input required id="su-name" name="fullname" type="text" autocomplete="name" placeholder="First and last name"></div>
 <div class="field"><label>Email</label><input type="email" required id="su-email" name="email" autocomplete="email" placeholder="you@email.com"></div>
 <div class="field"><label>Password</label><input type="password" required minlength="6" id="su-password" name="new-password" autocomplete="new-password" placeholder="At least 6 characters"></div>
+<div class="field"><div id="su-call-block"><label for="su-call-choice">Would you like a real estate agent to call and discuss your options? (optional)</label><select id="su-call-choice" onchange="accountCallbackChanged('su')" style="width:100%;padding:10px"><option value="">Choose an answer</option><option value="yes">Yes, please call me</option><option value="no">No, thanks</option></select><div id="su-call-phone-wrap" hidden><label for="su-call-phone">Best phone number for your requested call</label><input id="su-call-phone" type="tel" inputmode="tel" autocomplete="tel" disabled></div><small>Your answer is optional and does not affect your account.</small></div></div>
 <button class="submit-btn" type="submit">Create free account</button>
 </form>
 <form id="login-form" class="auth-form" onsubmit="submitClientLogin(event)">
@@ -5670,6 +5671,7 @@ function maybeAskSave(){
 }
 
 function openSaveListDialog(){
+  SL_MODE='new';
   const d = LAST_LIST; if(!d) return;
   let el = document.getElementById('save-list-modal');
   if(el) el.remove();
@@ -5710,6 +5712,7 @@ function openSaveListDialog(){
               + '<label class="sl-f"><span>Password</span>'
               + '<input id="sl-pass" type="password" autocomplete="new-password" '
               + 'minlength="6" required></label>'
+              + "<div class=\"sl-f\"><div id=\"sl-call-block\"><label for=\"sl-call-choice\">Would you like a real estate agent to call and discuss your options? (optional)</label><select id=\"sl-call-choice\" onchange=\"accountCallbackChanged('sl')\" style=\"width:100%;padding:10px\"><option value=\"\">Choose an answer</option><option value=\"yes\">Yes, please call me</option><option value=\"no\">No, thanks</option></select><div id=\"sl-call-phone-wrap\" hidden><label for=\"sl-call-phone\">Best phone number for your requested call</label><input id=\"sl-call-phone\" type=\"tel\" inputmode=\"tel\" autocomplete=\"tel\" disabled></div><small>Your answer is optional and does not affect your account.</small></div></div>"
               + '<div class="sl-row"><button type="submit" class="sl-go" id="sl-submit">'
               + 'Create account &amp; keep these</button></div>'
               + '<p class="sl-say" aria-live="polite"></p>'
@@ -5743,6 +5746,8 @@ function slToggleMode(){
   const box = name && name.closest('.sl-f');
   if(box) box.style.display = (SL_MODE === 'in') ? 'none' : '';
   if(name) name.required = (SL_MODE === 'new');
+  const cb=document.getElementById('sl-call-block'),choice=document.getElementById('sl-call-choice');if(cb)cb.hidden=SL_MODE!=='new';if(choice)choice.disabled=SL_MODE!=='new';
+  accountCallbackChanged('sl',SL_MODE==='new');
   if(pass){ pass.autocomplete = (SL_MODE === 'in') ? 'current-password' : 'new-password';
             pass.minLength = (SL_MODE === 'in') ? 1 : 6; }
   if(go) go.textContent = (SL_MODE === 'in') ? 'Sign in & keep these' : 'Create account & keep these';
@@ -5789,7 +5794,8 @@ async function slAccount(ev){
   const name = (document.getElementById('sl-name') || {}).value || '';
   const email = ((document.getElementById('sl-email') || {}).value || '').trim();
   const password = (document.getElementById('sl-pass') || {}).value || '';
-  const making = (SL_MODE === 'new');
+  const making = (SL_MODE === 'new'),callback=making?accountCallback('sl'):null;
+  if(making&&callback.choice==='yes'&&!callbackPhoneValid(callback.phone)){if(say)say.textContent='Enter a valid phone number for the requested call.';return;}
   if(making && !name.trim()){ if(say) say.textContent = 'Please tell us your name.'; return; }
   if(go){ go.disabled = true; go.textContent = making ? 'Creating…' : 'Signing in…'; }
   try{
@@ -5804,11 +5810,12 @@ async function slAccount(ev){
     updateClientLoginLabel();
     /* ⚠ A new account made from a list of five homes is a buyer, not a browser.
        It belongs in the CRM as a lead the moment it exists. */
-    if(making) { try { await slNoteLead(name.trim(), email); } catch(e){} }
+    let intakeSaved=true;if(making){try{intakeSaved=await slNoteLead(name.trim(),email,callback);}catch(e){intakeSaved=false;}}
     await slKeepFavorites(true);
     closeSaveList();
     const first = String(currentClient.name || name || '').trim().split(/\s+/)[0] || 'there';
     if(typeof showToast === 'function'){
+      if(!intakeSaved&&callback?.choice==='yes'){showToast('Account created, but we could not confirm your callback request. Call 251-229-3216 to discuss your options.');return;}
       showToast((making ? 'Welcome, ' : 'Welcome back, ') + first + ' — '
         + (LAST_LIST && LAST_LIST.count === 1 ? 'that home is' : 'those homes are')
         + ' in your favorites.');
@@ -5822,21 +5829,20 @@ async function slAccount(ev){
   }
 }
 
-async function slNoteLead(name, email){
+async function slNoteLead(name, email,callback){
   const n = (LAST_LIST && LAST_LIST.count) || 0;
   const lead = {
     id: 'lead_' + Date.now() + '_' + Math.floor(Math.random()*1000),
-    name, email, phone: '',
-    message: 'Created an account to keep a list of ' + n + (n === 1 ? ' home.' : ' homes.'),
+    name, email, phone: callback?.choice==='yes'?callback.phone:'',callbackRequest:{choice:callback?.choice||'unanswered'},
+    message: 'Created an account to keep a list of ' + n + (n === 1 ? ' home.' : ' homes.')+callbackMessage(callback?.choice),
     source: 'saved-list', mlsKey: '', listingLabel: '', stage: 'New', notes: '',
     assignedAgentId: '', clientId: currentClient ? currentClient.id : '',
     createdAt: new Date().toISOString(),
   };
-  lead.assignedAgentId = lead.assignedAgentId || await defaultAssigneeId();
+  try{lead.assignedAgentId = lead.assignedAgentId || await defaultAssigneeId();}catch(e){}
   const _r = (typeof getAgentReferral === 'function') ? getAgentReferral() : null;
   if(_r && _r.id){ lead.referredBy = _r.name; lead.referredById = _r.id; }
-  storeSet('lead:' + lead.id, stampLead(lead));
-  sendLeadNotification(lead);
+  const saved=await storeSet('lead:' + lead.id, stampLead(lead));if(saved)sendLeadNotification(lead);return saved;
 }
 
 async function saveList(audience){
@@ -6466,11 +6472,22 @@ async function submitClientReset(e){
     if(a) a.value = ''; if(b) b.value = '';
   }
 }
+function accountCallbackChanged(prefix,enabled=true){
+ const choice=document.getElementById(prefix+'-call-choice'),wrap=document.getElementById(prefix+'-call-phone-wrap'),phone=document.getElementById(prefix+'-call-phone');
+ const show=enabled&&choice?.value==='yes';
+ if(wrap)wrap.hidden=!show;
+ if(phone){phone.disabled=!show;phone.required=show;}
+}
+function accountCallback(prefix){
+ const choice=document.getElementById(prefix+'-call-choice')?.value||'';
+ return {choice:['yes','no'].includes(choice)?choice:'unanswered',phone:choice==='yes'?String(document.getElementById(prefix+'-call-phone')?.value||'').trim():''};
+}
 async function submitClientSignup(e){
 e.preventDefault();
 const name = document.getElementById('su-name').value.trim();
 const email = document.getElementById('su-email').value.trim();
 const password = document.getElementById('su-password').value;
+const callback=accountCallback('su');if(callback.choice==='yes'&&!callbackPhoneValid(callback.phone)){showToast('Enter a valid phone number for the requested call.');return;}
 try{
 const res = await fetch('/api/client/signup', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name,email,password,campaign:typeof getCampaign==='function'?getCampaign():null})});
 const data = await res.json();
@@ -6481,18 +6498,19 @@ window.setClientToken(data.token || '');
 updateClientLoginLabel();
 const lead = {
 id: 'lead_' + Date.now() + '_' + Math.floor(Math.random()*1000),
-name, email, phone: '', message: 'Created a free account to browse listings.',
+name, email, phone:callback.phone,callbackRequest:{choice:callback.choice}, message: 'Created a free account to browse listings.'+callbackMessage(callback.choice),
 source: 'account-signup', mlsKey: '', listingLabel: '', stage: 'New', notes: '', assignedAgentId: '',
 clientId: currentClient.id,
 createdAt: new Date().toISOString(),
 };
-lead.assignedAgentId = lead.assignedAgentId || await defaultAssigneeId();
+try{lead.assignedAgentId = lead.assignedAgentId || await defaultAssigneeId();}catch(e){}
 {const _r = (typeof getAgentReferral === 'function') ? getAgentReferral() : null;
  if(_r && _r.id){ lead.referredBy = _r.name; lead.referredById = _r.id; }}
-storeSet('lead:'+lead.id, stampLead(lead));
-sendLeadNotification(lead);
+const intakeSaved=await storeSet('lead:'+lead.id, stampLead(lead));
+if(intakeSaved)sendLeadNotification(lead);
+const callChoice=document.getElementById('su-call-choice'),callPhone=document.getElementById('su-call-phone');if(callChoice)callChoice.value='';if(callPhone)callPhone.value='';accountCallbackChanged('su');
 closeAccountGate();
-showToast(`Welcome, ${name.split(' ')[0]}! Browse and save as many homes as you'd like.`);
+showToast(!intakeSaved&&callback.choice==='yes'?'Account created, but we could not confirm your callback request. Call 251-229-3216 to discuss your options.':`Welcome, ${name.split(' ')[0]}! Browse and save as many homes as you'd like.`);
 renderListings();
 }catch(err){ showToast("Something went wrong — please try again."); }
 }
@@ -6878,7 +6896,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v485';
+window.BUILD = 'index-v486';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -7311,7 +7329,7 @@ function newContactInboxRender(rows,identity,epoch,snoozes){
   nciLeadIds=new Set(all.map(l=>String(l.id)));nciContacts=new Map(all.map(l=>[String(l.id),l]));
   const awake=all.filter(l=>!nciSnoozed.has(String(l.id))),sleeping=all.filter(l=>nciSnoozed.has(String(l.id)));
   const recent=awake.filter(l=>nciDate(l.createdAt)===today),older=awake.filter(l=>nciDate(l.createdAt)!==today);
-  const renderKey=JSON.stringify(all.map(l=>[String(l.id),l.name,l.source,l.createdAt,!!l.doNotContact,!!l.unsubscribed,nciSnoozed.get(String(l.id))||'']));
+  const renderKey=JSON.stringify(all.map(l=>[String(l.id),l.name,l.source,l.createdAt,!!l.doNotContact,!!l.unsubscribed,crmCallbackLabel(l),nciSnoozed.get(String(l.id))||'']));
   // Keep identical buttons mounted when the slower dashboard read lands.
   if(nciRenderKey===renderKey && el.querySelector('.nci-head')&&!el.hidden)return;
   nciRenderKey=renderKey;
@@ -7326,7 +7344,7 @@ function newContactInboxRender(rows,identity,epoch,snoozes){
       const b=document.createElement('button');b.type='button';b.className='nci-contact';
       const p=document.createElement('span');p.className='nci-person';
       p.append(nciText('b',String(l.name||'Unnamed contact')),nciText('small',nciSource(l)+' · '+(l.doNotContact?'Do not contact':l.unsubscribed?'Email unsubscribed':new Date(l.createdAt).toLocaleString('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' CT')));
-      b.append(p,nciText('span','Open contact →','nci-open'));b.onclick=()=>newContactInboxOpen(String(l.id));const wrap=document.createElement('div');wrap.style.minWidth='0';b.style.width='100%';wrap.append(b,nciSnoozeControl(l));box.appendChild(wrap);
+      const callLabel=crmCallbackLabel(l);if(callLabel)p.append(nciText('small',callLabel,'nci-callback'));b.append(p,nciText('span','Open contact →','nci-open'));b.onclick=()=>newContactInboxOpen(String(l.id));const wrap=document.createElement('div');wrap.style.minWidth='0';b.style.width='100%';wrap.append(b,nciSnoozeControl(l));box.appendChild(wrap);
     });return box;
   }
   const primary=recent.length?recent:older;
@@ -8309,6 +8327,7 @@ tbody.innerHTML =
   <div class="lc-main">
     <div class="lc-top">
       <b>${escapeHtml(l.name||'\u2014')}</b>
+      ${crmCallbackHtml(l)}
       <span class="lc-src">${escapeHtml(l.source||'')}</span>
       ${l.humanTakeover ? '<span class="lc-take">yours now</span>' : ''}
       <span class="lc-when">${escapeHtml(fmtDate(l.createdAt))}</span>
@@ -15460,6 +15479,10 @@ function quizOriginCampaign(c){if(!c||typeof c!=='object')return null;const firs
 function quizRepresentation(lead){const value=lead?.quiz?.representation;return ['not-working','working','unsure','prefer-not'].includes(value)?value:'unknown';}
 function quizRepresentationHold(lead){return ['working','unsure','prefer-not'].includes(quizRepresentation(lead));}
 
+function callbackPhoneValid(phone){const s=String(phone||'').trim(),n=s.replace(/\D/g,'');return /^\+?[0-9() .-]+$/.test(s)&&n.length>=10&&n.length<=15;}
+function callbackMessage(choice){return choice==='yes'?'\nAgent callback requested.':choice==='no'?'\nNo agent callback requested.':'';}
+function crmCallbackLabel(l){const c=l?.callbackRequest?.choice;return c==='yes'&&callbackPhoneValid(l.phone)?'Agent callback requested':c==='no'?'No callback requested':'';}
+function crmCallbackHtml(l){const label=crmCallbackLabel(l);if(!label)return '';const yes=l.callbackRequest.choice==='yes';return '<div role="status" style="color:'+(yes?'#14543e':'#405c60')+';background:'+(yes?'#e4f4ec':'#eef2f2')+';border-radius:6px;padding:6px 8px;margin:5px 0;font-size:12px;font-weight:700;">'+label+(yes&&(l.doNotContact||l.unsubscribed||quizRepresentationHold(l))?' — review outreach restrictions first':'')+'</div>';}
 const UTM_KEYS = ['utm_source','utm_medium','utm_campaign','utm_term','utm_content'];
 
 function captureCampaign(){
@@ -30691,6 +30714,9 @@ function qzRenderContact(body, total){
        <input id="qz-email" type="email" inputmode="email" oninput="qzSyncSend()"></div>
      <div class="qz-f"><label>Phone ${ready?'':'(optional)'}</label>
        <input id="qz-phone" type="tel" inputmode="tel" oninput="qzSyncSend()"></div>
+     <div class="qz-f"><label for="qz-call-choice">Would you like a real estate agent to call and discuss your options? (optional)</label>
+       <select id="qz-call-choice" onchange="qzSyncSend()"><option value="">Choose an answer</option><option value="yes">Yes, please call me</option><option value="no">No, thanks</option></select>
+       <small>If you request a call, enter a valid phone number above.</small></div>
      <div class="qz-consent">
        <input type="checkbox" id="qz-consent" onchange="qzSyncSend()">
        <label for="qz-consent">By submitting, I agree that Avani &amp; Co Real Estate Southern Sands may contact
@@ -30723,7 +30749,8 @@ function qzSyncSend(){
   const n = String(document.getElementById('qz-name')?.value||'').trim();
   const e = String(document.getElementById('qz-email')?.value||'').trim();
   const c = !!document.getElementById('qz-consent')?.checked;
-  btn.disabled = qzBusy || qzSubmitted || !(n && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && c);
+  const call=document.getElementById('qz-call-choice')?.value==='yes',phone=String(document.getElementById('qz-phone')?.value||'');
+  btn.disabled = qzBusy || qzSubmitted || !(n && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && c && (!call||callbackPhoneValid(phone)));
 }
 
 /* Turn the answers into the criteria shape searchFilter() already understands. */
@@ -30786,7 +30813,7 @@ async function qzPost(url, payload){
   finally { clearTimeout(timer); }
 }
 function qzFreezeContact(){
-  for(const id of ['qz-name','qz-email','qz-phone','qz-consent','qz-close-matches','qz-contact-back',...qzPresetFields.map(f=>'qz-preset-'+f.key)]){
+  for(const id of ['qz-name','qz-email','qz-phone','qz-consent','qz-call-choice','qz-close-matches','qz-contact-back',...qzPresetFields.map(f=>'qz-preset-'+f.key)]){
     const el=document.getElementById(id); if(el) el.disabled=true;
   }
 }
@@ -30803,7 +30830,8 @@ async function qzSend(){
   const name=String(document.getElementById('qz-name')?.value||'').trim();
   const email=String(document.getElementById('qz-email')?.value||'').trim();
   const phone=String(document.getElementById('qz-phone')?.value||'').trim();
-  if(!name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !document.getElementById('qz-consent')?.checked) return;
+  const answer=document.getElementById('qz-call-choice')?.value,callbackChoice=['yes','no'].includes(answer)?answer:'unanswered';
+  if(!name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !document.getElementById('qz-consent')?.checked || (callbackChoice==='yes'&&!callbackPhoneValid(phone))) return;
   qzBusy=true;
   const btn=document.getElementById('qz-send'),err=document.getElementById('qz-submit-error');
   if(btn){btn.disabled=true;btn.textContent='One moment\u2026';}
@@ -30812,8 +30840,8 @@ async function qzSend(){
     if(!qzPending){
       const lead = {
         id:'lead_qz_'+qzRandomHex(),
-        name,email,phone,
-        message:(qzCash?'Asked for a cash offer.\n':qzPath==='sell'?'Wants a valuation.\n':'Wants listing alerts.\n')+qzSummary(),
+        name,email,phone,callbackRequest:{choice:callbackChoice},
+        message:(qzCash?'Asked for a cash offer.\n':qzPath==='sell'?'Wants a valuation.\n':'Wants listing alerts.\n')+qzSummary()+callbackMessage(callbackChoice),
         source:qzCash?'cash-offer':qzPath==='sell'?'quiz-seller':'quiz-buyer',
         type:qzPath==='sell'?'seller':'buyer',mlsKey:'',listingLabel:'',stage:'New',notes:'',
         lane:qzLane(qzA.timeline),quiz:Object.assign({path:qzPath},qzA),
@@ -30873,11 +30901,12 @@ function qzDone(alertLabel, alertReady){
       <div class="tick">\u2713</div>
       <h3>Request received.</h3>
       <p class="qz-sub">${qzCash
-        ? 'We will call you to walk through the house and talk through how this works. After that we take it to the cash buyers, and bring back what they say alongside what the open market would pay.'
+        ? 'Your cash offer request was saved. '+(qzPending?.lead?.callbackRequest?.choice==='yes'?'An agent can call to discuss your options.':'An agent will review your request.')
         : qzPath==='sell'
         ? 'Your valuation request was saved. We will review it and follow up.'
         : (alertReady ? 'Your alerts are running.'
                       : 'Your request was saved, but we could not confirm your listing alerts started. Call 251-229-3216 if you want to discuss your search now.')}</p>
+      ${qzPending?.lead?.callbackRequest?.choice==='yes'?'<p class="qz-sub">Your callback request has been saved with your contact details.</p>':qzPending?.lead?.callbackRequest?.choice==='no'?'<p class="qz-sub">No callback requested.</p>':''}
       ${alertLabel ? `<div class="qz-recap"><strong>Watching for:</strong><br>${escapeHtml(alertLabel)}</div>` : ''}
       <div class="qz-nav" style="justify-content:center">
         <button class="qz-next" onclick="qzClose()">Have a look around</button>
@@ -32233,7 +32262,7 @@ function renderWorkspaceBoard(host,leads){
    card.addEventListener('dragstart',e=>{e.dataTransfer.setData('application/x-bc-lead',String(l.id));e.dataTransfer.effectAllowed='move';});
    const name=document.createElement('button');name.className='workspace-name';name.type='button';name.textContent=l.name||'Unnamed contact';
    name.onclick=()=>{if(nciWho())crmOpenContactWorkspace(l.id,l);else{window.__focusLead=l.id;ltSel=l.id;ltSetView('table');}};
-   const context=document.createElement('small');context.textContent=[l.source||'Source unknown',ltAgentName(l.assignedAgentId)||'Unassigned',ltWants(l)].filter(Boolean).join(' · ');
+   const context=document.createElement('small');context.textContent=[l.source||'Source unknown',ltAgentName(l.assignedAgentId)||'Unassigned',ltWants(l),crmCallbackLabel(l)].filter(Boolean).join(' · ');
    const select=document.createElement('select');select.setAttribute('aria-label','Move '+(l.name||'contact')+' to stage');
    lanes.forEach(st=>{const option=document.createElement('option');option.value=st;option.textContent=st;option.disabled=st==='Unspecified';select.append(option);});
    select.value=stage;select.disabled=previewing();select.onchange=()=>{const next=select.value;select.value=stage;move(String(l.id),next);};
@@ -32374,7 +32403,7 @@ function ltRows(list, inline){
       <td class="lt-nm">
         <span class="n">${escapeHtml(l.name || '\u2014')}</span> ${ltSrcTag(l.source)}
         <div class="s">${escapeHtml(ltWants(l) || l.email || '')}${
-          l.assignedAgentId ? ' · ' + escapeHtml(ltAgentName(l.assignedAgentId)) : ''}</div>
+          l.assignedAgentId ? ' · ' + escapeHtml(ltAgentName(l.assignedAgentId)) : ''}${crmCallbackLabel(l)?' · '+escapeHtml(crmCallbackLabel(l)):''}</div>
       </td>
       <td class="lt-sc" style="color:${B.color}">${sc}</td>
       <td class="lt-t" style="color:${T.color}">${escapeHtml(T.text)}</td>
@@ -32509,6 +32538,7 @@ async function ltPanelInner(id){
      <div style="margin:7px 0 0">${typeof ltTouchBadge === 'function' ? ltTouchBadge(l) : ''}${
        l.lastTouchHow ? `<span style="font-size:11px;color:var(--driftwood);margin-left:7px">${escapeHtml(l.lastTouchHow)}</span>` : ''}</div>
      <div class="lt-btns" style="margin:8px 0;"><button type="button" class="btn-sm" onclick="ltDeselect()">Close for now</button></div><div class="nci-sheet-snooze"></div>
+     ${crmCallbackHtml(l)}
      ${crmContactButtons(l)}
      ${crmPublicProfileHtml(l)}
      ${crmInteractionHtml(l)}
@@ -36997,6 +37027,8 @@ body.in-crm:not(.crm-dark) #crm-main .card,body.in-crm:not(.crm-dark) #crm-main 
 #crm-main .lead-card .lc-score .b{font-size:11px;letter-spacing:.04em}
 #crm-main .workspace-lead .workspace-name{color:#174d51;font-weight:700}
 
+#su-call-phone-wrap[hidden],#sl-call-phone-wrap[hidden],#sl-call-block[hidden]{display:none!important}
+#crm-main .nci-callback{font-weight:700;color:#14543e}
 </style>
 </body>
 </html>
