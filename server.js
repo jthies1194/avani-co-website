@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v307';
+const SERVER_VERSION = 'v308';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -12699,6 +12699,7 @@ app.get('/api/marketing/scans/:slug', async (req, res) => {
 });
 
 app.get('/api/agent/by-slug/:slug', async (req, res) => {
+  res.set('Cache-Control','no-store');
   if (!requireSupabase(res)) return;
   try {
     const { data } = await supabase.from('agents')
@@ -15062,13 +15063,15 @@ app.get('/listing/:key', async (req, res, next) => {
     const r=publicListingDTO(raw);
     notePhotoHosts(r);
     const listId=listIdOk(req.query.list)?String(req.query.list):'';
-    const [sharedBy,lrec]=await Promise.all([agentBySlugFull(who),listId?getSetting(LIST_KEY(listId)).catch(()=>null):null]);
-    const back=lrec&&Array.isArray(lrec.keys)?{id:listId,from:String(lrec.agentName||'').slice(0,60)}:null;
+    const lrec=listId?await getSetting(LIST_KEY(listId)).catch(()=>null):null;
+    const candidate=growthTag(req.query.utm_campaign)||lrec?.growthCampaign?null:await agentBySlugFull(who);
+    const sharedBy=lrec?.agentId&&candidate&&String(lrec.agentId)!==String(candidate.id)?null:candidate;
+    const back=lrec&&Array.isArray(lrec.keys)&&lrec.keys.includes(key)?{id:listId,from:sharedBy?.name||''}:null;
     const img=null; // no placeholder or private-media fallback
     const photos=listingPhotos(r, Infinity, img);
-    // Short cache only; no client-side homepage or second MLS lookup.
-    res.set('Cache-Control','private, max-age=60');
-    return res.type('html').send(require('./listing-landing').page(r,{origin,key:r.ListingKey||key,agent:who,sharedBy,back,photos,ogImage:listingPhotoUrl(r,origin),credit:listingCreditFull(r),brokerage:BROKERAGE_NAME,phone:BROKERAGE_PHONE,disclaimer:mlsIdxDisclaimer(),source:growthChannel(req.query.utm_source),campaign:growthTag(req.query.utm_campaign)}));
+    // Fresh agent eligibility; no client-side homepage or second MLS lookup.
+    res.set('Cache-Control','no-store');
+    return res.type('html').send(require('./listing-landing').page(r,{origin,key:r.ListingKey||key,agent:sharedBy?.slug||'',sharedBy,back,photos,ogImage:listingPhotoUrl(r,origin),credit:listingCreditFull(r),brokerage:BROKERAGE_NAME,phone:BROKERAGE_PHONE,disclaimer:mlsIdxDisclaimer(),source:growthChannel(req.query.utm_source),campaign:growthTag(req.query.utm_campaign)}));
   }catch(e){console.warn('[listing share] unavailable');return res.status(503).type('html').send('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><h1>Listing temporarily unavailable</h1><p><a href="/#listings">Browse current homes</a></p>');}
 });
 
@@ -15419,9 +15422,9 @@ async function agentBySlugFull(slug) {
   try {
     const { data } = await supabase.from('agents').select('id,name,email,phone,role,active');
     const m = (data || []).find(a => a.active !== false && slugify(a.name) === slugify(slug));
-    if (!m) return null;
+    if (!m || !agentIsPublic(await agentPublicMap(),m.id)) return null;
     const p = (await getSetting('agentPublic:' + m.id)) || {};
-    return { id: m.id, name: m.name,
+    return { id: m.id, name: m.name, slug:slugify(m.name),
              phone: p.publicPhone || m.phone || BROKERAGE_PHONE,
              email: p.publicEmail || m.email || '' };
   } catch (e) { console.warn('[inquiry] agent lookup failed:', e.message); return null; }
@@ -15458,10 +15461,10 @@ app.post('/api/listing-inquiry', async (req, res) => {
     } catch (e) {}
   }
 
-  const who = await agentBySlugFull(String(b.agent || '').trim());
   let growthCampaign=null;
   if(listIdOk(b.list)){try{const rec=await getSetting(LIST_KEY(b.list));if(rec?.growthCampaign&&rec.keys?.includes(key))growthCampaign=cleanCampaign({utm_source:growthChannel(b.utm_source),utm_medium:'organic_social',utm_campaign:rec.growthCampaign});}catch(e){}}
   if(!growthCampaign&&growthTag(b.utm_campaign)&&['facebook','youtube','tiktok','instagram','pinterest','google-business'].includes(growthChannel(b.utm_source)))growthCampaign=cleanCampaign({utm_source:growthChannel(b.utm_source),utm_medium:'organic_social',utm_campaign:growthTag(b.utm_campaign)});
+  const who = growthCampaign?null:await agentBySlugFull(String(b.agent || '').trim());
   const lead = {
     id: 'lead_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
     name, email, phone, message,
@@ -15787,12 +15790,14 @@ app.get('/list/:id', async (req, res, next) => {
      untrue. */
   const gone = subset ? 0 : rec.keys.length - rows.length - rentalsDropped;
   /* Whoever sent the list is who the recipient should be able to reach from it. */
-  const sender = await agentBySlugFull(String(rec.agentSlug || '').trim());
-  const senderName = (sender && sender.name) || rec.agentName || '';
-  const senderPhone = (sender && sender.phone) || BROKERAGE_PHONE;
+  const candidate = rec.growthCampaign?null:await agentBySlugFull(String(rec.agentSlug || '').trim());
+  const sender = candidate&&(!rec.agentId||String(rec.agentId)===String(candidate.id))?candidate:null;
+  const senderName = sender?.name || '';
+  const senderSlug = sender?.slug || '';
+  const senderPhone = sender?.phone || BROKERAGE_PHONE;
   const canon = `${origin}/list/${rec.id}`;
   const title = rec.label || (rows.length === 1 ? 'A home for you' : `${rows.length} homes for you`);
-  const by = rec.agentName ? ` from ${rec.agentName}` : '';
+  const by = senderName ? ` from ${senderName}` : '';
   const dynamicCard=rec.socialCard&&/^commons-[a-f0-9]{64}$/.test(rec.socialImage||'')?growthFresh.meta(await getSetting('growthPhoto:'+rec.socialImage)):null;
  const card=rec.socialCard&&(dynamicCard|| (rec.socialImage?growthVisuals.image(rec.socialImage):growthVisuals.image('coastal')));
  const cardLabel=dynamicCard?growthFresh.LABEL:growthVisuals.LABEL;
@@ -16116,18 +16121,18 @@ form.ask button{background:var(--navy);color:#fff;border:0;border-radius:3px;
 <div class="w">
 <h1>${e(title)}</h1>
 <p class="from">${rows.length
-  ? (rec.agentName
-      ? `Picked for you by <b>${e(rec.agentName)}</b>`
+  ? (senderName
+      ? `Picked for you by <b>${e(senderName)}</b>`
       : `${rows.length} ${rows.length === 1 ? 'home' : 'homes'} to look at`)
   : 'These homes have come off the market.'}</p>
 ${rec.note ? `<div class="note">${e(rec.note)}</div>` : ''}
-${rec.growthCampaign?`<div class="note"><strong>Want more homes like these or a personalized search?</strong><br><a class="btn" href="${e(origin+'/?q=buy&agent='+encodeURIComponent(rec.agentSlug||'')+'&utm_source='+growthChannel(req.query.utm_source)+'&utm_medium=organic_social&utm_campaign='+encodeURIComponent(rec.growthCampaign))}">Register your home preferences</a> <a href="${e(origin+'/?q=sell&agent='+encodeURIComponent(rec.agentSlug||'')+'&utm_source='+growthChannel(req.query.utm_source)+'&utm_medium=organic_social&utm_campaign='+encodeURIComponent(rec.growthCampaign))}">Request a home valuation</a></div>`:''}
+${rec.growthCampaign?`<div class="note"><strong>Want more homes like these or a personalized search?</strong><br><a class="btn" href="${e(origin+'/?q=buy&agent='+encodeURIComponent(senderSlug||'')+'&utm_source='+growthChannel(req.query.utm_source)+'&utm_medium=organic_social&utm_campaign='+encodeURIComponent(rec.growthCampaign))}">Register your home preferences</a> <a href="${e(origin+'/?q=sell&agent='+encodeURIComponent(senderSlug||'')+'&utm_source='+growthChannel(req.query.utm_source)+'&utm_medium=organic_social&utm_campaign='+encodeURIComponent(rec.growthCampaign))}">Request a home valuation</a></div>`:''}
 ${/* ⚠ Say what the tick boxes are for. A control nobody recognises is a control
      nobody uses — "it is not prevalent and easy to see". One line, said once. */''}
 ${rows.length > 1 ? `<p class="hint">Tick any home to send just those on \u00b7
   <b>Share</b> below sends all ${rows.length}.</p>` : ''}
 ${subset ? `<p class="subset">Showing ${rows.length} of ${allCount} homes ·
-  <a href="${e('/list/' + rec.id + (rec.agentSlug ? '?agent=' + encodeURIComponent(rec.agentSlug) : ''))}">see all ${allCount}</a></p>` : ''}
+  <a href="${e('/list/' + rec.id + (senderSlug ? '?agent=' + encodeURIComponent(senderSlug) : ''))}">see all ${allCount}</a></p>` : ''}
 
 <div class="homes">
 ${rows.map((r, i) => {
@@ -16150,7 +16155,7 @@ ${rows.map((r, i) => {
      or followed with scripting off; `list=<id>` is what makes that fallback land
      somewhere with a way back. The click handler takes over when it can. */
   const q = '?' + [
-    rec.agentSlug ? 'agent=' + encodeURIComponent(rec.agentSlug) : '',
+    senderSlug ? 'agent=' + encodeURIComponent(senderSlug) : '',
     'list=' + encodeURIComponent(rec.id),
   ].filter(Boolean).join('&');
   /* ⚠ THE TICK BOX IS A SIBLING OF THE LINK, NOT A CHILD OF IT. A form control
@@ -16254,13 +16259,13 @@ ${rows.map((r, i) => {
     <div class="acts">
       <a class="btn-call" href="tel:${e(String(senderPhone).replace(/[^0-9]/g, ''))}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.2a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>
-        <span>Call${senderName ? ' ' + e(String(senderName).split(' ')[0]) : ''}</span></a>
+        <span>Call${senderName ? ' ' + e(String(senderName).split(' ')[0]) : ' an agent'}</span></a>
       <button class="btn-send" type="button" data-send="${e(r.ListingKey)}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v14"/></svg>
         <span>Share</span></button>
       <button class="btn-ask" type="button" data-ask>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.8 8.8 0 0 1-3.8-.9L3 20.5l1.5-4.4A8.4 8.4 0 0 1 3.6 11.5a8.4 8.4 0 0 1 8.4-8.4h.5a8.4 8.4 0 0 1 8.5 8.4z"/></svg>
-        <span>Ask</span></button>
+        <span>${senderName?'Message '+e(senderName.split(' ')[0]):'Contact an agent'}</span></button>
     </div>
     <form class="ask" data-key="${e(r.ListingKey)}" hidden>
       <p class="ask-h">About ${e(r.UnparsedAddress || 'this home')}</p>
@@ -16322,7 +16327,7 @@ ${/* ⚠ A list that cannot be passed on is a dead end of a different kind. The
    The cards stay real links underneath, so with scripting off, a middle click or
    "open in new tab" they still work the old way. */
 (function(){
-  var AGENT = ${JSON.stringify(String(rec.agentSlug || ''))};
+  var AGENT = ${JSON.stringify(String(senderSlug || ''))};
   var SENDER = ${JSON.stringify(senderName ? String(senderName).split(' ')[0] : 'us')};
   var body = document.body, atY = 0, open = -1;
   var lb = document.getElementById('lb'), lbImg = document.getElementById('lb-img');
@@ -16475,8 +16480,7 @@ ${/* ⚠ A list that cannot be passed on is a dead end of a different kind. The
       .then(function(r){ return r.json().catch(function(){ return {}; })
         .then(function(j){ if(!r.ok) throw new Error(j.error || 'that did not send'); return j; }); })
       .then(function(){
-        f.innerHTML = '<p class="ask-ok">Thank you \\u2014 that has gone straight to '
-          + SENDER + ', who will come back to you.</p>';
+        f.innerHTML = '<p class="ask-ok">Thank you \\u2014 your request was sent. We will be in touch.</p>';
       })
       .catch(function(e){ btn.disabled = false; say.textContent = e.message; });
   });

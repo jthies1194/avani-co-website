@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v517">
+<meta name="build" content="index-v518">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -1856,7 +1856,7 @@ header.stuck .nav-agent:hover{color:var(--gold-deep) !important}
   <a href="#coast">On the Coast</a>
   <a href="#communities">Communities</a>
   <a href="#value">Home Value</a>
-  <a href="#team">Our Agents</a>
+  <a href="#team">Contact an Agent</a>
   <a href="#about">About</a>
   <!-- \u26a0 Guides goes in THIS bar, not the header nav. The header already overflowed at
        full width once (index 336) and six items is what fits; a seventh puts it back
@@ -1918,7 +1918,7 @@ header.stuck .nav-agent:hover{color:var(--gold-deep) !important}
     e.preventDefault();
     const y = el.getBoundingClientRect().top + window.scrollY - 96;
     window.scrollTo({ top: y, behavior: 'smooth' });
-    history.replaceState(null, '', '#' + id);
+    history.replaceState(null, '', location.pathname + location.search + '#' + id);
   }));
 })();
 </script>
@@ -1933,7 +1933,7 @@ header.stuck .nav-agent:hover{color:var(--gold-deep) !important}
     <a href="#coast">On the Coast</a>
     <a href="#communities">Communities</a>
     <a href="#value">Home Value</a>
-    <a href="#team">Our Agents</a>
+    <a href="#team">Contact an Agent</a>
     <a href="#about">About</a>
   </nav>
 </header>
@@ -2758,10 +2758,10 @@ document.addEventListener('DOMContentLoaded', () => {
   <div class="sec-head center rv">
     <div class="eyebrow">Who You'll Work With</div>
     <span class="flourish center" role="presentation"></span>
-    <h2>Meet the team</h2>
-    <p>Every agent here lives and works on this coast. Pick the person you'd like to hear from.</p>
+    <h2>Contact an agent</h2>
+    <p>Our brokerage can help with buying, selling, and local questions along the coast.</p>
   </div>
-  <div id="agent-directory" class="dir-grid rv"></div>
+  <div style="text-align:center"><button type="button" class="btn" onclick="openLeadModal('contact')">Contact an agent</button></div>
 </section>
 
 <section class="sect-v2 wrap" id="guide">
@@ -4992,8 +4992,8 @@ body:not(.is-staff) #sec-setup .broker-only,body:not(.is-staff) #sec-website-set
      somebody; the next step is a conversation, and making them hunt for a number
      loses it. -->
 <div class="detail-actions">
-  <a class="detail-call" id="detail-call" href="tel:2512293216">Call 251-229-3216</a>
-  <button class="submit-btn" id="detail-contact-btn">Contact agent about this home</button>
+  <a class="detail-call" id="detail-call" href="tel:2512293216">Call an agent · 251-229-3216</a>
+  <button class="submit-btn" id="detail-contact-btn">Contact an agent about this home</button>
 </div>
 <!-- ⚠ THE LISTING CREDIT, AT THE FOOT OF THE HOME. Baldwin REALTORS IDX rules
      18.3.4 ("all listings displayed pursuant to IDX shall identify the listing
@@ -6098,20 +6098,8 @@ try{
   const _lid = String(_b.list || '');
   if(_lid) fromList = { id: _lid, from: String(_b.listFrom || ''), key: match.ListingKey };
 }catch(e){}
-/* ⚠ Attribution is already handled: resolveAgentFromQuery() runs on load and
-   reads ?agent= from the query string, which /listing/KEY?agent=slug carries.
-   This is only the belt-and-braces case — the slug reaching us through the
-   server's boot object but not the URL. Same endpoint, same setter, so the two
-   paths cannot drift apart. */
-try{
-  const _slug = window.__OPEN_LISTING && window.__OPEN_LISTING.agent;
-  if(_slug && !params.get('agent')){
-    fetch('/api/agent/by-slug/' + encodeURIComponent(_slug))
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if(d && d.ok && d.agent) setAgentReferral(d.agent); })
-      .catch(()=>{});
-  }
-}catch(e){}
+/* The referral resolver handles both explicit query and server boot links. */
+try{ resolveAgentFromQuery(); }catch(e){}
 openListingDetail(match.ListingKey);
 }else if(typeof showToast === 'function'){
 showToast("That listing is no longer available \u2014 it may have sold or been withdrawn.");
@@ -6808,6 +6796,7 @@ function closeLeadModal(){ document.getElementById('modal-overlay').classList.re
 
 async function submitLead(e){
 e.preventDefault();
+try{await resolveAgentFromQuery();}catch(e){}
 let assignedAgentId = '';
 if(currentLeadContext.source === 'manual' && currentAgent){
 assignedAgentId = currentAgent.role === 'broker'
@@ -6816,10 +6805,8 @@ assignedAgentId = currentAgent.role === 'broker'
 }
 /* ⚠ The referral was recorded as a NAME and never used to assign, so every lead
    from an agent's shared link fell through to defaultAssigneeId() — the broker.
-   The bar at the bottom of the screen said "Your inquiries are going to Christina"
-   and then they went to the office. If somebody arrived through an agent's link,
-   that agent gets the lead. Attribution has to decide assignment or it is
-   decoration. */
+   An explicit active public agent link assigns the inquiry to that agent;
+   otherwise the brokerage receives it. */
 if(!assignedAgentId){
   try{
     const _ref = (typeof getAgentReferral === 'function') ? getAgentReferral() : null;
@@ -6950,7 +6937,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v517';
+window.BUILD = 'index-v518';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -11666,6 +11653,7 @@ function applySavedSearch(i){
 /* Public leads default to the broker rather than sitting Unassigned. */
 let _brokerId = null;
 async function defaultAssigneeId(){
+  try{ await resolveAgentFromQuery(); }catch(e){}
   const ref = (typeof getAgentReferral === 'function') ? getAgentReferral() : null;
   if(ref && ref.id) return ref.id;
   if(_brokerId) return _brokerId;
@@ -15542,7 +15530,7 @@ async function maybeShowAgentProfile(){
       }).catch(()=>{});
     }
   }catch(e){}
-  const res = await fetch('/api/agent/by-slug/' + encodeURIComponent(slug));
+  const res = await fetch('/api/agent/by-slug/' + encodeURIComponent(slug),{cache:'no-store'});
     if (!res.ok) return false;
     const d = await res.json();
     if (!d.ok || !d.agent) return false;
@@ -16029,84 +16017,82 @@ function captureQuizOrigin(){
 captureCampaign();
 captureQuizOrigin();
 
-/* One place that decides which number the call buttons offer: the agent whose
-   link brought you here, or the office. Runs on load and whenever a referral is
-   recorded, so the header and the listing can never disagree. */
-function paintCallButtons(){
-  let phone = '', who = '';
+/* Public contact branding is contextual, not a browser-wide remembered agent.
+   Only an explicit agent link/profile verified against the current public roster
+   can select a name. Legacy storage is discarded, never restored. */
+var bcPublicReferral = null, bcReferralRequest = null, bcReferralEpoch = 0;
+var bcInitialAgentSlug = (()=>{
   try{
-    const r = JSON.parse(localStorage.getItem('agentReferral') || 'null');
-    if(r && r.phone){ phone = String(r.phone); who = String(r.name || ''); }
-  }catch(e){}
-  const digits = (phone || '251-229-3216').replace(/[^0-9+]/g, '');
-  const shown = phone || '251-229-3216';
-  /* ⚠ The top bar keeps the BROKERAGE number, always — it is not re-pointed at
-     whichever agent's link happened to bring this visitor in. The referral is
-     remembered in localStorage, so re-pointing it would leave one agent's cell
-     standing as the site's main number on every page the visitor opened
-     afterwards, long after the listing they arrived on. The agent belongs on
-     the listing, which is where the referral means something. */
-  const top = document.getElementById('u-call');
-  if(top){
-    top.href = 'tel:2512293216';
-    const t = document.getElementById('u-call-txt');
-    if(t) t.textContent = '251-229-3216';
-    top.title = 'Call us';
-  }
-  const det = document.getElementById('detail-call');
-  if(det){
-    det.href = 'tel:' + digits;
-    det.textContent = who ? 'Call ' + who.split(' ')[0] + ' \u00b7 ' + shown : 'Call ' + shown;
-  }
-  /* When an agent's own link brought the visitor here, the button should name
-     them. "Contact agent about this home" is a description; "Message Jimmy" is
-     an action, and a recipient already knows who sent it. */
-  const btn = document.getElementById('detail-contact-btn');
-  if(btn) btn.textContent = who
-    ? 'Message ' + who.split(' ')[0] + ' about this home'
-    : 'Contact agent about this home';
+    const p=new URLSearchParams(location.search);
+    // Brokerage-owned growth campaigns are not individual agent shares.
+    if(/^bamacoast_growth_/.test(p.get('utm_campaign')||'')) return '';
+    return String(p.get('agent') || window.__OPEN_LISTING?.agent || '').trim().toLowerCase();
+  }catch(e){return '';}
+})();
+function discardLegacyAgentReferral(){
+  try{localStorage.removeItem('agentReferral');}catch(e){}
+  try{sessionStorage.removeItem('agentReferral');}catch(e){}
 }
-if(document.readyState === 'loading')
-  document.addEventListener('DOMContentLoaded', () => { try{ paintCallButtons(); }catch(e){} });
-else { try{ paintCallButtons(); }catch(e){} }
+discardLegacyAgentReferral();
 
-function setAgentReferral(a){
-  try{
-    /* ⚠ The phone number is kept too. Without it the call buttons could only
-       ever offer the office, even on a listing someone's own agent had sent —
-       which is the one case where reaching THAT person is the whole point. */
-    localStorage.setItem('agentReferral', JSON.stringify({
-      id: a.id, name: a.name, slug: a.slug, phone: a.phone || '', at: Date.now()
-    }));
-  }catch(e){}
-  try{ paintCallButtons(); }catch(e){}
+function paintCallButtons(){
+  const ref=getAgentReferral(),phone=ref?.phone||'251-229-3216',who=ref?.name||'';
+  const digits=phone.replace(/[^0-9+]/g,'');
+  const top=document.getElementById('u-call');
+  if(top){
+    top.href='tel:2512293216';
+    const t=document.getElementById('u-call-txt');
+    if(t)t.textContent='251-229-3216';
+    top.title='Call us';
+  }
+  const det=document.getElementById('detail-call');
+  if(det){
+    det.href='tel:'+digits;
+    det.textContent=(who?'Call '+who.split(' ')[0]:'Call an agent')+' · '+phone;
+  }
+  const btn=document.getElementById('detail-contact-btn');
+  if(btn)btn.textContent=who?'Message '+who.split(' ')[0]+' about this home':'Contact an agent about this home';
 }
-function getAgentReferral(){
-  try{
-    const raw = localStorage.getItem('agentReferral') || sessionStorage.getItem('agentReferral');
-    const r = JSON.parse(raw || 'null');
-    return (r && r.id) ? r : null;
-  }catch(e){ return null; }
+
+function getAgentReferral(){return bcPublicReferral||null;}
+function setAgentReferral(a){
+  if(!a||!a.id||!a.name||!a.slug||a.active===false)return;
+  bcReferralEpoch++;
+  bcPublicReferral={id:a.id,name:String(a.name),slug:String(a.slug),phone:String(a.phone||'')};
+  try{paintCallButtons();}catch(e){}
 }
 function clearAgentReferral(){
-  try{
-    localStorage.removeItem('agentReferral');
-    sessionStorage.removeItem('agentReferral');
-  }catch(e){}
+  bcReferralEpoch++;
+  bcPublicReferral=null;
+  discardLegacyAgentReferral();
+  try{paintCallButtons();}catch(e){}
 }
 
-/* Resolve ?agent=slug when someone clicks through from a profile. */
-async function resolveAgentFromQuery(){
-  const slug = new URLSearchParams(location.search).get('agent');
-  if(!slug) return;
+async function lookupPublicAgent(slug){
+  if(!/^[a-z0-9]{1,80}$/.test(String(slug||'')))return null;
   try{
-    const res = await fetch('/api/agent/by-slug/' + encodeURIComponent(slug));
-    if(!res.ok) return;
-    const d = await res.json();
-    if(d.ok && d.agent){ setAgentReferral(d.agent); showReferralBar(); }
-  }catch(e){}
+    const res=await fetch('/api/agent/by-slug/'+encodeURIComponent(slug),{cache:'no-store',signal:typeof AbortSignal!=='undefined'&&AbortSignal.timeout?AbortSignal.timeout(4000):undefined});
+    if(!res.ok)return null;
+    const d=await res.json();
+    return d.ok&&d.agent&&d.agent.id&&d.agent.name&&d.agent.slug===slug&&d.agent.active!==false?d.agent:null;
+  }catch(e){return null;}
 }
-
+function resolveAgentFromQuery(){
+  if(bcReferralRequest)return bcReferralRequest;
+  const epoch=bcReferralEpoch,slug=bcInitialAgentSlug;
+  bcReferralRequest=(async()=>{
+    if(!slug)return null;
+    const agent=await lookupPublicAgent(slug);
+    if(epoch!==bcReferralEpoch)return getAgentReferral();
+    if(agent)setAgentReferral(agent);
+    else clearAgentReferral();
+    return getAgentReferral();
+  })();
+  return bcReferralRequest;
+}
+if(document.readyState==='loading')
+  document.addEventListener('DOMContentLoaded',()=>{try{paintCallButtons();}catch(e){}});
+else{try{paintCallButtons();}catch(e){}}
 function showReferralBar(){
   /* \u26a0 TURNED OFF at the broker's instruction. It pinned a bar to the bottom of every
      public page reading "Your inquiries are going to <name>", which is internal routing
@@ -16199,11 +16185,13 @@ function closeAgentChoice(){
   const ov = document.getElementById('agent-choice-overlay');
   if(ov) ov.classList.remove('active');
 }
-function pickAgent(id, name, slug){
-  setAgentReferral({ id, name, slug });
+async function pickAgent(id, name, slug){
+  const a=await lookupPublicAgent(slug);
+  if(!a||String(a.id)!==String(id)){showToast('That agent is unavailable. Please contact the brokerage.');return;}
+  setAgentReferral(a);
   closeAgentChoice();
   showReferralBar();
-  showToast('You\'re now working with ' + name + '.');
+  showToast('You\'re now working with ' + a.name + '.');
 }
 function pickNoAgent(){
   clearAgentReferral();
@@ -21270,7 +21258,7 @@ function peRenderLines(){
       </div>
       <div class="pe-row" style="margin-bottom:8px">
         <input type="text" maxlength="42" value="${escapeHtml(l.t)}"
-          placeholder="${i===0?'Christina Thies':i===1?'Your REALTOR®':'251-229-3216'}"
+          placeholder="${i===0?'Your name':i===1?'Your REALTOR®':'251-229-3216'}"
           onclick="event.stopPropagation()"
           onfocus="peSel=${i};peDraw()"
           oninput="peSetText(${i}, this.value)">
@@ -31296,6 +31284,7 @@ async function qzSend(){
         lane:qzLane(qzA.timeline),quiz:Object.assign({path:qzPath},qzA),
         consentAt:new Date().toISOString(),assignedAgentId:'',createdAt:new Date().toISOString()
       };
+      try{await resolveAgentFromQuery();}catch(e){}
       const ref=typeof getAgentReferral==='function'?getAgentReferral():null;
       if(ref&&ref.id){lead.referredBy=ref.name;lead.referredById=ref.id;}
       const proof=qzRandomHex();
