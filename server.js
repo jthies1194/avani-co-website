@@ -592,7 +592,7 @@ function publicReadAllowed(key) {
 }
 
 function protectedKvKey(key) {
-  return /^(session|clientSession|clientReset|agentHR|trackerTok|ohTok|ssTok|doc|dripDispatch|prospectPrefs|growthSub|growthDispatch|growthControl|growthGuide|contactMail|contactMailBody|contactProfile|contactSnooze|contactDuplicateArchive|coastCompass):/i.test(String(key || ''));
+  return /^(session|clientSession|clientReset|agentHR|trackerTok|ohTok|ssTok|doc|dripDispatch|prospectPrefs|growthSub|growthDispatch|growthControl|growthGuide|contactMail|contactProfile|contactSnooze|contactDuplicateArchive|coastCompass|contactMailBody):/i.test(String(key || ''));
 }
 function adminBlocked(key) {
   const k = String(key || '');
