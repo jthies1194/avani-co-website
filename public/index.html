@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v526">
+<meta name="build" content="index-v527">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -4149,9 +4149,8 @@ body:not(.is-staff) #sec-setup .broker-only,body:not(.is-staff) #sec-website-set
   <div class="setup-body" id="sm-body">Checking&hellip;</div>
 </div>
 <div class="setup-panel broker-only">
-  <h3 class="sx-h">Suggestions from your agents</h3>
-  <p class="sx-sub">Anything sent with the <strong>Suggest an improvement</strong> button
-    lands here, and emails you at the same time.</p>
+  <h3 class="sx-h">Suggestions from agents &amp; website visitors</h3>
+  <p class="sx-sub">Agent improvement ideas and builder suggestions from website visitors land here. Review suggested builders before adding them to the public directory.</p>
   <div class="setup-body" id="idea-body">Loading&hellip;</div>
 </div>
 
@@ -6889,7 +6888,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v526';
+window.BUILD = 'index-v527';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -18150,6 +18149,15 @@ async function ctSend(n){
 
 /* ---------- the broker's side of it ---------- */
 let ideaAll = [];
+async function readBuilderSuggestions(){
+ if(!isAdminOrOwner())return [];
+ const r=await fetch('/api/builder-suggestions');
+ if(!r.ok)throw Error('Builder suggestions unavailable.');
+ const j=await r.json();return Array.isArray(j.suggestions)?j.suggestions:[];
+}
+async function updateBuilderSuggestion(id,action){
+ try{const r=await fetch('/api/builder-suggestions/'+encodeURIComponent(id)+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})});if(!r.ok)throw Error();await renderIdeas();}catch(e){showToast('Could not update the builder suggestion.');}
+}
 
 /* The badge and the briefing both need the count before Settings is ever
    opened, so it is fetched once at sign-in. */
@@ -18158,7 +18166,8 @@ async function loadUnreadIdeas(){
     const res = await fetch('/api/ideas');
     if(!res.ok){ window.__unreadIdeas = 0; return; }
     const j = await res.json();
-    window.__unreadIdeas = (j.ideas || []).filter(i => i && !i.read && !i.archived).length;
+    const extra=await readBuilderSuggestions().catch(()=>[]);
+    window.__unreadIdeas = [...(j.ideas || []),...extra].filter(i => i && !i.read && !i.archived).length;
   }catch(e){ window.__unreadIdeas = 0; }
 }
 
@@ -18170,7 +18179,7 @@ async function renderIdeas(){
     const res = await fetch('/api/ideas');
     if(!res.ok) throw new Error('Could not load these.');
     const j = await res.json();
-    ideaAll = j.ideas || [];
+    ideaAll = [...(j.ideas || []),...await readBuilderSuggestions()].sort((a,b)=>String(b?.at||'').localeCompare(String(a?.at||'')));
   }catch(e){
     host.innerHTML = '<p>Could not load these right now.</p>';
     return;
@@ -18200,7 +18209,7 @@ async function renderIdeas(){
 }
 
 async function ideaSave(){
-  const ok = await storeSet('settings:ideas', ideaAll);
+  const ok = await storeSet('settings:ideas', ideaAll.filter(i=>i?.source!=='builder-suggestion'));
   if(!ok) showToast('Could not save that.');
   return ok;
 }
@@ -18208,6 +18217,7 @@ async function ideaSave(){
 async function ideaMark(id, read){
   const it = ideaAll.find(i => i && i.id === id);
   if(!it) return;
+  if(it.source==='builder-suggestion')return updateBuilderSuggestion(id,'read');
   it.read = !!read;
   if(await ideaSave()) renderIdeas();
 }
@@ -18215,6 +18225,7 @@ async function ideaMark(id, read){
 async function ideaArchive(id){
   const it = ideaAll.find(i => i && i.id === id);
   if(!it) return;
+  if(it.source==='builder-suggestion')return updateBuilderSuggestion(id,'archive');
   it.archived = true;
   it.read = true;
   if(await ideaSave()) renderIdeas();
@@ -24576,9 +24587,9 @@ function bfItems(){
       out.push({
         key: 'ideas',
         urgency: 'ok',
-        title: window.__unreadIdeas + ' suggestion' + (window.__unreadIdeas===1?'':'s') + ' from your agents',
-        sub: 'They use this daily and see what you cannot',
-        go: 'Settings', goTo: 'sec-setup',
+        title: window.__unreadIdeas + ' suggestion' + (window.__unreadIdeas===1?'':'s') + ' to review',
+        sub: 'Agent ideas and website builder suggestions',
+        go: 'Suggestions', goTo: 'sec-website-settings',
       });
     }
   }catch(e){}

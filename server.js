@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v316';
+const SERVER_VERSION = 'v317';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -592,7 +592,7 @@ function publicReadAllowed(key) {
 }
 
 function protectedKvKey(key) {
-  return /^contactMailBody:/i.test(String(key || '')) || /^(session|clientSession|clientReset|agentHR|trackerTok|ohTok|ssTok|doc|dripDispatch|prospectPrefs|growthSub|growthDispatch|growthControl|growthGuide|contactMail|contactProfile|contactSnooze|contactDuplicateArchive|coastCompass):/i.test(String(key || ''));
+  return /^builderSuggestion:/i.test(String(key || '')) || /^contactMailBody:/i.test(String(key || '')) || /^(session|clientSession|clientReset|agentHR|trackerTok|ohTok|ssTok|doc|dripDispatch|prospectPrefs|growthSub|growthDispatch|growthControl|growthGuide|contactMail|contactProfile|contactSnooze|contactDuplicateArchive|coastCompass):/i.test(String(key || ''));
 }
 function adminBlocked(key) {
   const k = String(key || '');
@@ -8285,6 +8285,50 @@ app.get('/api/ideas', async (req, res) => {
     console.error('[GET /api/ideas] failed:', e.message);
     res.status(500).json({ error: e.message });
   }
+});
+
+// Public builder directory submissions are feedback, not sales leads. Store
+// individually with insert-only dedupe. Only authorized brokerage staff can see
+// or archive them. No records are published as builders automatically.
+const builderSuggestionModule=require('./builder-suggestions');
+const builderSuggestions=builderSuggestionModule.create({
+ insert:async(key,value)=>{
+  const {error}=await supabase.from(KV_TABLE).insert({key,value,updated_at:new Date().toISOString()});
+  if(error?.code==='23505')return 'duplicate';return !error;
+ },
+ list:async()=>{
+  const all=[];for(let offset=0;;offset+=200){
+   const {data,error}=await supabase.from(KV_TABLE).select('value').like('key',builderSuggestionModule.PREFIX+'%').order('key').range(offset,offset+199);
+   if(error)throw Error('Builder suggestions unavailable.');all.push(...(data||[]).map(x=>x.value));if(!data||data.length<200)break;
+  }return all;
+ },
+ read:async key=>{const {data,error}=await supabase.from(KV_TABLE).select('value').eq('key',key).maybeSingle();if(error)throw Error('Builder suggestion unavailable.');return data?.value||null;},
+ update:async(key,value)=>{const {error}=await supabase.from(KV_TABLE).update({value,updated_at:new Date().toISOString()}).eq('key',key);return !error;},
+ notify:async record=>{
+  if(!mailer)return;const to=await resolveNotifyAddress();if(!to)return;
+  await mailer.sendMail({to,subject:'BamaCoast builder directory suggestion',text:record.text+'\n\nA website visitor suggested this builder. Review it under Brokerage & settings → Website & lead intake → Suggestions. It is not a lead or a public listing.\n'+BROKERAGE_NAME});
+ }
+});
+app.post('/api/builder-suggestions',async(req,res)=>{
+ res.set('Cache-Control','no-store');
+ if(!req.is('application/json'))return res.status(415).json({error:'Use the suggestion form.'});
+ const origin=req.get('origin');
+ if(origin&&origin!==PUBLIC_ORIGIN)return res.status(403).json({error:'Use the BamaCoast builder guide.'});
+ if(!requireSupabase(res))return;
+ try{
+  if(await siteIsPrivate())return res.status(404).json({error:'Not available.'});
+  const {status,...body}=await builderSuggestions.submit(req.body,String(req.ip||''));return res.status(status).json(body);
+ }catch(e){console.error('[builder-suggestion] submission failed');return res.status(503).json({error:'Could not save your suggestion. Please try again.'});}
+});
+app.get('/api/builder-suggestions',async(req,res)=>{
+ res.set('Cache-Control','no-store');if(!requireSupabase(res))return;
+ const sess=await requireSession(req,res);if(!sess)return;if(!isStaff(sess))return res.status(403).json({error:'Not permitted.'});
+ try{return res.json({suggestions:await builderSuggestions.staffList()});}catch(e){return res.status(503).json({error:'Builder suggestions unavailable.'});}
+});
+app.post('/api/builder-suggestions/:id/status',async(req,res)=>{
+ res.set('Cache-Control','no-store');if(!requireSupabase(res))return;
+ const sess=await requireSession(req,res);if(!sess)return;if(!isStaff(sess))return res.status(403).json({error:'Not permitted.'});
+ try{const {status,...body}=await builderSuggestions.setStatus(req.params.id,req.body?.action);return res.status(status).json(body);}catch(e){return res.status(503).json({error:'Could not update the suggestion.'});}
 });
 
 /* ---------- client password reset ----------

@@ -82,6 +82,8 @@ jobs:
           node crm-followup-score-test.cjs
           node crm-inbox-handled-test.cjs
           node crm-contact-simplicity-test.cjs
+          node builder-directory-test.cjs
+          node builder-suggestions-test.cjs
           node buyer-seller-discovery-test.cjs
           node referral-calculation-test.cjs
   release:

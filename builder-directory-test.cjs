@@ -19,7 +19,7 @@ async function page(slug){let body='',status=200;const res={status:c=>{status=c;
 (async()=>{
  const vm=require('node:vm'),hub=d.render(d.pages.find(x=>x.kind==='builders'),[],'Accuracy','IDX',false,'ready');
  assert.match(hub,/Before you walk into a model home/);
- assert.match(hub,/not an all-inclusive list of Baldwin County builders/);assert.match(hub,/starting point, not a complete list/);assert.match(hub,/Other local builders may be available/);
+ assert.match(hub,/not an all-inclusive list of Baldwin County builders/);assert.match(hub,/starting point, not a complete list/);assert.match(hub,/Know a builder we missed/);assert.match(hub,/No account or contact information needed/);assert.match(hub,/id="builder-suggestion"/);
  assert.match(hub,/Share full builder directory/);
  assert.match(hub,/property="og:image" content="https:\/\/bamacoast.com\/assets\/builders-social-card-photo.jpg"/);
  assert.match(hub,/property="og:image:width" content="1200"/);
