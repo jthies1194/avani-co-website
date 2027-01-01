@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v308';
+const SERVER_VERSION = 'v309';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -10862,6 +10862,7 @@ const GROWTH_TOPICS=[
  {id:'incentives',title:'New builds mentioning possible buyer incentives',filter:"PropertyType eq 'Residential' and contains(PropertyCondition,'New')",top:70,match:growthIncentiveMention,hook:'Looking for potential builder or seller incentives? These active new-construction listings recently included public remarks mentioning possible incentives. Terms are not independently confirmed; contact us to verify current availability, eligibility, lender requirements and written terms before relying on any offer.'},
  {id:'land',title:'Land and acreage',filter:"PropertyType eq 'Land'",match:r=>r.PropertyType==='Land',hook:'Looking for space to build or explore? Browse available Baldwin County land.'}
 ];
+const weeklyCommunities=require('./public/community-spotlight');
 const GROWTH_WEEKLY=[
  {label:'Sunday · Community spotlight',ids:['local','buyer']},
  {label:'Monday · Home-buying education',ids:['education','buyer']},
@@ -10869,13 +10870,13 @@ const GROWTH_WEEKLY=[
  {label:'Wednesday · Seller education',ids:['seller','education']},
  {label:'Thursday · Relocation and military moves',ids:['relocation','buyer']},
  {label:'Friday · Builder and seller incentives',ids:['incentives','incentive-education','construction']},
- {label:'Saturday · Listings and coastal lifestyle',ids:['reductions','new','family','local','buyer']}
+ {label:'Saturday · Listings and coastal lifestyle',ids:['reductions','new','family','buyer']}
 ];
 function growthCalendar(day,days=7){
  return Array.from({length:days},(_,i)=>{
   const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+i);
-  const date=d.toISOString().slice(0,10), slot=GROWTH_WEEKLY[d.getUTCDay()];
-  return {day:date,label:slot.label,ids:slot.ids,city:growthCity(date),extra:d.getUTCDay()===3?'Afternoon · New construction':d.getUTCDay()===0?'Afternoon · Buyer incentive education':null};
+  const date=d.toISOString().slice(0,10), slot=GROWTH_WEEKLY[d.getUTCDay()], community=d.getUTCDay()===0?weeklyCommunities.weekly(date):null;
+  return {day:date,label:community?slot.label+' · '+community.name:slot.label,ids:slot.ids,city:community?community.town.toLowerCase().replace(/ /g,'-'):growthCity(date),extra:d.getUTCDay()===3?'Afternoon · New construction':d.getUTCDay()===0?'Afternoon · Buyer incentive education':null};
  });
 }
 function growthCalendarChoice(day,ready,slot='morning'){
@@ -10893,7 +10894,7 @@ function growthEvergreen(day){
  return [
   {id:'seller',title:'Home value & selling strategy',path:'/?q=sell',hook:rotate(['Thinking about selling on the Alabama Gulf Coast? Request a personalized home valuation and discuss your options without pressure.','Before deciding whether to sell, compare recent sales, competing listings and your goals. Ask for a personalized home value review.','Curious what your Baldwin County home could sell for? A local comparable-sales review is a useful starting point.','Planning a move in the next year? Discuss preparation, pricing and timing with a local real estate broker.'])},
   {id:'buyer',title:'Buyer matching & relocation',path:'/?q=buy',hook:'Planning a move to the Alabama Gulf Coast? Tell us what you are looking for and let us help narrow your search.'},
-  {id:'local',title:label+' community spotlight',path:'/homes/'+city,hook:'Curious about living in '+label+'? Explore the local real estate market and community information.'},
+  {id:'local',title:'Weekly community spotlight · '+weeklyCommunities.weekly(day).name,path:weeklyCommunities.weekly(day).path,hook:weeklyCommunities.body(weeklyCommunities.weekly(day)),week:weeklyCommunities.week(day),mediaReview:'Facts and photo/video rights require broker review before posting.'},
   {id:'education',title:'Buyer checklist before your next showing',path:'/?q=buy',hook:'Before touring a home, compare the location, condition, commute, insurance considerations and your own priorities. We can help you narrow the options.'},
   {id:'build-education',title:'New construction buyer checklist',path:'/?q=buy',hook:rotate(['Comparing builders? Ask about lot premiums, included features, completion timing, warranties and inspections. We can help you compare new construction.','A model home is not always the base home. Ask for the written list of included features, upgrades and the exact homesite price before deciding.','Considering a new build? Compare the total purchase price, estimated timeline and contract terms across communities.'])},
   {id:'incentive-education',title:'Builder incentive checklist',path:'/?q=buy',hook:rotate(['Potential builder incentives may vary by home, lender, closing date and eligibility. Request written terms from the builder and compare financing and eligibility with your licensed lender before relying on an offer.','Before choosing a builder promotion, confirm which homes the builder includes, whether lender conditions apply, and when the offer expires. Your licensed lender determines financing eligibility.','A headline incentive is only part of the picture. Ask for a written breakdown of price, closing costs, conditions and available options; verify with the builder and lender.'])},
@@ -10987,6 +10988,15 @@ app.get('/api/crm/growth-drafts',async(req,res)=>{
 });
 async function growthPrepareLink(data,d,sess,{social=false,visual=null}={}){
  if(!d||d.state!=='ready'||data.day!==growthDay())throw Object.assign(Error('Draft not available. Refresh first.'),{status:409});
+ if(d.id==='local'){
+  // Sunday shares the same editorial topic as the public homepage and video preview.
+  // Prepare a real permanent link and captions, but leave editing/media approval and
+  // publishing to the existing broker-reviewed workflow. No MLS writes or new send.
+  const c=weeklyCommunities.weekly(data.day),by=weeklyCommunities.social(c,data.day,BROKERAGE_NAME,BROKERAGE_PHONE),link=by.facebook.link,campaign='bamacoast_growth_spotlight_'+data.day;
+  for(const v of Object.values(by)){v.caption+='\n'+GROWTH_SOCIAL_ACCURACY;growthValidatePublic(v.caption,v.link,false);}
+  const copy=by.facebook.caption;
+  return {link,copy,campaign,community:c,week:c.week,reviewRequired:true,channels:by,tiktok:{caption:by.tiktok.caption,script:weeklyCommunities.previewGuide,link:by.tiktok.link},expectedCount:0};
+ }
  const campaign='bamacoast_growth_'+d.id+'_'+data.day;
  const agent=slugify(sess.name||''),url=new URL(d.path||'/',PUBLIC_ORIGIN);
  let rows=[],hook=d.hook;

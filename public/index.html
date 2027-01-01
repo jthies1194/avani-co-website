@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v518">
+<meta name="build" content="index-v519">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -1640,7 +1640,7 @@ header.stuck .nav-agent:hover{color:var(--gold-deep) !important}
 #view-site .scroll-cue{display:none}
 #view-site .home-categories{padding-top:24px;padding-bottom:20px}
 .home-categories h2{font-family:Georgia,serif;font-size:clamp(24px,3vw,34px);font-weight:400;margin:0 0 18px;color:var(--ink)}
-.home-category-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.home-category-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .home-category{min-height:124px;text-align:left;display:flex;flex-direction:column;justify-content:flex-end;gap:8px;border:1px solid rgba(23,31,99,.15);border-top:3px solid #b89959;border-radius:7px;padding:18px 13px;background:#f4efe5;color:#171f63;font-family:inherit;cursor:pointer;transition:background .15s,transform .15s}
 .home-category:nth-child(2n){background:#eaf0f3}
 .home-category:nth-child(3n){background:#17274c;color:white}
@@ -1661,7 +1661,7 @@ header.stuck .nav-agent:hover{color:var(--gold-deep) !important}
 #listing-grid .card-address-link:hover{text-decoration:underline}
 .share-qr-panel{text-align:center;padding:8px;background:white}
 .share-qr-panel img{display:block;margin:auto;width:144px;height:144px}
-@media(max-width:1050px){.home-category-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:1050px){.home-category-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){#view-site .hero-v2{min-height:0;padding:140px 0 90px}#view-site .photo-credit{bottom:48px}#view-site .hero-inner{padding:0 20px}#view-site .hero-v2 h1{font-size:clamp(38px,10vw,54px)}#view-site .hero-alt{gap:7px}#view-site .hero-v2 p{margin:14px auto 20px}#hero-quick-search{flex-direction:column}#hero-quick-search #hero-cta{width:100%}.home-category-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.home-category{min-height:108px;padding:14px 12px}.home-category strong{font-size:18px}}
 #home-menu{display:none}
 #view-site .hero-v2{min-height:590px;padding-top:145px;padding-bottom:95px}
@@ -1855,8 +1855,8 @@ header.stuck .nav-agent:hover{color:var(--gold-deep) !important}
   <a href="#listings">Properties</a>
   <a href="#coast">On the Coast</a>
   <a href="#communities">Communities</a>
-  <a href="#value">Home Value</a>
-  <a href="#team">Contact an Agent</a>
+  <a href="#value" onclick="qzOpen('sell');return false;">Home Value</a>
+  <a href="#contact">Contact an Agent</a>
   <a href="#about">About</a>
   <!-- \u26a0 Guides goes in THIS bar, not the header nav. The header already overflowed at
        full width once (index 336) and six items is what fits; a seventh puts it back
@@ -1932,8 +1932,8 @@ header.stuck .nav-agent:hover{color:var(--gold-deep) !important}
     <a href="#listings">Properties</a>
     <a href="#coast">On the Coast</a>
     <a href="#communities">Communities</a>
-    <a href="#value">Home Value</a>
-    <a href="#team">Contact an Agent</a>
+    <a href="#value" onclick="qzOpen('sell');return false;">Home Value</a>
+    <a href="#contact">Contact an Agent</a>
     <a href="#about">About</a>
   </nav>
 </header>
@@ -1963,13 +1963,14 @@ header.stuck .nav-agent:hover{color:var(--gold-deep) !important}
       <!-- ⚠ The alerts and valuation doors were buried in a band headed "Not ready to
            browse alone?", reachable only by scrolling or by guessing that the nav item
            "Home Value" led there. A door nobody finds is the same as no door. -->
-      <div class="hero-alt">
+      <div class="hero-alt" id="value" aria-label="Personalized real estate help">
         <a href="#" onclick="qzOpen('buy');return false;">Get new listings emailed to me</a>
         <span>&middot;</span>
         <a href="#" onclick="qzOpen('sell');return false;">What is my home worth?</a>
         <span>&middot;</span>
-        <a class="cash" href="#" onclick="qzOpen('cash');return false;">$ See a cash offer</a>
+        <a class="cash" id="cash" href="#" onclick="qzOpen('cash');return false;">Request a cash offer</a>
       </div>
+      <p class="hero-cash-note">Cash offers are not guaranteed. We can help compare written offers and an open-market sale.</p>
     </div>
   </div>
   <style>
@@ -1997,8 +1998,10 @@ header.stuck .nav-agent:hover{color:var(--gold-deep) !important}
    centred headline and a centred button. */
 .hero-alt{margin-top:20px;margin-bottom:14px;display:flex;gap:10px;flex-wrap:wrap;
   justify-content:center;position:relative;z-index:3}
-/* The cash offer is the one people click on impulse, so it should be the one that
-   catches the eye. Gold fill against two outlined siblings. */
+/* A concise disclosure stays with the seller action, without another homepage panel. */
+#view-site .hero-v2 .hero-cash-note{font:500 13px/1.5 'Public Sans',system-ui,sans-serif;color:#fff;margin:0 auto;max-width:480px;background:rgba(10,14,35,.56);border-radius:5px;padding:7px 12px}
+@media(max-width:560px){#view-site .hero-v2 .hero-cash-note{font-size:12.5px;max-width:100%}}
+/* Gold fill identifies the seller's separate cash-offer request. */
 .hero-alt a.cash{background:#E6C381;border-color:#E6C381;color:#241A08;font-weight:700}
 .hero-alt a.cash:hover{background:#fff;border-color:#fff;color:#171F63}
 
@@ -2153,46 +2156,29 @@ header.stuck .nav-agent:hover{color:var(--gold-deep) !important}
   </div>
   <div class="mf-foot">
     <button type="button" class="lnk" onclick="clearMoreFilters()">Clear these</button>
-    <span class="hint">Want these as they hit the market?
-      <a href="#" onclick="qzOpen('buy');return false;">Set up alerts</a></span>
+
   </div>
 </div>
  </div>
 </div>
 
 <section class="section home-categories" aria-labelledby="home-category-title">
-  <h2 id="home-category-title">Find your kind of coastal living.</h2>
+  <h2 id="home-category-title">Popular home searches</h2>
 
   <div class="home-category-grid">
-    <button type="button" onclick="homeCategory('condos')" class="home-category"><strong>Condos &amp; townhouses</strong><span>Explore attached homes</span></button>
     <button type="button" onclick="homeCategory('waterfront')" class="home-category"><strong>Waterfront homes</strong><span>Live by the water</span></button>
     <button type="button" onclick="homeCategory('luxury')" class="home-category"><strong>Luxury homes</strong><span>$1 million and up</span></button>
     <button type="button" onclick="homeCategory('affordable')" class="home-category"><strong>Homes under $400k</strong><span>Explore your options</span></button>
     <button type="button" onclick="homeCategory('new')" class="home-category"><strong>New construction</strong><span>Discover newly built homes</span></button>
-    <button type="button" onclick="homeCategory('land')" class="home-category"><strong>Land &amp; acreage</strong><span>Find room to build</span></button>
   </div>
 </section>
 
-<section id="bc-military-guide" style="max-width:1180px;margin:25px auto;padding:0 22px">
-<a href="/discover/va-buyers" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;text-decoration:none;border:1px solid #c6dce6;background:#e8f3f8;color:#173d58;border-radius:12px;padding:18px 22px">
-<div style="flex:1 1 260px"><small style="font:700 11px system-ui;letter-spacing:.1em;text-transform:uppercase;color:#79551a">Military relocation • Veteran to veteran</small><b style="display:block;font:700 clamp(23px,3.5vw,33px) Georgia,serif;margin:5px 0">Your service. Your next home.</b><span style="font:14px/1.45 system-ui">Explore VA homebuying, Guard &amp; Reserve eligibility and practical relocation guidance from a fellow veteran and certified MRP™.</span></div>
-<strong style="border-radius:7px;padding:10px 15px;background:#174b72;color:white;font:700 14px system-ui">Military &amp; VA homebuyer guide →</strong></a></section>
-<section id="bc-discover-spotlight" style="max-width:1180px;margin:48px auto;padding:0 22px">
-<style>#bc-discover-spotlight .spot-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}#bc-discover-spotlight a.spot-card{display:flex;flex-direction:column;min-height:210px;padding:24px;text-decoration:none;border:1px solid #ded9cb;border-radius:12px;background:#fff;color:#19334d;transition:box-shadow .2s}#bc-discover-spotlight .spot-card:hover{box-shadow:0 8px 22px #132b4520}#bc-discover-spotlight .spot-first{background:#102e4b!important;color:#fff!important}#bc-discover-spotlight .spot-card b{font:400 25px Georgia,serif;line-height:1.2;margin:12px 0}#bc-discover-spotlight .spot-card small{font:600 11px system-ui;letter-spacing:.12em;text-transform:uppercase;color:#977238}#bc-discover-spotlight .spot-first small{color:#e3c586}#bc-discover-spotlight .spot-card span{font:14px/1.5 system-ui;flex:1}#bc-discover-spotlight .spot-card strong{margin-top:14px;font:600 14px system-ui} @media(max-width:850px){#bc-discover-spotlight .spot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:490px){#bc-discover-spotlight .spot-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}#bc-discover-spotlight a.spot-card{padding:12px;min-height:174px}#bc-discover-spotlight .spot-card b{font-size:19px}#bc-discover-spotlight .spot-card span{font-size:12px}#bc-discover-spotlight .spot-card strong{font-size:12px}}</style>
-<h2 style="font:400 clamp(27px,4vw,42px) Georgia,serif;margin:0 0 10px">Discover your next chapter.</h2><p style="margin:0 0 20px">Explore the homes, communities and builders shaping coastal Alabama.</p>
-<div class="spot-grid">
-<a class="spot-card spot-first" href="/discover/north-hills-at-fairhope"><small>Community spotlight</small><b>North Hills at Fairhope</b><span>Explore the builder guild and custom home possibilities.</span><strong>Explore the community →</strong></a>
-<a class="spot-card" href="/discover/new-construction"><small>New construction</small><b>New homes &amp; incentives</b><span>Compare current homes and ask about written builder incentives.</span><strong>Explore new builds →</strong></a>
-<a class="spot-card" href="/discover/luxury-homes"><small>Luxury collection</small><b>Remarkable coastal homes</b><span>Explore estates and distinctive homes priced from $1 million.</span><strong>View luxury homes →</strong></a>
-<a class="spot-card" href="/discover/custom-builders"><small>Custom homes</small><b>Build your dream home</b><span>Compare builders and learn about the process from lot to keys.</span><strong>Meet the builders →</strong></a></div>
-<div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:20px"><a class="btn-sm" href="/discover/builder-incentives">Potential builder incentives →</a><a class="btn-sm" href="/discover/sell-your-home">What's my home worth? →</a><a class="btn-sm" href="/discover">All buyer &amp; seller resources →</a></div></section>
-
 <div class="section" id="listings">
 <div class="welcome-banner" id="welcome-banner">
-<div class="msg"><strong id="welcome-name">Welcome back!</strong><br>Questions about a home, or ready to schedule a showing? I'm here to help.</div>
+<div class="msg"><strong id="welcome-name">Welcome back!</strong><br>Questions about a home, or ready to schedule a showing? We're here to help.</div>
 <a class="call-btn" href="tel:2512293216">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.362 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.338 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-Call Jimmy · 251-229-3216
+Call an agent · 251-229-3216
 </a>
 </div>
 <div class="client-bar" id="client-bar">
@@ -2366,6 +2352,21 @@ Call Jimmy · 251-229-3216
 .reel .dots i.on{background:var(--gold);width:20px;border-radius:4px}
 @media(prefers-reduced-motion:reduce){ .reel .f{transition:none} }
 </style>
+
+<section id="bc-military-guide" style="max-width:1180px;margin:25px auto;padding:0 22px">
+<a href="/discover/va-buyers" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;text-decoration:none;border:1px solid #c6dce6;background:#e8f3f8;color:#173d58;border-radius:12px;padding:18px 22px">
+<div style="flex:1 1 260px"><small style="font:700 11px system-ui;letter-spacing:.1em;text-transform:uppercase;color:#79551a">Military relocation • Veteran to veteran</small><b style="display:block;font:700 clamp(23px,3.5vw,33px) Georgia,serif;margin:5px 0">Your service. Your next home.</b><span style="font:14px/1.45 system-ui">Explore VA homebuying, Guard &amp; Reserve eligibility and practical relocation guidance from a fellow veteran and certified MRP™.</span></div>
+<strong style="border-radius:7px;padding:10px 15px;background:#174b72;color:white;font:700 14px system-ui">Military &amp; VA homebuyer guide →</strong></a></section>
+<section id="bc-discover-spotlight" style="max-width:1180px;margin:48px auto;padding:0 22px">
+<style>#bc-discover-spotlight .spot-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}#bc-discover-spotlight a.spot-card{display:flex;flex-direction:column;min-height:210px;padding:24px;text-decoration:none;border:1px solid #ded9cb;border-radius:12px;background:#fff;color:#19334d;transition:box-shadow .2s}#bc-discover-spotlight .spot-card:hover{box-shadow:0 8px 22px #132b4520}#bc-discover-spotlight .spot-first{background:#102e4b!important;color:#fff!important}#bc-discover-spotlight .spot-card b{font:400 25px Georgia,serif;line-height:1.2;margin:12px 0}#bc-discover-spotlight .spot-card small{font:600 11px system-ui;letter-spacing:.12em;text-transform:uppercase;color:#977238}#bc-discover-spotlight .spot-first small{color:#e3c586}#bc-discover-spotlight .spot-card span{font:14px/1.5 system-ui;flex:1}#bc-discover-spotlight .spot-card strong{margin-top:14px;font:600 14px system-ui} @media(max-width:850px){#bc-discover-spotlight .spot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#bc-discover-spotlight .spot-first{grid-column:1/-1}}@media(max-width:490px){#bc-discover-spotlight .spot-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}#bc-discover-spotlight a.spot-card{padding:12px;min-height:174px}#bc-discover-spotlight .spot-card b{font-size:19px}#bc-discover-spotlight .spot-card span{font-size:12px}#bc-discover-spotlight .spot-card strong{font-size:12px}}</style>
+<h2 style="font:400 clamp(27px,4vw,42px) Georgia,serif;margin:0 0 10px">Discover your next chapter.</h2><p style="margin:0 0 20px">Explore the homes, communities and builders shaping coastal Alabama.</p>
+<div class="spot-grid">
+<a class="spot-card spot-first" id="bc-weekly-community" href="/discover/community-spotlight"><small>Community spotlight · updated weekly</small><b>Explore coastal communities</b><span>Compare home features and local amenities.</span><strong>Explore the community →</strong></a>
+<script src="/community-spotlight.js?v=1"></script><script>(function(){try{const p=window.bcCommunitySpotlight?.weekly(),el=document.getElementById("bc-weekly-community");if(p&&el){el.href=p.path;el.querySelector("b").textContent=p.name;el.querySelector("span").textContent=p.feature+" Explore amenities in "+p.town+".";}}catch(e){}})();</script>
+<a class="spot-card" href="/discover/new-construction"><small>New construction</small><b>New homes &amp; incentives</b><span>Compare current homes and ask about written builder incentives.</span><strong>Explore new builds →</strong></a>
+<a class="spot-card" href="/discover/custom-builders"><small>Custom homes</small><b>Build your dream home</b><span>Compare builders and learn about the process from lot to keys.</span><strong>Meet the builders →</strong></a></div>
+<div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:20px"><a class="btn-sm" href="/discover">All buyer &amp; seller resources →</a></div></section>
+
 
 <section class="coast" id="coast">
   <div class="coast-in">
@@ -2641,57 +2642,6 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="comm-hint">Or just type a place name into the search at the top.</div>
 </section>
 
-<!-- ⚠ Its own band rather than a fourth card in the one below. A cash offer is a
-     different question from "what is my home worth", and it carries a disclosure that
-     has to be read before somebody fills anything in — not after. -->
-<div class="cash-band" id="cash">
-  <div class="cash-inner">
-    <div class="cash-eb">For sellers</div>
-    <h2>Want to see a cash offer on your home?</h2>
-    <p class="cash-lead">Cash buyers are buyers like any other, and taking your property
-      to them is part of what a listing agent does. We will bring you what they offer and
-      what we think the open market would pay, and you decide. Most people find the second
-      number is higher. Some do not, and for those the certainty is worth it.</p>
-    <a class="cash-cta" href="#" onclick="qzOpen('cash');return false;">See what they would offer</a>
-    <p class="cash-fine"><strong>Who we work for:</strong> you. We act as your listing
-      agent and are paid from the sale, whoever ends up buying. No offer is promised and
-      no amount is real until it is in writing.</p>
-  </div>
-</div>
-
-<div class="lead-band" id="value">
-<div class="lead-band-inner">
-<h2>Not ready to browse alone?</h2>
-<div class="sub">Every request below comes straight to your agent — nothing gets sold to a third party.</div>
-<div class="lead-cards">
-<div class="lead-card">
-<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2 L2 9 L12 16 L22 9 Z"/><path d="M6 11 V19 H18 V11"/></svg>
-<h3>Home valuation</h3>
-<p>Find out what your property could sell for in today's market.</p>
-<button onclick="qzOpen('sell')">Get my free valuation</button>
-</div>
-<div class="lead-card">
-<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 12 C3 12 7 4 12 4 C17 4 21 12 21 12 C21 12 17 20 12 20 C7 20 3 12 3 12 Z"/><circle cx="12" cy="12" r="3"/></svg>
-<h3>New listing alerts</h3>
-<p>Be first to know when a home matching your search hits BCMLS.</p>
-<button onclick="qzOpen('buy')">Set up alerts</button>
-</div>
-<div class="lead-card">
-<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-<h3>Talk to an agent</h3>
-<p>Buying, selling, or just curious about the coast — ask anything.</p>
-<button onclick="openLeadModal('contact')">Start a conversation</button>
-</div>
-<div class="lead-card">
-<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 21c-4-4-8-7.5-8-12a8 8 0 0 1 16 0c0 4.5-4 8-8 12z"/><circle cx="12" cy="9" r="2.5"/></svg>
-<h3>Tell us what you want</h3>
-<p>Describe your dream home and we'll notify you the moment it's available.</p>
-<button onclick="openLeadModal('wishlist')">Share my wishlist</button>
-</div>
-</div>
-</div>
-</div>
-
 <section class="sect-v2 wrap" id="weekly-updates" style="padding-top:22px;padding-bottom:22px">
 <div style="background:#102b49;color:#fff;border-radius:14px;padding:24px;max-width:900px;margin:auto">
 <h2 style="color:#fff;margin:0 0 8px">Stay ahead of the Gulf Coast market</h2>
@@ -2752,16 +2702,6 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="sig">Jimmy Thies<small>Qualifying Broker &middot; Alabama &amp; Florida</small></div>
     </div>
   </div>
-</section>
-
-<section class="sect-v2 wrap" id="team">
-  <div class="sec-head center rv">
-    <div class="eyebrow">Who You'll Work With</div>
-    <span class="flourish center" role="presentation"></span>
-    <h2>Contact an agent</h2>
-    <p>Our brokerage can help with buying, selling, and local questions along the coast.</p>
-  </div>
-  <div style="text-align:center"><button type="button" class="btn" onclick="openLeadModal('contact')">Contact an agent</button></div>
 </section>
 
 <section class="sect-v2 wrap" id="guide">
@@ -2961,12 +2901,13 @@ document.addEventListener('DOMContentLoaded', () => {
     <div class="svc"><div class="n">04</div><h3>Relocation</h3><p>Moving from out of state? Remote showings and remote closings are routine here.</p></div>
   </div>
 </section>
+<div id="team" style="scroll-margin-top:170px" aria-hidden="true"></div>
 <section class="contact" id="contact">
   <div class="contact-grid">
     <div class="contact-info rv">
       <div class="eyebrow" id="contact-eyebrow">Get In Touch</div>
       <span class="flourish" role="presentation"></span>
-      <h2 id="contact-h">Talk to a real person.</h2>
+      <h2 id="contact-h">Contact an agent.</h2>
       <div class="ci-row">
         <svg viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 01-2.2 2 19.8 19.8 0 01-8.6-3.1 19.5 19.5 0 01-6-6A19.8 19.8 0 012.1 4.2 2 2 0 014.1 2h3a2 2 0 012 1.7c.1 1 .4 1.9.7 2.8a2 2 0 01-.5 2.1L8.1 9.9a16 16 0 006 6l1.3-1.2a2 2 0 012.1-.5c.9.3 1.8.6 2.8.7a2 2 0 011.7 2z"/></svg>
         <div><div class="k">Call or text</div><div class="v big"><a href="tel:2512293216">251-229-3216</a></div></div>
@@ -3150,7 +3091,7 @@ function wcTick(){ wcPaintUS(); wcPaintWorld(); }
       <h4>Explore</h4>
       <a href="#listings">Properties</a>
       <a href="#communities">Communities</a>
-      <a href="#value">Home Valuation</a>
+      <a href="#value" onclick="qzOpen('sell');return false;">Home Valuation</a>
       <a href="#about">About</a>
       <a href="/insights">Guides &amp; Articles</a>
       <a href="/discover">Buyer &amp; Seller Resources</a>
@@ -6937,7 +6878,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v518';
+window.BUILD = 'index-v519';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -26191,7 +26132,7 @@ async function bcLoadGrowth(d){
  try{
   const r=await fetch('/api/crm/growth-drafts');if(!r.ok)throw Error('Could not load drafts.');
   const data=await r.json();if(request!==bcGrowthRequest||currentAgent?.id!==owner||!host.isConnected)return;
-  host.innerHTML='<details open class="bc-panel"><summary><b>7-day content calendar</b></summary><small>Planned topics; MLS availability is rechecked before posting. Facebook publishes from 8 AM Central. TikTok is manual until connected.</small>'+((data.calendar||[]).map((slot,i)=>'<div class="bc-row"><b>'+bcSafe(slot.day)+' · '+bcSafe(slot.label)+'</b><small>'+bcSafe(slot.extra||slot.city.replace(/-/g,' '))+(i===0?' · Today':'')+'</small></div>').join(''))+'</details><small>Daily drafts · '+bcSafe(data.day)+' · '+(data.feed==='ready'?'Baldwin IDX selections checked':'Some listing searches unavailable; no results invented')+'. Review and share drafts here. Scheduled publishing is controlled in Automated distribution.</small><div class="bc-growth-grid">'+data.drafts.map((x,i)=>'<div class="bc-growth-card"><b>'+bcSafe(x.title)+(data.scheduledTopic===x.id?' · Scheduled topic':'')+'</b><small>'+ (x.state==='ready'?(x.count?x.count+' selected active listings':'Ready for review'):x.state==='empty'?'No verified matches in checked sample':'Feed check unavailable')+'</small>'+ (x.hook?'<p>'+bcSafe(x.hook)+'</p>':'')+'<button class="btn-sm primary" data-growth-draft="'+i+'" '+(x.state!=='ready'?'disabled':'')+'>Prepare link &amp; post</button><div data-growth-result="'+i+'"></div></div>').join('')+'</div>';
+  host.innerHTML='<details open class="bc-panel"><summary><b>7-day content calendar</b></summary><small>Planned topics; MLS availability is rechecked before posting. Sunday’s community spotlight is a review-required draft; other existing Facebook publishing begins at 8 AM Central. TikTok is manual until connected.</small>'+((data.calendar||[]).map((slot,i)=>'<div class="bc-row"><b>'+bcSafe(slot.day)+' · '+bcSafe(slot.label)+'</b><small>'+bcSafe(slot.extra||slot.city.replace(/-/g,' '))+(i===0?' · Today':'')+'</small></div>').join(''))+'</details><small>Daily drafts · '+bcSafe(data.day)+' · '+(data.feed==='ready'?'Baldwin IDX selections checked':'Some listing searches unavailable; no results invented')+'. Review and share drafts here. Scheduled publishing is controlled in Automated distribution.</small><div class="bc-growth-grid">'+data.drafts.map((x,i)=>'<div class="bc-growth-card"><b>'+bcSafe(x.title)+(data.scheduledTopic===x.id?' · Scheduled topic':'')+'</b><small>'+ (x.state==='ready'?(x.count?x.count+' selected active listings':'Ready for review'):x.state==='empty'?'No verified matches in checked sample':'Feed check unavailable')+'</small>'+ (x.hook?'<p>'+bcSafe(x.hook)+'</p>':'')+'<button class="btn-sm primary" data-growth-draft="'+i+'" '+(x.state!=='ready'?'disabled':'')+'>Prepare link &amp; post</button><div data-growth-result="'+i+'"></div></div>').join('')+'</div>';
   host.querySelectorAll('[data-growth-draft]').forEach(btn=>btn.onclick=async()=>{
    const i=Number(btn.dataset.growthDraft),item=data.drafts[i],out=host.querySelector('[data-growth-result="'+i+'"]');
    if(!item||!out)return;btn.disabled=true;out.textContent='Checking and preparing…';
@@ -26203,6 +26144,11 @@ async function bcLoadGrowth(d){
     out.innerHTML='<textarea aria-label="Editable social post" rows="6" style="width:100%;margin-top:8px;box-sizing:border-box">'+bcSafe(v.copy)+'</textarea><div class="bc-actions"><button class="btn-sm" data-copy-post>Copy post</button><button class="btn-sm" data-copy-link>Copy link</button><a class="btn-sm" href="'+bcSafe(u.href)+'" target="_blank" rel="noopener">Preview page</a></div><details><summary>Scannable QR code</summary><img alt="Public campaign QR code" width="180" height="180" loading="lazy" src="'+bcSafe(qr)+'"></details>';
     out.querySelector('[data-copy-post]').onclick=()=>bcGrowthCopy(bcWithAccuracy(out.querySelector('textarea').value));
     out.querySelector('[data-copy-link]').onclick=()=>bcGrowthCopy(u.href);
+    if(v.reviewRequired&&v.channels){
+      const review=document.createElement('p');review.className='bc-panel';review.textContent='Weekly community spotlight: draft only. Verify current facts and property / media permissions; review before publication. All housing options remain available to every visitor.';out.appendChild(review);
+      const labels={'instagram':'Instagram','youtube':'YouTube','pinterest':'Pinterest','google-business':'Google Business Profile'};
+      for(const [ch,label] of Object.entries(labels)){const item=v.channels[ch];if(!item)continue;const block=document.createElement('details');block.innerHTML='<summary>'+label+' caption</summary><textarea aria-label="'+label+' caption" rows="6" style="width:100%">'+bcSafe(item.caption)+'</textarea><button class="btn-sm" type="button">Copy caption</button>';out.appendChild(block);block.querySelector('button').onclick=()=>bcGrowthCopy(bcWithAccuracy(block.querySelector('textarea').value));}
+    }
     if(v.tiktok){
       const panel=document.createElement('details');panel.innerHTML='<summary>TikTok video &amp; caption</summary><p>Record original footage or use media you have permission to use. Review the video and caption before posting.</p><textarea aria-label="TikTok video script" rows="6" style="width:100%" readonly>'+bcSafe(v.tiktok.script)+'</textarea><textarea aria-label="TikTok caption" rows="6" style="width:100%">'+bcSafe(v.tiktok.caption)+'</textarea><div class="bc-actions"><button class="btn-sm" data-tiktok-script>Copy script</button><button class="btn-sm" data-tiktok-caption>Copy caption</button><button class="btn-sm" data-tiktok-link>Copy tracking link</button><a class="btn-sm" href="https://www.tiktok.com/tiktokstudio/upload" target="_blank" rel="noopener noreferrer">Open TikTok Studio</a></div><small>Manual upload or scheduling. No automatic publication or paid advertising.</small>';
       out.appendChild(panel);panel.querySelector('[data-tiktok-script]').onclick=()=>bcGrowthCopy(v.tiktok.script);panel.querySelector('[data-tiktok-caption]').onclick=()=>bcGrowthCopy(bcWithAccuracy(panel.querySelectorAll('textarea')[1].value));panel.querySelector('[data-tiktok-link]').onclick=()=>bcGrowthCopy(v.tiktok.link);
@@ -31135,15 +31081,15 @@ function qzRenderContact(body, total){
      <h3>${qzCash ? 'How do we reach you?'
         : qzPath==='sell' ? 'Where should we send it?' : 'Where should we send the matches?'}</h3>
      <p class="qz-sub">${qzCash
-        ? 'The next step is a conversation, not an email. We will call to walk through the house and what the process actually involves, then take it to the cash buyers we deal with.'
+        ? 'An agent will review your request and explain the options. If you want to discuss the property by phone, choose the optional callback below.'
         : qzPath==='sell'
         ? 'A real person puts this together \u2014 it is not an automated estimate.'
         : 'New listings that fit, as they come on. Unsubscribe any time, one click.'}</p>
      ${qzCash ? `<div class="qz-plain">
-        <b>Who we work for.</b> You. We act as your listing agent and are paid from the
-        sale, whoever ends up buying &mdash; so we have no reason to push you toward a cash
-        offer or away from one. No offer is promised, and no amount is real until it is in
-        writing. Worth comparing against what the open market would pay before you decide.</div>` : ''}
+        <b>Compare your options.</b> We can help you compare written cash offers with
+        estimated open-market proceeds. If you choose to hire us, representation and
+        compensation are established separately in a written agreement. No cash offer
+        or price is guaranteed.</div>` : ''}
      ${qzPresetControls()}
      <div class="qz-f"><label>Your name</label>
        <input id="qz-name" oninput="qzSyncSend()"></div>

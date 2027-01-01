@@ -2,6 +2,7 @@
 const crypto=require('node:crypto');
 const ORIGIN='https://bamacoast.com', STORE='growthControl:spotlightQueue';
 const DAY=86400000;
+const weeklyCommunities=require('./public/community-spotlight');
 const sources=[
  {id:'north-hills-at-fairhope',title:'North Hills at Fairhope',kind:'community',path:'/discover/north-hills-at-fairhope',source:'https://www.northhillsatfairhope.com/builders'},
  {id:'gulf-shores',title:'Gulf Shores community spotlight',kind:'community',path:'/homes/gulf-shores'},
@@ -42,7 +43,7 @@ function eligible(r){
 const fingerprint=r=>hash([r.key,r.identity,r.status,r.price,r.beds,r.baths,r.sqft,r.address,r.credit,r.photoCount,r.photoFingerprint,r.modified]);
 function plan(day,history,rows){
  const dow=new Date(day+'T12:00:00Z').getUTCDay();
- const kind=['community','home','builder','home','community','builder','home'][dow];
+ const kind=['community','home','builder','home','builder','builder','home'][dow];
  const cutoff=(days)=>Date.parse(day+'T00:00:00Z')-days*DAY;
  const used=(id,days)=>history.some(h=>h.identity===id&&Date.parse(h.day+'T00:00:00Z')>=cutoff(days));
  let c;
@@ -53,13 +54,21 @@ function plan(day,history,rows){
   pool.sort((a,b)=>Number((luxury?b.price>=1e6:b.price<1e6))-Number((luxury?a.price>=1e6:a.price<1e6))||b.photoCount-a.photoCount||a.key.localeCompare(b.key));
   if(pool[0]){const r=pool[0];c={id:r.key,identity:r.identity,title:'Home spotlight · '+clean(r.city||'Baldwin County'),kind:'home',path:'/listing/'+r.key,listing:r,fingerprint:fingerprint(r)};}
  }
- if(!c){const choices=sources.filter(x=>x.kind===(kind==='builder'?'builder':'community')&&!used(x.id,30));if(choices[0])c={...choices[0],identity:choices[0].id};}
+ if(kind==='community'){
+  const x=weeklyCommunities.weekly(day);if(x)c={id:x.id,identity:x.id,title:'Community spotlight · '+x.name,kind:'community',path:x.path,source:x.source,community:x};
+ }else if(!c){const choices=sources.filter(x=>x.kind==='builder'&&!used(x.id,30));if(choices[0])c={...choices[0],identity:choices[0].id};}
  if(!c)return null;return {...c,day,queueId:hash([day,c.identity]).slice(0,24),state:'needs-media-and-review',createdAt:new Date().toISOString()};
 }
 function link(p,channel){
  const u=new URL(p.path,ORIGIN);u.searchParams.set('utm_source',channel);u.searchParams.set('utm_medium','organic_social');u.searchParams.set('utm_campaign','bamacoast_growth_spotlight_'+p.day);return u.href;
 }
 function describe(p,accuracy,credit){
+ if(p.kind==='community'&&p.community){
+  const c=p.community,by=weeklyCommunities.social(c,p.day,'Jimmy Thies | Avani & Co Real Estate | Southern Sands','251-229-3216');
+  // Current public source information only. Each actual video still needs
+  // written rights, fact review and the existing broker approval.
+  return {id:p.queueId,kind:p.kind,day:p.day,week:c.week,title:p.title,state:p.state,source:p.source,amenitySource:c.amenitySource,listing:null,link:by.youtube.link,description:by.youtube.caption+'\n'+accuracy,facebook:by.facebook.caption+'\n'+accuracy,tiktok:by.tiktok.caption+'\n'+accuracy,channels:by,script:'25–45 seconds. '+weeklyCommunities.previewGuide+' No auto-publishing.'};
+ }
  const r=p.listing;
  const details=r?'Listing checked: '+r.address+' | '+r.price.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0})+' | '+r.beds+' beds | '+r.baths+' baths | '+r.sqft+' sq ft. '+r.credit:'Explore '+p.title+' and request personalized local guidance. Confirm current availability and details with the official source before any specific claims.';
  const copy=channel=>p.title+'\n'+details+'\nExplore more: '+link(p,channel)+'\nJimmy Thies | Avani & Co Real Estate | Southern Sands | 251-229-3216\n'+(r?credit+'\n':'')+accuracy;

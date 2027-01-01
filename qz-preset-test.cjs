@@ -41,3 +41,18 @@ run('let QZ_CFG=null; async function qzLoadConfig(){};'+src);
  assert.equal(requests,0);
  console.log('PASS: landing CTA, editable 5+/$400K selections, two fewer questions, saved config, unknown/seller fallback, referrer attribution, unchanged required consent; no network activity or sends.');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+// The public home has one obvious sales action strip, with a single route for
+// each action; preserve the search, contact and old deep-link anchors.
+{
+ const html=fs.readFileSync('public/index.html','utf8'),site=html.slice(html.indexOf('id="view-site"'),html.indexOf('id="view-crm"'));
+ const hero=site.slice(site.indexOf('<div class="hero-alt"'),site.indexOf('</section>',site.indexOf('<div class="hero-alt"')));
+ assert.match(hero,/qzOpen\('buy'\)/);assert.match(hero,/qzOpen\('sell'\)/);assert.match(hero,/qzOpen\('cash'\)/);
+ assert.equal((site.match(/id="value"/g)||[]).length,1);assert.equal((site.match(/id="cash"/g)||[]).length,1);assert.equal((site.match(/id="team"/g)||[]).length,1);
+ assert.doesNotMatch(site,/<div class="cash-band"|<div class="lead-band"|Not ready to browse alone\?|Call Jimmy ·/);
+ assert.match(hero,/Cash offers are not guaranteed/);assert.match(site,/id="contact"[^>]*>/);assert.match(site,/submitContactForm\(\)/);
+ assert.match(site,/id="hero-quick-search"/);assert.match(site,/id="listings"/);assert.match(site,/id="f-city"/);assert.match(site,/saveCurrentSearch\(\)/);
+ assert(site.indexOf('id="listings"')<site.indexOf('id="bc-discover-spotlight"'));assert(site.indexOf('id="listings"')<site.indexOf('id="bc-military-guide"'));
+ assert.match(html,/If you want to discuss the property by phone, choose the optional callback below/);assert.match(html,/compensation are established separately in a written agreement/);
+ console.log('PASS compact public homepage, single seller/buyer panels, neutral signed-in call, search and contact preserved, cash request caveats and optional callback.');
+}

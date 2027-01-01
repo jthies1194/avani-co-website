@@ -110,3 +110,5 @@ function referralFixture(query,answer,boot=null){
  assert.match(backend,/const senderSlug = sender\?\.slug \|\| ''/);
  console.log('PASS: stale local/session identity discarded, public and expired links neutral, explicit active agent links preserve contact, public campaigns neutral, verification race handled, server listing and list branding preserve MLS credit.');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+require('./community-spotlight-test.cjs');

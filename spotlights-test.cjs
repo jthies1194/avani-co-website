@@ -4,7 +4,7 @@ assert(eligible(r));for(const patch of [{status:'Pending'},{status:'Withdrawn'},
 assert.equal(plan('2026-12-21',[],[r]).kind,'home');
 assert.notEqual(plan('2026-12-21',[{identity:r.identity,day:'2026-12-20'}],[r]).kind,'home');
 assert.equal(plan('2026-12-20',[],[r]).id,'north-hills-at-fairhope');
-assert.notEqual(plan('2026-12-20',[{identity:'north-hills-at-fairhope',day:'2026-12-19'}],[r]).id,'north-hills-at-fairhope');
+assert.equal(plan('2026-12-20',[{identity:'north-hills-at-fairhope',day:'2026-12-19'}],[r]).id,'north-hills-at-fairhope'); // The whole week has one deterministic feature.
 assert.equal(plan('2026-12-22',[],[r]).kind,'builder');
 
  // Sanitized shape observed in the actual Baldwin feed: detached subtype, 3 full
