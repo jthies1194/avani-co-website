@@ -114,3 +114,6 @@ function referralFixture(query,answer,boot=null){
 require('./community-spotlight-test.cjs');
 
 require('./community-spotlight-feature-test.cjs');
+
+require('./lead-routing-test.cjs');
+require('./account-signup-capture-test.cjs');

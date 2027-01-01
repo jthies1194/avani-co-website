@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v311';
+const SERVER_VERSION = 'v312';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -765,6 +765,13 @@ app.get('/api/kv', async (req, res) => {
 });
 
 // SET (upsert) a key -> { ok: true }
+// Route only newly created public leads, using current server-side agent records.
+async function routeNewWebsiteLead(lead){
+  const {data,error}=await supabase.from('agents').select('id,name,role,active');
+  if(error){console.warn('[lead routing] agent roster unavailable; saving contact for manual review');return require('./lead-routing').routeNewWebsiteLead(lead,[]);}
+  return require('./lead-routing').routeNewWebsiteLead(lead,data);
+}
+
 app.post('/api/kv', async (req, res) => {
   if (!requireSupabase(res)) return;
   const sess = await getSession(req);
@@ -827,7 +834,7 @@ app.post('/api/kv', async (req, res) => {
       }catch{return res.status(503).json({error:'Could not confirm an official ledger add. Refresh before trying again.'});}
     }
     if(key==='settings:expenses')return res.status(409).json({error:'Refresh Expenses to use the protected expense editor.'});
-    const safeValue = sess && !quiz ? value : {...value};
+    let safeValue = sess && !quiz ? value : {...value};
     if (!sess || quiz) { delete safeValue._quizReceipt; delete safeValue.relationship; delete safeValue.drip; delete safeValue.unsubscribed; delete safeValue.laneLocked; delete safeValue.laneLog; delete safeValue.stageHistory; safeValue.stage='New'; }
     if((!sess||quiz)&&['quiz-buyer','quiz-seller','cash-offer','account-signup','saved-list'].includes(safeValue.source)){
       const answer=safeValue.callbackRequest?.choice;
@@ -839,6 +846,13 @@ app.post('/api/kv', async (req, res) => {
       safeValue.campaign=quizOriginCampaign(safeValue.campaign);
       safeValue.landingPage=safeValue.campaign?.last?.landedOn||safeValue.campaign?.first?.landedOn||'';
     }
+    // Older open tabs may still submit the account lead after server-side capture.
+    if(!sess&&!quiz&&key.startsWith('lead:')&&['account-signup','saved-list'].includes(safeValue.source)&&/^client_[0-9]{6,30}$/.test(String(safeValue.clientId||''))){
+      const {data:canonical,error:lookupError}=await supabase.from(KV_TABLE).select('value').eq('key','lead:'+accountSignupLeadId(safeValue.clientId)).maybeSingle();
+      if(lookupError)return res.status(503).json({error:'Could not verify contact.'});
+      if(canonical?.value?.clientId===safeValue.clientId&&String(canonical.value.email||'').trim().toLowerCase()===String(safeValue.email||'').trim().toLowerCase())return res.json({ok:true});
+    }
+    if((!sess||quiz)&&key.startsWith('lead:'))safeValue=await routeNewWebsiteLead(safeValue);
     if (quiz) safeValue._quizReceipt = crypto.createHash('sha256').update(quizSubmission).digest('hex');
     const row = { key, value:safeValue, updated_at: new Date().toISOString() };
     // A public form (including a quiz submitted in a staff browser) never overwrites a lead.
@@ -5017,6 +5031,23 @@ const clientBrowsing=clientBrowsingModule.make({
   }catch{return {listings,lookupState:'unavailable'};}
  }
 });
+function accountSignupLeadId(id){return 'lead_signup_'+crypto.createHash('sha256').update(String(id)).digest('hex').slice(0,32);}
+async function captureSignupLead(id,name,email,registration,body){
+  const source=body?.intakeSource==='saved-list'?'saved-list':'account-signup';
+  const now=new Date().toISOString(),campaign=quizOriginCampaign(body?.campaign),ref=await agentBySlugFull(String(body?.referralSlug||'').slice(0,100));
+  const lead=await routeNewWebsiteLead({
+    id:accountSignupLeadId(id),clientId:id,name:String(name).slice(0,160),email,
+    accountPhone:registration.phone,phone:registration.choice==='yes'?registration.phone:'',
+    callbackRequest:{choice:registration.choice,...(registration.choice==='unanswered'?{}:{at:now})},
+    message:(source==='saved-list'?'Created an account to keep a list of homes.':'Created a free account to browse listings.')+(registration.choice==='yes'?' Requested an agent callback.':''),
+    source,mlsKey:'',listingLabel:'',stage:'New',notes:'',createdAt:now,campaign,
+    landingPage:campaign?.last?.landedOn||campaign?.first?.landedOn||'',
+    ...(ref?{referredById:ref.id,referredBy:ref.name,assignedAgentId:ref.id}:{})
+  });
+  const {error}=await supabase.from(KV_TABLE).insert({key:'lead:'+lead.id,value:lead,updated_at:now});
+  if(error)throw Error('Account lead capture failed.');
+  return lead.id;
+}
 app.post('/api/client/signup', async (req, res) => {
   if (!requireSupabase(res)) return;
   const { name, email, password } = req.body || {};
@@ -5039,7 +5070,9 @@ app.post('/api/client/signup', async (req, res) => {
     if(registration.share)try{shareViewed=(await clientBrowsing.preference(id,normalizedEmail,true,registration.historyNotice)).enabled;}catch{}
 
     try{const c=cleanCampaign(req.body?.campaign),tag=[c?.first,c?.last].find(x=>growthTag(x?.utm_campaign));if(tag){const day=pvToday(),bucket=PV_BUFFER[day]||(PV_BUFFER[day]={paths:{},refs:{},agents:{},total:0});bucket.registrations=bucket.registrations||Object.create(null);const src=growthChannel(tag.utm_source);bucket.registrations[src]=(bucket.registrations[src]||0)+1;const ck=src+':'+tag.utm_campaign;bucket.registrationCampaigns=bucket.registrationCampaigns||Object.create(null);if(src!=='unknown'&&(Object.keys(bucket.registrationCampaigns).length<100||Object.hasOwn(bucket.registrationCampaigns,ck)))bucket.registrationCampaigns[ck]=(bucket.registrationCampaigns[ck]||0)+1;}}catch{}
-    res.json({ ok: true, token, client: { id, name, email: normalizedEmail, favorites: [], savedSearches: [], shareViewed } });
+    let intakeLeadId=null;
+    try{intakeLeadId=await captureSignupLead(id,name,normalizedEmail,registration,req.body);}catch(e){console.warn('[signup] CRM capture not confirmed; browser fallback available.');}
+    res.json({ ok: true, token, intakeLeadId, client: { id, name, email: normalizedEmail, favorites: [], savedSearches: [], shareViewed } });
 
     // Separate, double-confirmed marketing permission. No checkbox, no request.
     if(req.body?.discoveryNotice==='buyer-seller-email-v1')discoveryEnrollment.request(id,normalizedEmail,req.body.discoveryNotice).catch(()=>console.warn('[discovery] confirmation not sent; no campaign started.'));
@@ -8145,6 +8178,12 @@ function campaignLabel(c) {
   const bits = [];
   if (f.utm_source) bits.push(f.utm_source);
   if (f.utm_campaign) bits.push(f.utm_campaign);
+  for(const t of [c?.last,f]){
+    if(!/^bamacoast_growth_spotlight_\d{4}-\d{2}-\d{2}$/.test(String(t?.utm_campaign||'')))continue;
+    const m=/^community-([a-z0-9-]{1,50})$/.exec(String(t?.utm_content||''));
+    const spot=m&&require('./public/community-spotlight').get(m[1]);
+    if(spot){bits.push('Community Spotlight: '+spot.name);break;}
+  }
   if (!bits.length && f.gclid) bits.push('Google Ads');
   if (!bits.length && f.fbclid) bits.push('Facebook');
   if (!bits.length && f.referrer) {
@@ -9270,7 +9309,7 @@ function speedToLeadHtml(b, origin) {
 
   /* ⚠ The claim link is the whole point of this email on a phone: one tap, no
      sign-in, no CRM. The token in the URL is the authorisation. */
-  const claimUrl = b.id ? `${origin}/claim/${encodeURIComponent(b.id)}/${claimToken(b.id)}` : '';
+  const claimUrl = require('./lead-routing').claimRequired(b) ? `${origin}/claim/${encodeURIComponent(b.id)}/${claimToken(b.id)}` : '';
 
   const btn = (href, label, bg, fg) =>
     `<a href="${href}" style="display:inline-block;background:${bg};color:${fg};
@@ -9432,6 +9471,9 @@ border-radius:4px;font-weight:700;font-size:15px}</style></head><body><div class
   if (!lead) return page('That lead is no longer there', '<p>It may have been removed.</p>', '#8A2C22');
 
   const origin = `${req.protocol}://${req.get('host')}`;
+  if(lead.assignedAgentId&&lead.autoAssignedTo===lead.assignedAgentId){
+    return page('Already assigned to you','<p>No claim is needed. Open the CRM to review this contact and their preferences.</p><a href="/#crm">Open the CRM</a>','#171F63');
+  }
   if (lead.claimedBy) {
     /* ⚠ Says WHO has it. "Already claimed" with no name just leaves the person
        wondering, and they will ask anyway. */
@@ -11560,7 +11602,10 @@ app.post('/api/notify-lead', async (req, res) => {
     console.error('[lead notification] FAILED — no destination address. Set NOTIFY_EMAIL, or make sure a broker exists in the agents table.');
     return res.status(500).json({ error: 'No notification address configured.' });
   }
-  const { name, email, phone, message, source, listingLabel, campaign } = req.body || {};
+  // The persisted record, not browser routing fields, determines ownership and claims.
+  const storedLead=await getSetting('lead:'+String((req.body||{}).id||''));
+  if(!storedLead)return res.status(404).json({error:'Saved contact not found.'});
+  const { name, email, phone, message, source, listingLabel, campaign } = storedLead;
   // where they came from belongs in the alert - it is the first thing worth knowing
   const camp = campaignLabel(cleanCampaign(campaign));
 
@@ -11608,10 +11653,10 @@ app.post('/api/notify-lead', async (req, res) => {
         `Email: ${email || ''}`,
         `Phone: ${phone || ''}`,
         `Source: ${source || ''}`,
-        (req.body || {}).id
+        require('./lead-routing').claimRequired(storedLead)
           ? `Claim it: ${req.protocol}://${req.get('host')}/claim/`
-            + encodeURIComponent(req.body.id) + '/' + claimToken(req.body.id)
-          : '',
+            + encodeURIComponent(storedLead.id) + '/' + claimToken(storedLead.id)
+          : `Open contact in the CRM: ${PUBLIC_ORIGIN}/#crm`,
         camp ? `Came from: ${camp}` : null,
         listingLabel ? `Listing: ${listingLabel}` : null,
         `Message: ${message || ''}`,
@@ -11621,7 +11666,7 @@ app.post('/api/notify-lead', async (req, res) => {
 
     // The assigned agent gets their own copy — a lead sitting only in the
     // broker's inbox is a lead nobody is calling.
-    const assignedId = (req.body || {}).assignedAgentId;
+    const assignedId = storedLead.assignedAgentId;
     if (assignedId) {
       try {
         const { data: ag } = await supabase.from('agents')
@@ -11636,7 +11681,7 @@ app.post('/api/notify-lead', async (req, res) => {
                 await mailer.sendMail({
                   to: prof.smsAddress,
                   subject: 'New lead',
-                  text: speedToLeadSms(req.body || {}),
+                  text: speedToLeadSms(storedLead),
                 });
                 console.log(`[lead notification] text sent to ${prof.smsAddress}`);
               } catch (e) {
@@ -11646,14 +11691,14 @@ app.post('/api/notify-lead', async (req, res) => {
             /* ⚠ The subject line IS the notification on a lock screen, so the
                timeline belongs in it. "New lead: Dawn Whitfield" and "READY NOW
                — Dawn Whitfield" get opened at different speeds. */
-            const _stlU = URGENCY[((req.body || {}).quiz || {}).timeline];
+            const _stlU = URGENCY[(storedLead.quiz || {}).timeline];
             /* ⚠ The window opens when the notification goes out, not when the record
                was written — you cannot fail to answer something you were never told
                about. Stored on the lead so the sweep survives a restart. */
             try {
               const _lk = 'lead:' + (req.body || {}).id;
               const _l = await getSetting(_lk);
-              if (_l && !_l.claimedBy && !_l.claimDue) {
+              if (_l && _l.assignedAgentId===ag.id && require('./lead-routing').claimRequired(_l) && !_l.claimDue) {
                 _l.claimDue = claimDeadline(new Date());
                 _l.assignedAgentName = ag.name || '';
                 /* ⚠ Enrolment used to live HERE and it was wrong. This block sits four
@@ -11671,7 +11716,7 @@ app.post('/api/notify-lead', async (req, res) => {
               await mailer.sendMail({
                 to,
                 subject: (_stlU ? _stlU.label + ' — ' : 'New lead: ') + (name || 'Unknown'),
-                html: speedToLeadHtml(req.body || {}, `${req.protocol}://${req.get('host')}`),
+                html: speedToLeadHtml(storedLead, `${req.protocol}://${req.get('host')}`),
                 text: `${name || 'Someone'} just inquired through bamacoast.com.
 
 Name:  ${name || '(not provided)'}
@@ -15537,7 +15582,9 @@ app.post('/api/listing-inquiry', async (req, res) => {
     createdAt: new Date().toISOString(),
   };
 
-  const saved = await setSetting('lead:' + lead.id, lead);
+  let routed;
+  try{routed=await routeNewWebsiteLead(lead);}catch{return fail('We could not record that just now. Please call '+BROKERAGE_PHONE+'.',503);}
+  const saved = await setSetting('lead:' + lead.id, routed);
   if (!saved) {
     console.error('[inquiry] LEAD NOT SAVED', lead.email || lead.phone, listingLabel);
     /* ⚠ Never tell someone their message was sent when it was not. */
@@ -16870,7 +16917,9 @@ app.post('/api/program/remind', async (req, res) => {
     consentAt: new Date().toISOString(),
     assignedAgentId: '',
   };
-  const ok = await setSetting('lead:' + id, lead);
+  let routed;
+  try{routed=await routeNewWebsiteLead(lead);}catch{return res.status(503).json({error:'That did not save. Please try again.'});}
+  const ok = await setSetting('lead:' + id, routed);
   if (ok === false) {
     console.error('[program] reminder did not save for', email);
     return res.status(500).json({ error: 'That did not save. Please try again.' });

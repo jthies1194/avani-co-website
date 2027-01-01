@@ -11,13 +11,13 @@ assert.equal(vm.runInContext("quizOriginTouch({referrer:'https://l.instagram.com
 assert.equal(vm.runInContext("quizOriginTouch({referrer:'https://facebook.com/',fbclid:'private',landedOn:'/?fbclid=private'}).utm_source",ctx),'facebook');
 assert.equal(vm.runInContext("quizOriginCampaign(null)",ctx),null);
 assert.equal(vm.runInContext("quizOriginTouch({utm_source:'direct',landedOn:'/claim/abc'}).landedOn",ctx),'');
-const render=html.slice(html.indexOf('function quizContactOriginHtml(l)'),html.indexOf('function crmNoteEditorHtml(l)'));
+const render=html.slice(html.indexOf('function communityOriginLabel(t)'),html.indexOf('function crmNoteEditorHtml(l)'));
 ctx.escapeHtml=String;vm.runInContext(render,ctx);
 assert.match(vm.runInContext("quizContactOriginHtml({type:'buyer',quiz:{representation:'working'},campaign:{first:{referrer:'https://facebook.com/',fbclid:'private',landedOn:'/?fbclid=private'}}})",ctx),/First touch: Facebook/);
 assert.match(vm.runInContext("quizContactOriginHtml({type:'buyer'})",ctx),/First touch: Unknown/);
 assert.match(vm.runInContext("quizContactOriginHtml({type:'buyer',quiz:{representation:'working'}})",ctx),/Review required/);
 const routes={},record={id:'fixture',name:'Fixture',email:'buyer@example.invalid',type:'buyer',source:'quiz-buyer',quiz:{representation:'working'}},sent=[],writes=[];
-const sctx=vm.createContext({URL,Date,console:{log(){},warn(){},error(){}},app:{post:(path,fn)=>routes[path]=fn},mailer:{sendMail:async m=>sent.push(m)},resolveNotifyAddress:async()=> 'broker@example.invalid',getSetting:async()=>record,setSetting:async(k,v)=>writes.push(v),claimToken:()=> 'fixture',clientRelationships:{permitted(){throw Error('held lead must not reach due rules')} }});
+const sctx=vm.createContext({require,URL,Date,PUBLIC_ORIGIN:'https://example.invalid',console:{log(){},warn(){},error(){}},app:{post:(path,fn)=>routes[path]=fn},mailer:{sendMail:async m=>sent.push(m)},resolveNotifyAddress:async()=> 'broker@example.invalid',getSetting:async()=>record,setSetting:async(k,v)=>writes.push(v),claimToken:()=> 'fixture',clientRelationships:{permitted(){throw Error('held lead must not reach due rules')} }});
 vm.runInContext(ser.slice(ser.indexOf('/* Quiz origin deliberately'),ser.indexOf('/* A campaign in words'))+'\n'+ser.slice(ser.indexOf('function campaignLabel'),ser.indexOf('}',ser.indexOf("return bits.join(",ser.indexOf('function campaignLabel')))+1)+'\n'+ser.slice(ser.indexOf('async function pickSequenceFor(lead)'),ser.indexOf('async function dripSweep()'))+'\n'+ser.slice(ser.indexOf('function dripDue(lead'),ser.indexOf('/* One place that decides whether a step needs a phone'))+'\n'+ser.slice(ser.indexOf("app.post('/api/notify-lead'"),ser.indexOf("app.post('/api/notify-assignment'")),sctx);
 (async()=>{
  assert.equal(await vm.runInContext("pickSequenceFor({quiz:{representation:'working'}})",sctx),null);

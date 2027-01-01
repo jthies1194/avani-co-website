@@ -10,11 +10,12 @@ function table(name){
  return {
   insert:async row=>{if(failInsert)return {error:{code:'503'}};if(records.has(row.key))return {error:{code:'23505'}};records.set(row.key,structuredClone(row.value));saves++;return {error:null}},
   upsert:async row=>{upserts++;records.set(row.key,structuredClone(row.value));return {error:null}},
-  select:()=>({eq:(_,key)=>({maybeSingle:async()=>({data:records.has(key)?{value:records.get(key)}:null,error:null})}),order:async()=>({data:agents,error:null})})
+  select:()=>({then:resolve=>resolve({data:agents,error:null}),eq:(_,key)=>({maybeSingle:async()=>({data:records.has(key)?{value:records.get(key)}:null,error:null})}),order:async()=>({data:agents,error:null})})
  };
 }
-const sctx=vm.createContext({app:{post:(path,cb)=>routes[path]=cb},crypto,Buffer,URL,console:{log(){},error(){},warn(){}},Date,requireSupabase:()=>true,getSession:async()=>session,protectedKvKey:()=>false,publicWriteAllowed:k=>String(k).startsWith('lead:'),adminBlocked:()=>false,isStaff:()=>true,keyAllowedForAgent:()=>true,supabase:{from:table},KV_TABLE:'kv_store',quizRateOk:()=>true,slugify:s=>String(s).toLowerCase(),searchLabel:()=> '5+ bedrooms under $400K',searchToken:id=>'token-'+id,mustSet:async(res,key,val)=>{if(failAlert){res.status(500).json({error:'stub error'});return false;}records.set(key,structuredClone(val));if(key.startsWith('savedSearch:'))searchSaves++;return true;},mailer:{sendMail:async()=>{notices++;}},});
+const sctx=vm.createContext({require,app:{post:(path,cb)=>routes[path]=cb},crypto,Buffer,URL,console:{log(){},error(){},warn(){}},Date,requireSupabase:()=>true,getSession:async()=>session,protectedKvKey:()=>false,publicWriteAllowed:k=>String(k).startsWith('lead:'),adminBlocked:()=>false,isStaff:()=>true,keyAllowedForAgent:()=>true,supabase:{from:table},KV_TABLE:'kv_store',quizRateOk:()=>true,slugify:s=>String(s).toLowerCase(),searchLabel:()=> '5+ bedrooms under $400K',searchToken:id=>'token-'+id,mustSet:async(res,key,val)=>{if(failAlert){res.status(500).json({error:'stub error'});return false;}records.set(key,structuredClone(val));if(key.startsWith('savedSearch:'))searchSaves++;return true;},mailer:{sendMail:async()=>{notices++;}},});
 vm.runInContext(helper,sctx);
+vm.runInContext(server.slice(server.indexOf('async function routeNewWebsiteLead('),server.indexOf("app.post('/api/kv'")),sctx);
 for(const [route,next] of [['/api/kv','// DELETE a key'],['/api/alert-signup',"app.get('/api/search/mine'"]]){
  const a=server.indexOf("app.post('"+route+"'"),b=server.indexOf(next,a);
  assert(a>=0&&b>a);vm.runInContext(server.slice(a,b),sctx);

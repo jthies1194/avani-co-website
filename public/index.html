@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v521">
+<meta name="build" content="index-v522">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -5805,7 +5805,7 @@ async function slAccount(ev){
   try{
     const r = await fetch(making ? '/api/client/signup' : '/api/client/login', {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify(making ? { name: name.trim(), email, password, phone:callback.phone, callback:callback.choice, historyNotice:callback.historyNotice,discoveryNotice:callback.discoveryNotice, campaign:typeof getCampaign==='function'?getCampaign():null } : { email, password }) });
+      body: JSON.stringify(making ? { name: name.trim(), email, password, phone:callback.phone, callback:callback.choice, historyNotice:callback.historyNotice,discoveryNotice:callback.discoveryNotice, intakeSource:'saved-list', referralSlug:(typeof getAgentReferral==='function'?getAgentReferral()?.slug||'':'')||(typeof bcInitialAgentSlug==='string'?bcInitialAgentSlug:''), campaign:typeof getCampaign==='function'?getCampaign():null } : { email, password }) });
     const j = await r.json();
     if(!r.ok) throw new Error(j.error || (making ? "Couldn't create the account." : "Couldn't sign in."));
     currentClient = j.client;
@@ -5814,7 +5814,7 @@ async function slAccount(ev){
     updateClientLoginLabel();
     /* ⚠ A new account made from a list of five homes is a buyer, not a browser.
        It belongs in the CRM as a lead the moment it exists. */
-    let intakeSaved=true;if(making){try{intakeSaved=await slNoteLead(name.trim(),email,callback);}catch(e){intakeSaved=false;}}
+    let intakeSaved=true;if(making){if(j.intakeLeadId)sendLeadNotification({id:j.intakeLeadId});else try{intakeSaved=await slNoteLead(name.trim(),email,callback);}catch(e){intakeSaved=false;}}
     await slKeepFavorites(true);
     closeSaveList();
     const first = String(currentClient.name || name || '').trim().split(/\s+/)[0] || 'there';
@@ -6480,7 +6480,7 @@ const email = document.getElementById('su-email').value.trim();
 const password = document.getElementById('su-password').value;
 const callback=accountCallback('su');if(!callbackPhoneValid(callback.phone)){showToast('Enter a valid phone number to create your account.');return;}
 try{
-const res = await fetch('/api/client/signup', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name,email,password,phone:callback.phone,callback:callback.choice,historyNotice:callback.historyNotice,discoveryNotice:callback.discoveryNotice,campaign:typeof getCampaign==='function'?getCampaign():null})});
+const res = await fetch('/api/client/signup', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name,email,password,phone:callback.phone,callback:callback.choice,historyNotice:callback.historyNotice,discoveryNotice:callback.discoveryNotice,intakeSource:'account-signup',referralSlug:(typeof getAgentReferral==='function'?getAgentReferral()?.slug||'':'')||(typeof bcInitialAgentSlug==='string'?bcInitialAgentSlug:''),campaign:typeof getCampaign==='function'?getCampaign():null})});
 const data = await res.json();
 if(!res.ok){ showToast(data.error || "Couldn't create account."); return; }
 currentClient = data.client;
@@ -6494,11 +6494,12 @@ source: 'account-signup', mlsKey: '', listingLabel: '', stage: 'New', notes: '',
 clientId: currentClient.id,
 createdAt: new Date().toISOString(),
 };
+if(!data.intakeLeadId){
 try{lead.assignedAgentId = lead.assignedAgentId || await defaultAssigneeId();}catch(e){}
 {const _r = (typeof getAgentReferral === 'function') ? getAgentReferral() : null;
- if(_r && _r.id){ lead.referredBy = _r.name; lead.referredById = _r.id; }}
-const intakeSaved=await storeSet('lead:'+lead.id, stampLead(lead));
-if(intakeSaved)sendLeadNotification(lead);
+ if(_r && _r.id){ lead.referredBy = _r.name; lead.referredById = _r.id; }}}
+const intakeSaved=data.intakeLeadId?true:await storeSet('lead:'+lead.id, stampLead(lead));
+if(intakeSaved)sendLeadNotification(data.intakeLeadId?{id:data.intakeLeadId}:lead);
 const callChoice=document.getElementById('su-call-choice'),callPhone=document.getElementById('su-call-phone');if(callChoice)callChoice.value='';if(callPhone)callPhone.value='';const marketingConsent=document.getElementById('su-marketing-consent');if(marketingConsent)marketingConsent.checked=false;accountCallbackChanged('su');
 closeAccountGate();
 showToast(!intakeSaved&&callback.choice==='yes'?'Account created, but we could not confirm your callback request. Call 251-229-3216 to discuss your options.':`Welcome, ${name.split(' ')[0]}! Browse and save as many homes as you'd like.`);
@@ -6880,7 +6881,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v521';
+window.BUILD = 'index-v522';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -7578,9 +7579,15 @@ function crmCloseContactWorkspace(){
 }
 /* Direct contact details: explicit, notes-only persistence and read-only alert history. */
 
+function communityOriginLabel(t){
+ const key=String(t?.utm_content||'').replace(/^community-/,'');
+ if(!String(t?.utm_content||'').startsWith('community-')||!/^bamacoast_growth_spotlight_\d{4}-\d{2}-\d{2}$/.test(String(t?.utm_campaign||'')))return '';
+ const names={'craft-farms':'Craft Farms','ono-north':'Ono North','lakeview-estates':'Lake View Estates','timbercreek':'TimberCreek','stonebridge':'Stonebridge','steelwood':'Steelwood','amberley':'Amberley','north-hills-at-fairhope':'North Hills at Fairhope'};
+ return Object.hasOwn(names,key)?names[key]:'';
+}
 function quizContactOriginHtml(l){
  const c=quizOriginCampaign(l.campaign),rep=quizRepresentation(l);
- const origin=t=>{if(!t)return 'Unknown';const k=t.utm_source;return (k==='direct'?'Direct / no referrer available':k==='unknown'?'Unknown':k.charAt(0).toUpperCase()+k.slice(1))+(t.utm_campaign?' · '+t.utm_campaign:'')+(t.utm_content?' · '+t.utm_content:'')+(t.landedOn?' · '+t.landedOn:'');};
+ const origin=t=>{if(!t)return 'Unknown';const k=t.utm_source;return (k==='direct'?'Direct / no referrer available':k==='unknown'?'Unknown':k.charAt(0).toUpperCase()+k.slice(1))+(t.utm_campaign?' · '+t.utm_campaign:'')+(t.utm_content?' · '+(communityOriginLabel(t)?'Community Spotlight: '+communityOriginLabel(t):t.utm_content):'')+(t.landedOn?' · '+t.landedOn:'');};
  const label={'working':'Working with another agent','not-working':'Not currently working with an agent','unsure':'Unsure','prefer-not':'Prefer not to answer','unknown':'Not recorded'}[rep];
  const hold=quizRepresentationHold(l);
  return '<div class="lt-facts" style="margin:7px 0"><b>Lead origin</b><br>First touch: '+escapeHtml(origin(c?.first))+'<br>Last recorded touch: '+escapeHtml(origin(c?.last))+'</div>'+
@@ -32748,8 +32755,9 @@ function ltTileSummary(l,searches=[]){
  const source=origin?.first?.utm_source;
  const intake={'quiz-buyer':'Buyer quiz','quiz-seller':'Seller quiz','coast-compass':'Coast Compass','website-account':'Website account','client-signup':'Website account','direct website':'Website','office website':'Website',dotloop:'Dotloop',alerts:'Listing inquiry',listing:'Listing inquiry',manual:'Manual entry','cash-offer':'Cash offer','open-house':'Open house'}[String(l.source||'').toLowerCase()]||text(l.source)||'Source unknown';
  const knownSources={facebook:'Facebook',instagram:'Instagram',tiktok:'TikTok',youtube:'YouTube',pinterest:'Pinterest',google:'Google',bing:'Bing',chatgpt:'ChatGPT','google-business':'Google Business',newsletter:'Newsletter'};
- const sourceLabel=knownSources[source]||intake;
- const route=sourceLabel===intake?'':intake;
+ const spotlight=typeof communityOriginLabel==='function'?(communityOriginLabel(origin?.last)||communityOriginLabel(origin?.first)):'';
+ const sourceLabel=(knownSources[source]||intake)+(spotlight?' · '+spotlight:'');
+ const route=spotlight?'Community Spotlight: '+spotlight:sourceLabel===intake?'':intake;
  let alert='';
  if(l.doNotContact)alert='Do not contact';else if(l.unsubscribed)alert='Email unsubscribed';
  else if(searches.length>1)alert=searches.length+' saved searches · open to review';

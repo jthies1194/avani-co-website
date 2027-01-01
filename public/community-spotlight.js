@@ -16,7 +16,7 @@ const rows=Object.freeze([
  {id:'amberley',name:'Amberley',town:'Robertsdale',feature:'The builder describes brick homes and publishes floor-plan information for its residential community.',source:'https://www.adamshomes.com/communities/alabama/baldwin-county/amberley',amenity:'Robertsdale’s Garrett Park, municipal sports facilities and walking trail.',amenitySource:'https://www.robertsdale.org/parks-and-recreation',area:'/homes/robertsdale'}
 ].map(x=>Object.freeze({...x,path:'/discover/community-'+x.id})));
 const policy='Explore and compare any available community. Verify property availability and current terms, amenity access, hours, fees, association rules and routes independently. Club access or membership is not included unless confirmed for the property.';
-const previewGuide='Show dated, authentic and permission-cleared architecture, property features and nearby amenities. Confirm current public or membership-based access, any stated distances, fees and hours. No resident demographics, audience exclusion, safety or school-quality claims, desirability rankings or protected-class preferences. Do not imply a specific home comes with membership, or that a model photo depicts an available property. Keep all housing options open. Required broker and Equal Housing Opportunity footer. Broker checks facts, photo rights and preview before any publication.';
+const previewGuide='Show dated, authentic and permission-cleared architecture, property features and nearby amenities. Include nearby groceries, shopping centers, pharmacy and everyday errands, with actual addresses and live directions from a named nearby origin. Confirm current public or membership-based access, any stated distances, fees and hours. No resident demographics, audience exclusion, safety or school-quality claims, desirability rankings or protected-class preferences. Do not imply a specific home comes with membership, or that a model photo depicts an available property. Keep all housing options open. Required broker and Equal Housing Opportunity footer. Broker checks facts, photo rights and preview before any publication.';
 const centralDay=(now=new Date())=>{const d=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now).map(x=>[x.type,x.value]));return d.year+'-'+d.month+'-'+d.day;};
 function week(day=centralDay()){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return null;
@@ -30,7 +30,7 @@ function weekly(day=centralDay()){
 }
 function body(r){return r.feature+' Around '+r.town+': '+r.amenity;}
 function link(r,channel,day){
- const u=new URL(r.path,ORIGIN);u.searchParams.set('utm_source',channel);u.searchParams.set('utm_medium','organic_social');u.searchParams.set('utm_campaign','bamacoast_growth_spotlight_'+day);return u.href;
+ const u=new URL(r.path,ORIGIN);u.searchParams.set('utm_source',channel);u.searchParams.set('utm_medium','organic_social');u.searchParams.set('utm_content','community-'+r.id);u.searchParams.set('utm_campaign','bamacoast_growth_spotlight_'+day);return u.href;
 }
 function caption(r,channel,day,brokerage='Avani & Co Real Estate | Southern Sands',phone='251-229-3216'){
  const cta=channel==='instagram'?'Explore BamaCoast.com and browse all communities.': 'View the community guide and explore other areas: '+link(r,channel,day);
