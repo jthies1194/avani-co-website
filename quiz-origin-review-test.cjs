@@ -1,7 +1,7 @@
 'use strict';
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
 const html=fs.readFileSync('public/index.html','utf8'),ser=fs.readFileSync('server.js','utf8');
-const block=html.slice(html.indexOf('/* Quiz origin deliberately'),html.indexOf('/* One place that decides which number'));
+const block=html.slice(html.indexOf('/* Quiz origin deliberately'),html.indexOf('/* Public contact branding is contextual'));
 const loc={hostname:'bamacoast.com',pathname:'/',search:'?utm_source=facebook&utm_medium=organic_social&utm_campaign=bamacoast_growth_2026-12-30&fbclid=private'};
 const unavailable={getItem(){throw Error('storage unavailable')},setItem(){throw Error('storage unavailable')}};
 const ctx=vm.createContext({URL,URLSearchParams,Date,location:loc,document:{referrer:'https://facebook.com/private?token=avoid'},localStorage:unavailable});
