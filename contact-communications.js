@@ -1,5 +1,5 @@
 'use strict';
-const crypto=require('node:crypto');
+const crypto=require('node:crypto'),messageBody=require('./contact-message-body');
 const sha=x=>crypto.createHash('sha256').update(String(x)).digest('hex');
 const mail=x=>String(x||'').trim().toLowerCase();
 const validMail=x=>/^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/.test(mail(x));
@@ -7,6 +7,7 @@ const validId=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,150}$/.test(x);
 const providerId=x=>typeof x==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(x)&&x!=='00000000-0000-0000-0000-000000000000';
 const date=x=>typeof x==='string'&&Number.isFinite(Date.parse(x))?new Date(x).toISOString():null;
 const keyOf=x=>sha(mail(x));
+const bodyKey=(recipientHash,id)=>'contactMailBody:'+recipientHash+':'+id;
 const kinds={
  'listing-alert':'Listing alerts','manual-listings':'Selected homes','follow-up':'Follow-up email','broadcast':'Article or marketing email',
  'welcome':'Welcome email','market-letter':'Market update','newsletter':'Weekly newsletter','newsletter-confirm':'Newsletter permission confirmation',
@@ -28,26 +29,36 @@ function makeEvent(meta,to,subject,now=new Date().toISOString()){
 }
 // Capture before provider request. If the ledger cannot be reserved, do not send
 // an untracked customer communication. Never retry a provider call here.
-async function begin(meta,to,subject,db){
+async function begin(meta,to,subject,db,message){
  if(!meta)return [];
  const targets=[...new Set((Array.isArray(to)?to:[to]).map(mail))],records=[];
+ // Multi-recipient mail may contain another person's details. Leave its body unrecorded.
+ const preview=targets.length===1?messageBody.snapshot(meta.kind,message):null;
  if(!targets.length||targets.some(t=>!validMail(t)))throw Error('Contact email tracking could not verify recipient.');
  try{
-  for(const t of targets){const r=makeEvent(meta,t,subject);if(!r||!await db.insert(r.key,r.value))throw Error('Contact email ledger reservation failed.');records.push(r);}
+  for(const t of targets){const r=makeEvent(meta,t,subject);if(!r||!await db.insert(r.key,r.value))throw Error('Contact email ledger reservation failed.');records.push({...r,preview});}
   return records;
  }catch(e){for(const r of records)try{await db.write(r.key,{...r.value,state:'not-sent',at:new Date().toISOString()});}catch{}throw e;}
 }
 async function finish(records,response,outcome,db){
  const id=providerId(response?.id)&&!response?.error?response.id:null;
  const state=outcome==='success'?(id?'accepted':'needs-review'):outcome==='rejected'?'rejected':'needs-review';
- for(const r of records||[]){try{if(!await db.write(r.key,{...r.value,state,at:new Date().toISOString(),providerEmailId:id}))console.warn('[contact communications] receipt pending verification');}catch{console.warn('[contact communications] receipt pending verification');}}
+ for(const r of records||[]){
+ let bodySaved=false;
+ // Write the private, redacted copy only when acceptance was confirmed.
+ // A recording failure must never resend a message or change its provider outcome.
+ if(state==='accepted'&&r.preview){try{
+  bodySaved=!!await db.write(bodyKey(r.value.recipientHash,r.value.id),{id:r.value.id,recipientHash:r.value.recipientHash,leadId:r.value.leadId,kind:r.value.kind,providerEmailId:id,body:r.preview});
+ }catch{}}
+ try{if(!await db.write(r.key,{...r.value,state,at:new Date().toISOString(),providerEmailId:id,bodySaved}))console.warn('[contact communications] receipt pending verification');}catch{console.warn('[contact communications] receipt pending verification');}
+ }
 }
 function visible(record,lead,unique){
  const r=record?.value||record;
  return !!r&&r.recipientHash===keyOf(lead.email)&&(r.leadId?r.leadId===lead.id:unique);
 }
 function shape(r){
- return {id:r.id,kind:r.kind,subject:safeText(r.subject),summary:safeText(r.summary,250),at:date(r.at),state:['accepted','attempted','rejected','not-sent','needs-review'].includes(r.state)?r.state:'needs-review',providerEmailId:providerId(r.providerEmailId)?r.providerEmailId:null,dispatchRef:r.dispatchRef||null,templateId:r.templateId||null,items:items(r.items),source:'ledger'};
+ return {id:r.id,kind:r.kind,subject:safeText(r.subject),summary:safeText(r.summary,250),at:date(r.at),state:['accepted','attempted','rejected','not-sent','needs-review'].includes(r.state)?r.state:'needs-review',providerEmailId:providerId(r.providerEmailId)?r.providerEmailId:null,dispatchRef:r.dispatchRef||null,templateId:r.templateId||null,items:items(r.items),bodySaved:r.state==='accepted'&&r.bodySaved===true,linkedLead:!!r.leadId,source:'ledger'};
 }
 function build(lead,ledger,searches,claims,newsletter=[],unique=true){
  const events=[],ids=new Set(),provider=new Set(),refs=new Set(),itemSeen=new Set(),dropSeen=new Set(),nearSeen=new Set();
@@ -76,6 +87,6 @@ function build(lead,ledger,searches,claims,newsletter=[],unique=true){
   if(!k)continue;const x={id:'event-'+sha(JSON.stringify([h.k,h.at,h.note])),kind:k,subject:k==='interaction'?safeText(h.k):kinds[k],summary:'Legacy CRM event; exact message or provider receipt not retained.',at:date(h.at),state:k==='interaction'?'manual-log':'recorded',source:'historical'};if(!prior({...x,subject:null}))add(x);
  }
  if(lead.welcomedAt&&!events.some(e=>e.kind==='welcome'))add({id:'welcome-'+sha(lead.id),kind:'welcome',subject:'Welcome email',at:date(lead.welcomedAt),state:'recorded',source:'historical'});
- return events.sort((a,b)=>String(b.at||'').localeCompare(String(a.at||''))||String(a.id).localeCompare(String(b.id)));
+ return events.map(e=>({...e,canViewBody:e.state==='accepted'&&messageBody.eligible(e.kind)&&!!(e.bodySaved||e.providerEmailId)})).sort((a,b)=>String(b.at||'').localeCompare(String(a.at||''))||String(a.id).localeCompare(String(b.id)));
 }
-module.exports={kinds,keyOf,sha,safeText,items,validId,providerId,makeEvent,begin,finish,visible,build};
+module.exports={kinds,keyOf,bodyKey,sha,safeText,items,validId,providerId,makeEvent,begin,finish,visible,build};

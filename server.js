@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v309';
+const SERVER_VERSION = 'v310';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -592,7 +592,7 @@ function publicReadAllowed(key) {
 }
 
 function protectedKvKey(key) {
-  return /^(session|clientSession|clientReset|agentHR|trackerTok|ohTok|ssTok|doc|dripDispatch|prospectPrefs|growthSub|growthDispatch|growthControl|growthGuide|contactMail|contactProfile|contactSnooze|contactDuplicateArchive|coastCompass):/i.test(String(key || ''));
+  return /^(session|clientSession|clientReset|agentHR|trackerTok|ohTok|ssTok|doc|dripDispatch|prospectPrefs|growthSub|growthDispatch|growthControl|growthGuide|contactMail|contactMailBody|contactProfile|contactSnooze|contactDuplicateArchive|coastCompass):/i.test(String(key || ''));
 }
 function adminBlocked(key) {
   const k = String(key || '');
@@ -4930,12 +4930,12 @@ app.get('/api/listing-photo', async (req, res) => {
 // platform blocks outbound SMTP entirely (ports 465 and 587 both refused
 // the connection). Resend sends over regular HTTPS instead, which works
 // fine here — same as our Supabase and Anthropic API calls.
-const contactCommunications=require('./contact-communications');
+const contactCommunications=require('./contact-communications'),contactMessageBody=require('./contact-message-body');
 const contactMailDb={
  insert:async(key,value)=>{if(!supabase)return false;const {error}=await supabase.from(KV_TABLE).insert({key,value,updated_at:new Date().toISOString()});return !error;},
  write:async(key,value)=>setSetting(key,value)
 };
-async function contactMailBegin(meta,to,subject){return contactCommunications.begin(meta,to,subject,contactMailDb);}
+async function contactMailBegin(meta,to,subject,message){return contactCommunications.begin(meta,to,subject,contactMailDb,message);}
 async function contactMailFinish(records,result,outcome){return contactCommunications.finish(records,result,outcome,contactMailDb);}
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
 const RESEND_FROM = `${BROKERAGE_NAME} <notify@mail.bamacoast.com>`;
@@ -4954,7 +4954,7 @@ if (RESEND_API_KEY) {
       // Optional for new saved-search dispatches only. Existing callers retain
       // their existing request; old ambiguous claims are never retried.
       if(idempotencyKey!==undefined&&!(typeof idempotencyKey==='string'&&/^growthDispatch:search-v2:[a-f0-9]{64}$/.test(idempotencyKey)))throw Error('Invalid listing-alert idempotency key.');
-      const track=communication?await contactMailBegin(communication,to,subject):[];
+      const track=communication?await contactMailBegin(communication,to,subject,{text,html}):[];
       let completed=false;try{
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
@@ -10790,11 +10790,8 @@ crmContactActions.install({app,requireSession,contact:crmContactRecord,searches:
 });
 
 
-app.get('/api/crm/lead/:id/communications',async(req,res)=>{
- const sess=await requireSession(req,res);if(!sess)return;
- if(!['broker','agent'].includes(sess.role))return res.status(403).json({error:'Not permitted.'});
- try{
-  const row=await crmContactRecord(sess,req.params.id);if(!row)return res.status(404).json({error:'Contact not available.'});
+async function crmCommunicationHistory(sess,id){
+  const row=await crmContactRecord(sess,id);if(!row)throw Object.assign(Error('Contact not available.'),{status:404});
   const lead=row.value,recipient=String(lead.email||'').trim().toLowerCase(),hash=contactCommunications.keyOf(recipient),ledger=[],claims=[],newsletter=[];
   // Explicitly-linked events are scoped to this lead; email-only historical events
   // are included only when the mailbox belongs to exactly one contact.
@@ -10809,10 +10806,59 @@ app.get('/api/crm/lead/:id/communications',async(req,res)=>{
    const {data,error}=await supabase.from(KV_TABLE).select('key,value').like('key','growthDispatch:newsletter:%:'+hash).order('key',{ascending:false}).range(0,99);
    if(error)throw Error('Newsletter receipt data unavailable.');newsletter.push(...(data||[]));
   }
-  const fresh=await crmContactRecord(sess,req.params.id);if(!fresh||String(fresh.value.email||'').trim().toLowerCase()!==recipient)return res.status(409).json({error:'Contact changed; refresh.'});
-  const events=contactCommunications.build(fresh.value,ledger,searches,claims,newsletter,unique);
-  res.set('Cache-Control','no-store');res.json({ok:true,events,partial:true,ledgerCapped:ledger.length>=2000,sharedEmail:!unique&&!!recipient,notice:'Historical CRM records are incomplete. Provider acceptance is not proof of inbox delivery. Calls, texts and external mail apps are only shown if explicitly logged.'});
- }catch(e){res.status(503).json({error:'Could not verify communications. Please retry; an unavailable history is not an empty history.'});}
+  const fresh=await crmContactRecord(sess,id);if(!fresh||String(fresh.value.email||'').trim().toLowerCase()!==recipient)throw Object.assign(Error('Contact changed; refresh.'),{status:409});
+  const events=contactCommunications.build(fresh.value,ledger,searches,claims,newsletter,unique).map(e=>({...e,canViewBody:e.canViewBody&&(unique||e.linkedLead===true)}));
+  return {recipient,unique,events,ledgerCapped:ledger.length>=2000};
+}
+app.get('/api/crm/lead/:id/communications',async(req,res)=>{
+ const sess=await requireSession(req,res);if(!sess)return;
+ res.set('Cache-Control','no-store');
+ if(!['broker','agent'].includes(sess.role))return res.status(403).json({error:'Not permitted.'});
+ try{
+  const {recipient,unique,events,ledgerCapped}=await crmCommunicationHistory(sess,req.params.id);
+  res.json({ok:true,events,partial:true,ledgerCapped,sharedEmail:!unique&&!!recipient,notice:'Historical CRM records are incomplete. Provider acceptance is not proof of inbox delivery. Calls, texts and external mail apps are only shown if explicitly logged.'});
+ }catch(e){res.status(e.status||503).json({error:e.status?e.message:'Could not verify communications. Please retry; an unavailable history is not an empty history.'});}
+});
+
+// Body access is lazy, tied to an exact event that the signed-in viewer may
+// already see. The browser never supplies a provider receipt or email address.
+const CRM_MAIL_BODY_READS=new Map();
+function crmMailBodyReadAllowed(sess,now=Date.now()){
+ const id=String(sess.agentId||'');if(!id)return false;
+ for(const [k,v] of CRM_MAIL_BODY_READS)if(now-v.at>=60000)CRM_MAIL_BODY_READS.delete(k);
+ let global=0;for(const v of CRM_MAIL_BODY_READS.values())global+=v.n;
+ const row=CRM_MAIL_BODY_READS.get(id)||{at:now,n:0};
+ if(row.n>=12||global>=30)return false;
+ CRM_MAIL_BODY_READS.set(id,{at:row.at,n:row.n+1});return true;
+}
+app.get('/api/crm/lead/:id/communications/:eventId/body',async(req,res)=>{
+ const sess=await requireSession(req,res);if(!sess)return;
+ res.set('Cache-Control','no-store');
+ if(!['broker','agent'].includes(sess.role))return res.status(403).json({error:'Not permitted.'});
+ if(!contactCommunications.validId(req.params.eventId))return res.status(404).json({error:'Message not available.'});
+ try{
+  const h=await crmCommunicationHistory(sess,req.params.id);
+  const e=h.events.find(x=>x.id===req.params.eventId);
+  if(!e||!e.canViewBody||e.state!=='accepted'||!h.recipient)return res.status(404).json({error:'Message not available.'});
+  let result=null;
+  if(e.bodySaved&&e.source==='ledger'){
+   const hash=contactCommunications.keyOf(h.recipient),v=await getSetting(contactCommunications.bodyKey(hash,e.id));
+   if(v?.id===e.id&&v.recipientHash===hash&&v.kind===e.kind&&v.providerEmailId===e.providerEmailId&&contactCommunications.visible(v,{id:req.params.id,email:h.recipient},h.unique)){
+    const body=contactMessageBody.verifySnapshot(v.body);if(body)result={state:'ready',source:'captured',body};
+   }
+  }
+  if(!result){
+   if(!crmMailBodyReadAllowed(sess))return res.status(429).json({error:'Too many message lookups. Please wait and try again.'});
+   // Use only the already configured credential. A sending-only credential
+   // may reject retrieval; no privilege upgrade or account-wide listing.
+   result=await contactMessageBody.retrieve(e,h.recipient,{key:RESEND_API_KEY});
+  }
+  // Recheck ownership, email and duplicate-mailbox ambiguity after I/O.
+  const fresh=await crmContactRecord(sess,req.params.id);
+  if(!fresh||String(fresh.value.email||'').trim().toLowerCase()!==h.recipient)return res.status(409).json({error:'Contact changed; refresh.'});
+  if(!e.linkedLead&&(!h.unique||(await crmLeadRows({role:'broker'})).filter(x=>String(x.email||'').trim().toLowerCase()===h.recipient).length!==1))return res.status(409).json({error:'Contact identity changed; refresh.'});
+  return res.json({ok:true,...result});
+ }catch(e){res.status(e.status||503).json({error:e.status?e.message:'Could not verify message contents. Please retry.'});}
 });
 
 /* Daily growth drafts: approved Baldwin public IDX only, no outbound sends.
@@ -19013,6 +19059,7 @@ const STORAGE_KINDS = {
   'agentDeals:':     { label: 'Deals',                note: 'Deals, and any files attached inside them. Remove a file from the deal itself.', file: true },
   'agent:':          { label: 'Agent accounts' },
   'contactMail:':    { label: 'Client communication ledger', note: 'Private communication records; managed per contact only.' },
+  'contactMailBody:':{ label: 'Sent email copies', note: 'Private redacted message contents; visible only from authorized contacts.' },
   'contactDuplicateArchive:': {label:'Protected duplicate import copies',note:'Original data preserved for recovery; excluded from active CRM.'},
   'lead:':           { label: 'Leads',                note: 'Everyone who has ever contacted the site' },
   'settings:':       { label: 'Site settings',        note: 'Configuration for the whole site' },
@@ -19021,7 +19068,7 @@ const STORAGE_KINDS = {
 /* Deleting one of these to free space would destroy the thing itself, not a copy of
    it. Each has its own panel that knows how to take a record apart properly. */
 const STORAGE_PROTECTED = ['settings:', 'lead:', 'agent:', 'agentHR:', 'agentDeals:',
-                           'coastCompass:', 'contactDuplicateArchive:', 'agentProfile:', 'agentPublic:', 'agentAlerts:', 'contactMail:'];
+                           'coastCompass:', 'contactDuplicateArchive:', 'agentProfile:', 'agentPublic:', 'agentAlerts:', 'contactMail:', 'contactMailBody:'];
 
 /* The longest known prefix wins, so 'cmafile:' is never read as 'cma'. An unknown key
    is grouped by whatever sits before its first colon, which is how a prefix added

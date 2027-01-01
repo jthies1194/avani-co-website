@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v519">
+<meta name="build" content="index-v520">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -3217,7 +3217,7 @@ function wcTick(){ wcPaintUS(); wcPaintWorld(); }
      editing the address bar. Third time this project has hidden every exit from a
      screen; the rule is the same each time: never hide an escape hatch. -->
 <div class="gate-out">
-  <button onclick="switchView('site')">&larr; Back to the website</button>
+  <button onclick="crmNavigateWebsite()">&larr; Back to the website</button>
 </div>
 </div>
 
@@ -3630,9 +3630,9 @@ html,body{overflow-x:hidden;overflow-x:clip}
        header's logo (hidden in the CRM), "Search the MLS" on Today, and a "← Back to
        Website" button at the very bottom of the Agents screen, under + Add agent.
        Rule 8 again — the button to look for is rarely the nearest one. -->
-  <div class="mk" onclick="switchView('site')" role="link" tabindex="0"
+  <div class="mk" onclick="crmNavigateWebsite()" role="link" tabindex="0"
        title="Back to the public site"
-       onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();switchView('site');}">
+       onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();crmNavigateWebsite();}">
     <div class="n">Avani &amp; Co.</div>
     <div class="s">Real Estate &middot; Southern Sands</div>
   </div>
@@ -3665,7 +3665,7 @@ html,body{overflow-x:hidden;overflow-x:clip}
 </aside>
 
 <div id="crm-body">
-<div id="crm-top"><button id="crm-back" type="button" onclick="crmNavigateBack()" aria-label="Back to previous CRM page" disabled><span aria-hidden="true">←</span> Back</button><span id="workspace-crumb" class="workspace-crumb">BamaCoast / Workspace</span><a id="crm-chatgpt" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT ↗</a></div>
+<div id="crm-top"><button id="crm-back" type="button" onclick="crmNavigateBack()" aria-label="Back to previous CRM page" disabled><span aria-hidden="true">←</span> Back</button><button id="crm-website" type="button" onclick="crmNavigateWebsite()" title="Return to the public homepage without signing out"><span aria-hidden="true">⌂</span> Back to Website</button><span id="workspace-crumb" class="workspace-crumb">BamaCoast / Workspace</span><a id="crm-chatgpt" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT ↗</a></div>
 <div id="crm-inner">
 <div id="impersonation-banner" style="display:none; background:var(--marsh); color:var(--sand-light); border-radius:4px; padding:10px 14px; margin-bottom:14px; font-size:13px; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
 <span id="impersonation-text"></span>
@@ -3746,6 +3746,7 @@ html,body{overflow-x:hidden;overflow-x:clip}
 .crm-contact-alerts .ca-history a{font-weight:700;color:#175f6a;text-decoration:underline}
 .crm-contact-alerts .ca-status{font-weight:800;font-size:14px;color:#206d56}
 .crm-contact-alerts .ca-status.paused{color:#815b16}
+.ca-view-email{display:block!important;min-height:44px;margin:8px 0 4px;background:#263d58!important;color:#fff!important;border:1px solid #b89855!important;font-weight:700}.ca-email-body{background:#fff;border:1px solid #c9d8de;border-radius:8px;padding:14px;margin-top:8px;overflow-wrap:anywhere}.ca-email-body[hidden]{display:none!important}.ca-email-message{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;color:#173d48;font-size:14px;line-height:1.55;padding:10px 0}.ca-email-body a{overflow-wrap:anywhere}
 .ca-edit-field{display:flex;flex-direction:column;gap:4px;margin:8px 0;font-size:12px;font-weight:700}.ca-edit-field input,.ca-edit-field select,.ca-edit-field textarea{width:100%;box-sizing:border-box;font:inherit;padding:7px;min-height:38px}.ca-edit-check{display:flex;align-items:flex-start;gap:6px;margin:8px 0;font-size:12px}.ca-edit-check input,.ca-history input[type=checkbox]{width:auto;flex:0 0 auto;min-width:18px;min-height:18px}.ca-edit-actions{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.crm-alert-edit,.crm-interaction{border:1px solid #d1e4df;padding:9px;border-radius:7px;margin:9px 0}.ca-communication-row{padding:9px 0;border-top:1px solid #ccdcd9;overflow-wrap:anywhere}.ca-communication-status{display:block;font-size:12px;color:#276651}.ca-communication-status.warning{color:#9c2727}.ca-communications .ca-title{margin:5px 0}.crm-note-editor{margin:8px 0}.crm-note-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:7px}
 .crm-note-editor textarea{box-sizing:border-box;width:100%;min-height:60px;resize:vertical}
 .crm-note-status{font-size:12px;color:var(--driftwood);overflow-wrap:anywhere}
@@ -5469,7 +5470,7 @@ return json.keys || [];
 }catch(e){ return []; }
 }
 
-function switchView(v){
+function switchView(v,{home=false}={}){
 try{if(v!=='crm')newContactInboxReset();}catch(e){}
 try{if(v!=='crm'&&typeof prRprReset==='function'){prRprReset();if(typeof pmClear==='function')pmClear();}}catch(e){}
 document.getElementById('view-site').classList.toggle('active', v==='site');
@@ -5480,7 +5481,7 @@ document.body.classList.toggle('in-crm', v==='crm');
 try{ document.body.classList.toggle('is-staff', v==='crm' && isAdminOrOwner());
      document.body.classList.toggle('is-broker', v==='crm' && isOwner()); }catch(e){}
 document.getElementById('chat-fab').style.display = v==='site' ? 'flex' : 'none';
-if(typeof suppressHistory !== 'undefined' && !suppressHistory){try{if(v==='crm'){crmPendingSection=crmPendingSection||'sec-today';history.pushState({view:v},'','#crm');}else{crmPendingSection=null;history.pushState({view:v},'',location.pathname);}}catch(e){}}
+if(typeof suppressHistory !== 'undefined' && !suppressHistory){try{if(v==='crm'){crmPendingSection=crmPendingSection||'sec-today';history.pushState({view:v},'','#crm');}else{crmPendingSection=null;history.pushState({view:v},'',home?'/':location.pathname);}}catch(e){}}
 if(v==='crm'){ document.getElementById('chat-panel').classList.remove('open'); initCRM(); }
 // the workspace tint belongs to the CRM only \u2014 never leave it on the public site
 try{
@@ -6878,7 +6879,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v519';
+window.BUILD = 'index-v520';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -7879,7 +7880,7 @@ async function crmLoadCommunications(host,id){
   const r=await fetch('/api/crm/lead/'+encodeURIComponent(id)+'/communications',{cache:'no-store'}),d=await r.json();
   if(!r.ok||d.ok!==true||!Array.isArray(d.events))throw Error(d.error||'History unavailable.');
   if(!valid())return;
-  host.replaceChildren(nciText('h4','Communication timeline','ca-title'),nciText('p','Provider acceptance is not inbox delivery. Earlier history may be incomplete. Calls, texts and outside email apps are shown only when manually logged.','ca-meta'));
+  host.replaceChildren(nciText('h4','Emails & communication history','ca-title'),nciText('p','Tap View email to read the actual sent message. Provider acceptance is not inbox delivery. Outside calls, texts and emails appear only when logged.','ca-meta'));
   if(d.ledgerCapped)host.append(nciText('p','The newest 2,000 ledger records are shown; older records may not be included.','ca-meta'));
   if(d.sharedEmail)host.append(nciText('p','This email is shared by multiple contact records. Unlinked email-only history is withheld to protect privacy.','ca-meta'));
   const refresh=nciText('button','Refresh communication history','btn-sm');refresh.type='button';refresh.onclick=()=>crmLoadCommunications(host,id);host.append(refresh);
@@ -7893,7 +7894,38 @@ async function crmLoadCommunications(host,id){
    if(e.items?.length){row.append(nciText('p',(e.state==='needs-review'||e.state==='attempted'?'Intended':'Recorded')+' listing references ('+e.items.length+')','ca-meta'));const list=document.createElement('ul');list.className='ca-history';
     for(const x of e.items){const li=document.createElement('li'),link=nciText('a','Listing '+x.key);link.href='/listing/'+encodeURIComponent(x.key);link.target='_blank';link.rel='noopener noreferrer';li.append(link,document.createTextNode((x.price?' · $'+Number(x.price).toLocaleString():'')+(x.drop?' · price reduction':x.kind==='close'?' · close match':'')+(x.misses?.length?' · Differs: '+x.misses.join('; '):'')));list.append(li);}row.append(list);
    }
-   if(e.providerEmailId)row.append(nciText('small','Provider receipt: '+e.providerEmailId,'ca-meta'));
+   if(e.canViewBody){
+    const view=nciText('button','View email','btn-sm ca-view-email');view.type='button';view.setAttribute('aria-expanded','false');
+    const body=document.createElement('div');body.className='ca-email-body';body.hidden=true;
+    view.onclick=async()=>{
+     if(!valid()||!row.isConnected)return;
+     if(!body.hidden){body.replaceChildren();body.hidden=true;view.textContent='View email';view.setAttribute('aria-expanded','false');return;}
+     body.hidden=false;view.disabled=true;view.textContent='Loading email…';view.setAttribute('aria-expanded','true');body.replaceChildren(nciText('p','Retrieving original message…','ca-meta'));
+     try{
+      const r=await fetch('/api/crm/lead/'+encodeURIComponent(id)+'/communications/'+encodeURIComponent(e.id)+'/body',{cache:'no-store'}),d=await r.json();
+      if(!valid()||!row.isConnected)return;
+      if(!r.ok||!d.ok)throw Error(d.error||'Message unavailable.');
+      if(d.state!=='ready'||!d.body||typeof d.body.text!=='string'){
+       const labels={'provider-restricted':'The email provider does not allow this account to retrieve older message contents. New CRM emails will keep a private readable copy.','not-retained':'The original message body was not retained by the email provider.','unverified':'The provider could not verify the exact recipient and receipt. No message was displayed.','unavailable':'The original message is unavailable right now. Please try again.'};
+       body.replaceChildren(nciText('p',labels[d.state]||'Original message content unavailable.','ca-meta'));
+      }else{
+       body.replaceChildren(nciText('strong',d.source==='captured'?'Recorded sent email':'Original sent email from provider','ca-title'),nciText('p',d.body.format==='html-text'?'Readable text extracted from the sent HTML. Images and tracking are not loaded.':'Text version sent to the email provider.','ca-meta'));
+       const message=nciText('div',d.body.text,'ca-email-message');body.append(message);
+       if(d.body.privacyRedacted)body.append(nciText('small','Private links or sensitive details omitted; the remaining wording is from the actual message.','ca-meta'));
+       if(d.body.truncated)body.append(nciText('small','Long message truncated for the preview.','ca-meta'));
+       if(Array.isArray(d.body.links)&&d.body.links.length){
+        const list=document.createElement('ul');list.className='ca-history';
+        for(const raw of d.body.links.slice(0,40)){try{const u=new URL(raw);if(u.protocol!=='https:'||!['bamacoast.com','www.bamacoast.com'].includes(u.hostname)||u.username||u.password||u.hash||u.port)continue;const li=document.createElement('li'),a=nciText('a',u.href);a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';li.append(a);list.append(li);}catch{}}
+        if(list.children.length)body.append(nciText('strong','Public links in this email','ca-title'),list);
+       }
+      }
+     }catch(err){if(valid()&&row.isConnected)body.replaceChildren(nciText('p',String(err?.message||'Message unavailable. Please retry.'),'ca-meta'));}
+     finally{if(valid()&&row.isConnected){view.disabled=false;view.textContent='Hide email';}}
+    };
+    row.append(view,body);
+   }else if(e.state==='manual-log'&&/email/i.test(e.subject||''))row.append(nciText('small','Logged outside the CRM; the original message body was not captured.','ca-meta'));
+   else if(e.state==='accepted'||e.state==='recorded')row.append(nciText('small','Original message content not available in this record.','ca-meta'));
+   if(e.providerEmailId){const receipt=document.createElement('details');receipt.append(nciText('summary','Delivery receipt details','ca-meta'),nciText('small',e.providerEmailId,'ca-meta'));row.append(receipt);}
    return row;
   };
   const pending=d.events.filter(x=>['needs-review','attempted'].includes(x.state)),rest=d.events.filter(x=>!pending.includes(x));
@@ -14996,6 +15028,44 @@ function pushCrmHistory(id){
   else history.pushState({crm:id,crmNav:crmNavScope,crmDepth:st.crmDepth+1,crmPrevious:st.crm},'',hash);
  }catch(e){}
  crmNavSyncButton();
+}
+/* Website is a separate destination from CRM Back. It stays available at the
+   Dashboard, even when the previous-section button is correctly disabled. */
+function crmNavigateWebsite(){
+ if(!document.getElementById('view-crm')?.classList.contains('active'))return;
+ // The editor's existing cancellation flow protects unsaved article text.
+ if(document.getElementById('ae-overlay')?.classList.contains('active')){
+  aeClose();
+  if(document.getElementById('ae-overlay')?.classList.contains('active'))return;
+ }
+ const closeIf=(id,cls,close)=>{
+  if(document.getElementById(id)?.classList.contains(cls))close();
+ };
+ try{workspaceMenu(false);crmTipHide();}catch(e){}
+ try{ltCloseSheet();}catch(e){}
+ try{if(typeof closeClientPreview==='function')closeClientPreview();}catch(e){}
+ // These viewers create transient history entries. Close them without going
+ // backwards, then normalize the active CRM entry before adding homepage.
+ closeIf('rv-overlay','on',()=>closeReportViewer({fromPop:true}));
+ closeIf('mkStudio','on',()=>mkClose({fromPop:true}));
+ if(history.state?.rv||history.state?.mk)crmNavReset(crmSection);
+ [
+  ['pe-overlay','on',()=>peCancel()],['cq-overlay','on',()=>cqClose()],
+  ['agent-modal-overlay','active',()=>closeAgentModal()],
+  ['activity-modal-overlay','active',()=>closeActivityModal()],
+  ['draft-modal-overlay','active',()=>closeDraftModal()],
+  ['cma-overlay','active',()=>cmaClose()],['vsend-overlay','active',()=>vidSendClose()],
+  ['hr-overlay','active',()=>closeAgentHR()],['arrange-overlay','active',()=>closeTabArrange()],
+  ['idea-modal','active',()=>ideaClose()],['cal-add','active',()=>calCloseAdd()],
+  ['tk-new','active',()=>tkCloseNew()],['tk-step-modal','active',()=>tkCloseStep()],
+  ['pl-edit','active',()=>plClose()],['pt-modal','active',()=>plTrackClose()],
+  ['st-sheet','active',()=>stClose()]
+ ].forEach(([id,cls,close])=>{try{closeIf(id,cls,close);}catch(e){}});
+ // Never sign out, switch identities, submit a form, or enter client demo.
+ crmBackPending=false;crmPendingSection=null;
+ const body=document.getElementById('crm-body');if(body)body.scrollTop=0;
+ switchView('site',{home:true});
+ window.scrollTo({top:0,left:0,behavior:'instant'});
 }
 function crmNavigateBack(){
  if(!currentAgent||crmBackPending||!document.getElementById('view-crm')?.classList.contains('active'))return;
@@ -33050,10 +33120,10 @@ async function ltPanelInner(id){
      ${crmCallbackHtml(l)}
      ${crmContactButtons(l)}
      ${crmInteractionHtml(l)}
+     <section class="crm-contact-alerts" aria-label="Communication timeline"><div class="ca-communications"></div></section>
      <div class="lt-lab">Notes</div>
      ${crmNoteEditorHtml(l)}
      ${currentAgent?.role==='broker'?'<section class="crm-contact-alerts" aria-label="Website browsing activity"><div class="ca-browsing"></div></section>':''}
-     <section class="crm-contact-alerts" aria-label="Communication timeline"><div class="ca-communications"></div></section>
      ${wait ? `<div class="lt-alert">Nobody has spoken to them · ${wait.replace(/<[^>]*>/g,'')}</div>` : ''}
      ${l.doNotContact||l.unsubscribed ? `<div class="lt-alert" role="status"><b>${l.doNotContact?'Do not contact':'Email unsubscribed'}</b>${l.unsubscribedAt?' · '+escapeHtml(crmAlertDate(l.unsubscribedAt)):''}<br>${l.doNotContact?'Outreach is restricted.':'Automated marketing and listing emails are suppressed. Do not reset without renewed consent.'}</div>` : ''}
 
@@ -37507,6 +37577,8 @@ body.in-crm:not(.crm-dark) #crm-main,body.in-crm:not(.crm-dark) #crm-body{backgr
 #crm-main .workspace-link:hover{background:#30585b;color:white}
 #crm-main #crm-top{position:sticky;top:0;z-index:65;align-items:center;justify-content:space-between;gap:10px;background:white;border-bottom:1px solid #dce5e2;min-height:56px;padding:10px 24px}
 #crm-main #crm-top #crm-back{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:8px 13px;border:1px solid #bfa05e;border-radius:7px;background:#203d5c;color:white;font:700 14px system-ui,sans-serif;white-space:nowrap;flex:0 0 auto;cursor:pointer}
+#crm-main #crm-top #crm-website{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:8px 13px;border:1px solid #18365a;border-radius:7px;background:#e6c381;color:#152846;font:750 14px system-ui,sans-serif;white-space:nowrap;flex:0 0 auto;cursor:pointer}
+#crm-main #crm-top #crm-website:focus-visible{outline:3px solid #203d5c;outline-offset:2px}
 #crm-main #crm-top #crm-back:disabled{background:#e8eff1;color:#637779;border-color:#cbd9df;cursor:default}
 #crm-main #crm-top #crm-back:focus-visible{outline:3px solid #bf984e;outline-offset:2px}
 #crm-main #crm-top .workspace-crumb{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
@@ -37577,7 +37649,7 @@ body.in-crm:not(.crm-dark) #crm-main .card,body.in-crm:not(.crm-dark) #crm-main 
  #crm-main #crm-rail.workspace-open .crm-nav button,#crm-main #crm-rail.workspace-open .crm-nav .crm-ext{width:100%;flex:0 0 auto;white-space:normal}
  #crm-main #crm-rail.workspace-open .idea-row{order:10;width:100%;display:flex}
  #crm-main #crm-inner{padding:14px 12px 45px}
- #crm-main #crm-top{min-height:46px;padding:7px 10px;gap:7px}#crm-main #crm-top #crm-back{padding:8px 10px}#crm-main #crm-top #crm-chatgpt{padding:8px;font-size:12px}#crm-main #crm-top .workspace-crumb{font-size:12px;line-height:1.25}
+ #crm-main #crm-top{min-height:46px;padding:7px 10px;gap:7px;flex-wrap:wrap}#crm-main #crm-top #crm-back{padding:8px 10px}#crm-main #crm-top #crm-website{order:-1;padding:8px 10px}#crm-main #crm-top .workspace-crumb{order:2;flex-basis:100%}#crm-main #crm-top #crm-chatgpt{padding:8px;font-size:12px}#crm-main #crm-top .workspace-crumb{font-size:12px;line-height:1.25}
  /* Mobile shows one complete stage at a time, without a sliver of the next
     column. Flex sizing avoids percentage/intrinsic grid sizing differences on iOS. */
  #crm-main #sec-leads,#crm-main .lead-list-wrap,#crm-main #lead-tbody{min-width:0;max-width:100%}
