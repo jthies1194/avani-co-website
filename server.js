@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v312';
+const SERVER_VERSION = 'v313';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -4924,10 +4924,10 @@ app.get('/api/listing-photo', async (req, res) => {
     return res.status(403).json({ error: 'That image host is not allowed.' });
   }
   try {
-    const r = await fetch(url.toString());
-    if (!r.ok) return res.status(502).json({ error: `Upstream ${r.status}` });
+    const r = await fetch(url.toString(),{signal:AbortSignal.timeout(12000)});
+    if (!r.ok) return res.set('Cache-Control','no-store').status(502).json({ error: `Upstream ${r.status}` });
     const type = r.headers.get('content-type') || '';
-    if (!type.startsWith('image/')) return res.status(415).json({ error: 'Not an image.' });
+    if (!type.startsWith('image/')) return res.set('Cache-Control','no-store').status(415).json({ error: 'Not an image.' });
     const buf = Buffer.from(await r.arrayBuffer());
     res.set('Content-Type', type);
     res.set('Cache-Control', 'public, max-age=86400');
@@ -4935,7 +4935,7 @@ app.get('/api/listing-photo', async (req, res) => {
     res.send(buf);
   } catch (e) {
     console.error('[photo proxy] failed:', e.message);
-    res.status(500).json({ error: e.message });
+    res.set('Cache-Control','no-store').status(e.name==='TimeoutError'?504:502).json({error:'Photo temporarily unavailable.'});
   }
 });
 
@@ -16955,7 +16955,9 @@ async function discoveryListings(kind) {
       if(r.StandardStatus!=='Active'||!mlsCovered(r)||!mlsDisplayable(r)||isLeaseType(r.PropertyType)||!(guideSpec?guideSpec.matches(String(r.SubdivisionName||'').trim())&&String(r.City||'').toLowerCase()===guideSpec.city.toLowerCase()&&String(r.PropertyType||'').toLowerCase()==='residential'&&r.IDXParticipationYN!==false:topic.match(r,now))||!(Number(r.ListPrice)>0)||(kind==='budget'&&Number(r.ListPrice)>300000))continue;
       const key=String(r.ListingKey||''),identity=mlsDedupeKey(r)||key;if(!key||key.length>64||seen.has(identity))continue;seen.add(identity);
       mlsApplyAddressOptOut(r);
-      rows.push({key,price:Number(r.ListPrice),address:[r.UnparsedAddress||'Address withheld',r.City].filter(Boolean).join(', '),facts:[r.BedroomsTotal?r.BedroomsTotal+' beds':'',r.BathroomsTotalInteger?r.BathroomsTotalInteger+' baths':'',guideSpec&&Number(r.LivingArea)>0?Number(r.LivingArea).toLocaleString('en-US')+' sq ft':'',guideSpec&&Number(r.LotSizeAcres)>0?Number(r.LotSizeAcres)+' acres':'',guideSpec&&r.ArchitecturalStyle?(Array.isArray(r.ArchitecturalStyle)?r.ArchitecturalStyle.join(', '):String(r.ArchitecturalStyle)):'' ].filter(Boolean).join(' · '),credit:listingCredit(r),photo:r._addressWithheld?'':listingPhotoUrl(r,PUBLIC_ORIGIN)});
+      const rawAddress=String(r.UnparsedAddress||'Address withheld'),city=String(r.City||'').trim(),lower=rawAddress.toLowerCase(),cityLower=city.toLowerCase();
+      const address=city&&!lower.includes(', '+cityLower)&&!lower.includes(' '+cityLower+' al')&&!lower.endsWith(' '+cityLower)?rawAddress+', '+city:rawAddress;
+      rows.push({key,price:Number(r.ListPrice),address,facts:[r.BedroomsTotal?r.BedroomsTotal+' beds':'',r.BathroomsTotalInteger?r.BathroomsTotalInteger+' baths':'',guideSpec&&Number(r.LivingArea)>0?Number(r.LivingArea).toLocaleString('en-US')+' sq ft':'',guideSpec&&Number(r.LotSizeAcres)>0?Number(r.LotSizeAcres)+' acres':'',guideSpec&&r.ArchitecturalStyle?(Array.isArray(r.ArchitecturalStyle)?r.ArchitecturalStyle.join(', '):String(r.ArchitecturalStyle)):'' ].filter(Boolean).join(' · '),credit:listingCredit(r),photo:r._addressWithheld?'':listingPhotoUrl(r,PUBLIC_ORIGIN),photoAlternatives:r._addressWithheld?[]:listingPhotos(r,6,null).filter(u=>typeof u==='string'&&/^https:\/\//i.test(u)).map(u=>PUBLIC_ORIGIN+'/api/listing-photo?u='+encodeURIComponent(u))});
       if(rows.length>=(guideSpec?6:12))break;
     }
     return {rows,state:'ready'};
