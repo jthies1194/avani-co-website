@@ -1,0 +1,85 @@
+{
+  "note": "Builder-published examples, sourced Jan 1 2027; not current inventory.",
+  "sources": [
+    {
+      "id": "dr-horton",
+      "url": "https://www.drhorton.com/-/media/drhorton/productcatalog/224-baldwin/56867-tealwood-estates/568670000-tealwood-estates-62s/7cairn_j5_tealwood_model.png?as=1&w=1280&rev=2ddc2eca782c4efaa45b1072e61c46ad&hash=76536636A64BF5EE45B382F5FC5EC631",
+      "caption": "Tealwood Estates model exterior \u00b7 D.R. Horton",
+      "size": [
+        1050,
+        591
+      ],
+      "bytes": 89151
+    },
+    {
+      "id": "dr-horton-interior",
+      "url": "https://www.drhorton.com/-/media/drhorton/productcatalog/224-baldwin/56867-tealwood-estates/568670000-tealwood-estates-62s/2tealwood-kelly_kithen.jpg?as=1&w=1280&rev=a65c4dda6a854869b3f5c707f57f4a87&hash=85BF0F96126C3209B18D32B866166463",
+      "caption": "Kelly model kitchen \u00b7 D.R. Horton",
+      "size": [
+        1050,
+        591
+      ],
+      "bytes": 60238
+    },
+    {
+      "id": "adams-homes",
+      "url": "https://dlqxt4mfnxo6k.cloudfront.net/adamshomes.com/aHR0cHM6Ly9zMy5hbWF6b25hd3MuY29tL2J1aWxkZXJjbG91ZC85Nzc2MDdlNDFjYzhlYzVmYTQ0NTUzMGY0YTg4ZWZjZi5wbmc=/exact/webp/500/281",
+      "caption": "Forest Park model home, Robertsdale \u00b7 Adams Homes",
+      "size": [
+        500,
+        281
+      ],
+      "bytes": 39350
+    },
+    {
+      "id": "maronda-homes-interior",
+      "url": "https://cdn2.marondahomes.com/assets/community-images/39/ALS/3CB/39-ALS-3CB-ORG-691f7b68d3e5a.jpg",
+      "caption": "Foley Pointe kitchen example \u00b7 Maronda Homes",
+      "size": [
+        1050,
+        580
+      ],
+      "bytes": 71833
+    },
+    {
+      "id": "farmstead-built",
+      "url": "https://www.farmsteadbuilt.com/wp-content/uploads/2023/08/SunniNateHouse-56-uai-1024x576.jpg",
+      "caption": "Custom-home portfolio example \u00b7 Farmstead Built",
+      "size": [
+        1024,
+        576
+      ],
+      "bytes": 120307
+    },
+    {
+      "id": "farmstead-built-interior",
+      "url": "https://www.farmsteadbuilt.com/wp-content/uploads/2023/08/SunniNateHouse-32-uai-1024x576.jpg",
+      "caption": "Custom-home portfolio example \u00b7 Farmstead Built",
+      "size": [
+        1024,
+        576
+      ],
+      "bytes": 60131
+    },
+    {
+      "id": "dsld-homes",
+      "url": "https://dlqxt4mfnxo6k.cloudfront.net/dsldhomes.com/aHR0cHM6Ly9zMy5hbWF6b25hd3MuY29tL2J1aWxkZXJjbG91ZC8xOWFmMzA0ZGJhNWM1NzM5NDc0YTg5ZDc2MzAwMDEzMS5qcGVn/webp/1080/720",
+      "caption": "Driftwood Lakes community example \u00b7 DSLD Homes",
+      "size": [
+        1050,
+        700
+      ],
+      "bytes": 82983
+    },
+    {
+      "id": "maronda-homes",
+      "url": "https://cdn2.marondahomes.com/assets/moveinready-photos/39/3CB00119/39-3CB00119-LRG-6af1f6a0e38e4.jpg",
+      "caption": "Foley Pointe home example \u00b7 Maronda Homes",
+      "size": [
+        1000,
+        750
+      ],
+      "bytes": 101904
+    }
+  ]
+}
