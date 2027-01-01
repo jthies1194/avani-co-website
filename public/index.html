@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v514">
+<meta name="build" content="index-v515">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -3854,9 +3854,9 @@ html,body{overflow-x:hidden;overflow-x:clip}
 <button class="btn-sm primary" onclick="cqOpen()" title="Work through who needs a call">
   &#9742; Call list</button>
 <span class="lt-switch">
+  <button class="btn-sm primary" id="lt-v-board" onclick="ltSetView('board')">Lead board</button>
   <button class="btn-sm" id="lt-v-table" onclick="ltSetView('table')">Table</button>
-  <button class="btn-sm" id="lt-v-cards" onclick="ltSetView('cards')">Cards</button>
-  <button class="btn-sm" id="lt-v-board" onclick="ltSetView('board')">Pipeline board</button>
+  <button class="btn-sm" id="lt-v-cards" onclick="ltSetView('cards')">Detailed cards</button>
 </span>
 <button class="btn-sm" onclick="document.getElementById('csv-file-input').click()">Import CSV</button>
 <input type="file" id="csv-file-input" accept=".csv" style="display:none;" onchange="handleCSVImport(event)">
@@ -3888,7 +3888,7 @@ html,body{overflow-x:hidden;overflow-x:clip}
 <div class="lead-list-wrap">
 <div class="bc-panel" id="lead-directory">
   <div class="bc-actions" style="align-items:center;justify-content:space-between;margin:0 0 10px"><h3 style="margin:0">Lead directory <span id="ld-match-count"></span></h3><button class="btn-sm" id="ld-toggle" onclick="ldToggleDirectory()" aria-expanded="false">Expand leads</button></div>
-  <div class="bc-actions" style="align-items:center;margin:0"><input type="search" id="ld-search" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="Search name, phone, email or address" aria-label="Search leads" oninput="crmContactSearchInput(event)" onfocus="crmGuardContactSearch(this)" style="flex:1;min-width:120px;padding:9px;border:1px solid #D7DCE8;border-radius:6px"></div>
+  <div class="bc-actions" style="align-items:center;margin:0"><input type="search" id="ld-search" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="Search contact, town, budget or preference" aria-label="Search leads" oninput="crmContactSearchInput(event)" onfocus="crmGuardContactSearch(this)" style="flex:1;min-width:120px;padding:9px;border:1px solid #D7DCE8;border-radius:6px"></div>
 </div>
 <div id="lead-tbody"></div>
 <div id="ld-pagination" class="bc-queue-tools" style="display:none"></div>
@@ -6949,7 +6949,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v514';
+window.BUILD = 'index-v515';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -7547,6 +7547,7 @@ function crmCloseContactWorkspace(){
   const prev=crmContactFocusReturn;
   ltCloseSheet();
   if(prev?.isConnected)try{prev.focus({preventScroll:true});}catch(e){}
+  if(window.__leadTileRefreshNeeded&&crmSection==='sec-leads'){window.__leadTileRefreshNeeded=false;loadLeads();}
 }
 /* Direct contact details: explicit, notes-only persistence and read-only alert history. */
 
@@ -7669,7 +7670,7 @@ function crmAlertEditor(container,id,search,version,initial,newEligible=false){
     criteria[k]=k==='cities'?x.value.split(',').map(v=>v.trim()).filter(Boolean):x.type==='checkbox'?x.checked:x.value;}
    if(activate&&!confirm.checked)return;for(const b of [prefs,active,cancel])b.disabled=true;
    try{const d=await crmActionPost(id,'alert-preferences',{searchId:search?.id||'',expected:version,criteria,activate,confirmed:confirm.checked});
-    showToast(d.active?'Saved as an active alert. New-contact reminder will clear.':'Preferences saved without activating emails.');if(d.active)newContactInboxRefresh();crmReloadAlertPanel(container,id);
+    showToast(d.active?'Saved as an active alert. New-contact reminder will clear.':'Preferences saved without activating emails.');if(d.active)newContactInboxRefresh();window.__leadTileRefreshNeeded=true;crmReloadAlertPanel(container,id);
    }catch(e){status.textContent=e.message;prefs.disabled=false;cancel.disabled=false;active.disabled=!confirm.checked||!eligible;}
   }
   form.onsubmit=e=>e.preventDefault();prefs.onclick=()=>save(false);active.onclick=()=>save(true);container.append(form);
@@ -8232,9 +8233,10 @@ async function loadLeads(opts){
   /* The cards report what is running for each person, so those two lists have to
      be in hand first. Cheap, and only on the leads tab. */
   if(!reuse) try{
-    if(typeof ssList !== 'undefined' && !ssList.length){
-      const r = await fetch('/api/search/mine');
-      if(r.ok) ssList = (await r.json()).searches || [];
+    if(typeof ssList !== 'undefined' && inboxIdentity&&!previewing()&&(crmSection==='sec-leads'||!ssList.length)){
+      window.__leadTileSearches=[];
+      const r = await fetch('/api/search/mine',{cache:'no-store'});
+      if(r.ok){const data=await r.json();if(leadOwner===currentAgent?.id&&leadRole===currentAgent?.role&&inboxEpoch===nciEpoch&&Array.isArray(data.searches)){ssList=data.searches;window.__leadTileSearches={epoch:inboxEpoch,identity:inboxIdentity,rows:data.searches};}}
     }
     if(typeof dcCamps !== 'undefined' && !dcCamps.length && typeof dcLoad === 'function'){
       await dcLoad();
@@ -8375,7 +8377,7 @@ try{
   const ltq = ltQSafe.trim().toLowerCase();
   if(ltq){
     shown = shown.filter(l => {
-      const wants = (typeof ltWants === 'function') ? ltWants(l) : '';
+      const wants = (typeof ltTileSearchText === 'function') ? ltTileSearchText(l) : (typeof ltWants === 'function') ? ltWants(l) : '';
       return (String(l.name||'') + ' ' + String(l.email||'') + ' ' +
               String(l.phone||'') + ' ' + String(l.listingLabel||'') + ' ' +
               wants).toLowerCase().includes(ltq);
@@ -8402,13 +8404,14 @@ document.getElementById('empty-state').style.display=expanded&&totalShown===0?'b
 if(pager){pager.style.display=expanded&&totalShown>0?'flex':'none';pager.innerHTML=`<button class="btn-sm" ${pagen===0?'disabled':''} onclick="ldPage(-1)">Previous</button><span>${pagen*pageSize+1}–${Math.min(totalShown,(pagen+1)*pageSize)} of ${totalShown}</span><button class="btn-sm" ${pagen>=pages-1?'disabled':''} onclick="ldPage(1)">Next</button>`;}
 if(!expanded){tbody.innerHTML='';return;}
 let boardWanted=false;
-try{boardWanted=(localStorage.getItem('leadView')||ltView)==='board';}catch(e){boardWanted=ltView==='board';}
+try{boardWanted=ltPreferredView()==='board';}catch(e){boardWanted=ltView==='board';}
 if(nciDetail)boardWanted=false;
 if(boardWanted){
  if(pager)pager.style.display='none';
  ltView='board';ltCloseSheet();
  renderWorkspaceBoard(tbody,shown);
  ltAfterPaint('board');
+ if(focusId){const hit=shown.find(l=>String(l.id)===String(focusId));if(hit&&nciWho())crmOpenContactWorkspace(hit.id,hit);else lcApplyFocus();}
  return;
 }
 shown=shown.slice(pagen*pageSize,(pagen+1)*pageSize);
@@ -8429,13 +8432,7 @@ try{if(ltSel&&!shown.some(l=>l.id===ltSel))ltSel=null;}catch(e){}
    perfectly and thrown away on every reload. Saved value first, live variable
    second, 'table' last. */
 let ltWant = 'table';
-try{
-  ltWant = localStorage.getItem('leadView')
-    || (typeof ltView !== 'undefined' && ltView) || 'table';
-}catch(e){
-  try{ ltWant = (typeof ltView !== 'undefined' && ltView) || 'table'; }
-  catch(e2){ ltWant = 'table'; }
-}
+try{ltWant=ltPreferredView();}catch(e){try{ltWant=ltView||'table';}catch(e2){}}
 /* \u26a0 Wrapped. Twice now the table has thrown somewhere inside and the page has
    silently fallen back to cards with nothing in the console to say why \u2014 which looks
    exactly like "the button does nothing". A view that can fail should say so and then
@@ -8626,7 +8623,7 @@ function lcApplyFocus(){
     window.__focusLead = null; return;
   }
   const q = String(id).replace(/["\\]/g, '\\$&');
-  const el = document.querySelector('.lead-card[data-lead="' + q + '"]') || document.querySelector('.lt-row[data-lead-id="'+q+'"]');
+  const el = document.querySelector('.lead-card[data-lead="' + q + '"]') || document.querySelector('.lt-row[data-lead-id="'+q+'"]') || document.querySelector('.workspace-lead[data-lead-id="'+q+'"]');
   if(!el) return;
   if(!window.__focusScrolled){
     el.scrollIntoView({ behavior:'smooth', block:'center' });
@@ -32555,11 +32552,15 @@ async function wcSend(){
    per agent. A rewrite of the busiest screen in the CRM should be reversible by the
    person using it, not only by me. */
 
-/* ⚠ Initialised FROM the saved preference, not to a hardcoded 'table'. It was the
-   hardcoded default that made the localStorage read in loadLeads unreachable. */
-let ltView = (function(){
-  try{ return localStorage.getItem('leadView') || 'table'; }catch(e){ return 'table'; }
-})();
+/* The redesigned board is the first view for this release. A subsequent deliberate
+   choice of Table or Detailed cards is remembered, not the old table default. */
+function ltPreferredView(){
+ if(typeof previewing==='function'&&previewing()&&typeof ltView!=='undefined')return ltView;
+ try{const v=localStorage.getItem('leadTileView');return ['board','table','cards'].includes(v)?v:'board';}
+ catch(e){return typeof ltView!=='undefined'&&['board','table','cards'].includes(ltView)?ltView:'board';}
+}
+let ltView = 'board';
+ltView=ltPreferredView();
 let ltSel = null, ltQuery = '';
 
 /* ⚠ Takes what was ACTUALLY rendered, not what was asked for. When the table throws
@@ -32575,20 +32576,95 @@ function ltAfterPaint(rendered){
 }
 
 
+// Read only the role-scoped exact linked alerts. Never infer a saved search
+// from a shared email or combine multiple distinct searches into one criteria set.
+function ltTileSearches(l){
+ const cache=window.__leadTileSearches;
+ if(previewing()||!cache||cache.epoch!==nciEpoch||cache.identity!==nciWho()||!Array.isArray(cache.rows))return [];
+ const mail=String(l.email||'').trim().toLowerCase();
+ return mail?cache.rows.filter(x=>String(x.contactId||'')===String(l.id)&&String(x.leadId||'')===String(l.id)&&String(x.email||'').trim().toLowerCase()===mail):[];
+}
+const LT_COMPASS_AREAS={"spanish":"Spanish Fort","daphne":"Daphne","fairhope":"Fairhope","point":"Point Clear","loxley":"Loxley","stapleton":"Stapleton","bayminette":"Bay Minette","stockton":"Stockton","perdido":"Perdido","robertsdale":"Robertsdale","silverhill":"Silverhill","summerdale":"Summerdale","foley":"Foley","magnolia":"Magnolia Springs","elberta":"Elberta","lillian":"Lillian","perdidobeach":"Perdido Beach","bonsecour":"Bon Secour","gulf":"Gulf Shores","orange":"Orange Beach","fort":"Fort Morgan"};
+const LT_TILE_TYPES={Residential:'House',Condo:'Condo',Townhouse:'Townhouse',Land:'Land','Commercial Sale':'Commercial',house:'House',condo:'Condo',townhouse:'Townhouse',manufactured:'Manufactured home'};
+const LT_TILE_FLAGS={waterfront:'Waterfront',view:'Water view',pool:'Pool',noHoa:'No HOA',newConstruction:'New construction'};
+function ltTileSummary(l,searches=[]){
+ const q=l.quiz||{},compass=l.coastCompass?.criteria,recorded=l.searchPreferences?.criteria,base=l.criteria;
+ const selling=l.type==='seller'||q.path==='sell',buying=l.type==='buyer'||q.path==='buy'||l.source==='quiz-buyer'||!!compass||!!searches.length;
+ const intent=l.type==='both'?'Buying & selling':selling?'Seller':buying?'Buyer':'Intent not recorded';
+ const text=x=>typeof x==='string'?x.trim().slice(0,180):'';
+ const num=x=>typeof x==='number'||typeof x==='string'&&x.trim()?Number.isFinite(Number(x))&&Number(x)>0?Number(x):null:null;
+ const money=x=>'$'+x.toLocaleString('en-US',{maximumFractionDigits:0});
+ const unique=a=>[...new Set(a.filter(Boolean))];
+ let c,provenance;
+ const prefDate=Date.parse(l.searchPreferences?.updatedAt),alertDate=Date.parse(searches[0]?.criteriaEditedAt||searches[0]?.createdAt);
+ if(recorded&&typeof recorded==='object'&&(!Number.isFinite(alertDate)||!Number.isFinite(prefDate)||prefDate>=alertDate||searches.length!==1)){c=recorded;provenance='Saved preferences';}
+ else if(searches.length===1&&searches[0]?.criteria&&typeof searches[0].criteria==='object'){c=searches[0].criteria;provenance='Saved alert search';}
+ else if(recorded&&typeof recorded==='object'){c=recorded;provenance='Saved preferences';}
+ else if(compass&&typeof compass==='object'){c={coastCompassV1:compass};provenance='Coast Compass search';}
+ else if(base&&typeof base==='object'){c=base;provenance='Recorded search criteria';}
+ else{c=q;provenance='Original intake';}
+ const cc=c.coastCompassV1;
+ let cities=Array.isArray(c.cities)?unique(c.cities.map(text)):text(c.city)?[text(c.city)]:[];
+ if(cc?.explicitRegions===false)cities=[];
+ if(cc&&Array.isArray(cc.areas)&&cc.explicitRegions!==false)cities=unique(cc.areas.map(id=>LT_COMPASS_AREAS[id]));
+ const types=cc&&Array.isArray(cc.types)?unique(cc.types.map(t=>LT_TILE_TYPES[t])):text(c.type)?[LT_TILE_TYPES[c.type]||text(c.type)]:[];
+ const min=num(c.minPrice),max=num(cc?.budget??c.maxPrice),beds=num(cc?.beds??c.beds),baths=num(cc?.baths??c.baths),garage=num(cc?.garage??c.garage),acres=num(cc?.lot??c.acres);
+ const budget=min&&max&&min<=max?money(min)+' – '+money(max):max?'Up to '+money(max):min?'From '+money(min):'';
+ const specs=[...types,beds?beds+'+ beds':'',baths?baths+'+ baths':''].filter(Boolean);
+ const flags=Object.entries(LT_TILE_FLAGS).filter(([k])=>c[k]===true||(c===q&&Array.isArray(q.musts)&&q.musts.includes(k))).map(([,v])=>v);
+ if(garage)flags.push(garage+'+ garage');else if(c===q&&Array.isArray(q.musts)&&q.musts.includes('garage'))flags.push('Garage');
+ if(acres)flags.push(acres+'+ acres');
+ if(cc?.hoa==='no'&&!flags.includes('No HOA'))flags.push('No HOA');
+ if(cc?.vibe&&cc.vibe!=='any'){const vibe={bay:'Bay lifestyle',beach:'Beach lifestyle',lagoon:'Lagoon lifestyle',space:'Room to spread out',walk:'Walkable',golf:'Golf',boating:'Boating'}[cc.vibe];if(vibe)flags.push(vibe);}
+ for(const [key,label] of [['sqft','+ sq ft'],['maxSqft',' max sq ft'],['maxHoa',' max HOA'],['yearBuilt','+ build year'],['stories','+ stories']])if(num(c[key]))flags.push(Number(c[key]).toLocaleString('en-US')+label);
+ const timelineCode=cc?.timeline||q.timeline;
+ const timing={now:'Ready now',soon:'Next few months',later:'Later this year',looking:'Just browsing'}[timelineCode]||text(timelineCode);
+ const financing={cash:'Cash',approved:'Pre-approved',lender:'Speaking with lender','need-lender':'Needs lender','selling-first':'Selling first'}[q.financing]||'';
+ const address=selling?text(q.address||l.listingLabel):'';
+ const sellerType=selling?text(q.ptype):'';
+ const hasSearch=!!(cities.length||budget||specs.length||flags.length||cc?.explicitRegions===false);
+ // No extra raw email/phone, notes, or private client details on the tile.
+ const origin=typeof quizOriginCampaign==='function'?quizOriginCampaign(l.campaign):null;
+ const source=origin?.first?.utm_source;
+ const intake={'quiz-buyer':'Buyer quiz','quiz-seller':'Seller quiz','coast-compass':'Coast Compass','website-account':'Website account','client-signup':'Website account','direct website':'Website','office website':'Website',dotloop:'Dotloop',alerts:'Listing inquiry',listing:'Listing inquiry',manual:'Manual entry','cash-offer':'Cash offer','open-house':'Open house'}[String(l.source||'').toLowerCase()]||text(l.source)||'Source unknown';
+ const knownSources={facebook:'Facebook',instagram:'Instagram',tiktok:'TikTok',youtube:'YouTube',pinterest:'Pinterest',google:'Google',bing:'Bing',chatgpt:'ChatGPT','google-business':'Google Business',newsletter:'Newsletter'};
+ const sourceLabel=knownSources[source]||intake;
+ const route=sourceLabel===intake?'':intake;
+ let alert='';
+ if(l.doNotContact)alert='Do not contact';else if(l.unsubscribed)alert='Email unsubscribed';
+ else if(searches.length>1)alert=searches.length+' saved searches · open to review';
+ else if(searches.length===1){alert=({active:'Alerts eligible',suppressed:'Alerts blocked',paused:'Alerts paused','permission-required':'Alerts permission missing','needs-review':'Delivery unconfirmed',unknown:'Alert status unverified'})[searches[0].deliveryStatus]||'Saved alert · status unverified';}
+ else if(l.coastCompass?.requestedAlerts&&l.coastCompass.requestedAlerts!=='none')alert='Alerts requested · open to verify';
+ else if(l.source==='quiz-buyer'&&/^Wants listing alerts\./i.test(String(l.message||'')))alert='Alerts requested · open to verify';
+ const hold=!!(l.relationship?.mergeInto||['working','unsure','prefer-not'].includes(q.representation)||['working','unsure','prefer-not'].includes(l.coastCompass?.representation));
+ const follow=l.doNotContact||l.unsubscribed?'Outreach restricted':hold?'Review agent relationship':l.drip?.stopped?'Follow-up stopped':l.drip?.campaignId?'Follow-up enrolled':'';
+ const touch=typeof ltTouchTone==='function'?ltTouchTone(l):{text:'Never',days:null};
+ const handled=typeof nciHandled!=='undefined'?nciHandled.get(String(l.id)):null;
+ const last=l.stage==='Closed'?'Closed':touch.days===null?(l.firstTouchAt?'Contact recorded':handled?.kind==='email-accepted'?'Email accepted; delivery unconfirmed':handled?.kind==='alert-configured'?'Alert configured':'No contact logged'):(/^moved to /i.test(String(l.lastTouchHow||''))?'Stage updated ':'Last contact ')+touch.text;
+ const callback=hold||l.doNotContact||l.unsubscribed?'':l.doNotCall||l.dnc||l.phoneOptOut?'Calls restricted':typeof crmCallbackLabel==='function'?crmCallbackLabel(l):'';
+ const area=cities.length?cities.join(' · '):cc?.explicitRegions===false?'All supported Coast Compass areas':'';
+ return {intent,budget,area,specs,flags:unique(flags),timing,financing,address,sellerType,hasSearch,provenance,sourceLabel,route,alert,follow,last,callback,restricted:!!(l.doNotContact||l.unsubscribed||hold),multiple:searches.length>1};
+}
+function ltTileSearchText(l){
+ const x=ltTileSummary(l,ltTileSearches(l));
+ return [x.intent,x.budget,x.budget.replace(/[,$]/g,''),x.area,...x.specs,...x.flags,x.timing,x.financing,x.address,x.sellerType,x.sourceLabel,x.route,x.alert,x.follow].filter(Boolean).join(' ');
+}
 function renderWorkspaceBoard(host,leads){
- const colors=['#3d8198','#bf914b','#547d65','#778bb1','#ac7753','#368568'];
- const hint=document.createElement('p');hint.className='workspace-board-hint';
- hint.textContent='Open a contact for details. Drag a card or use its stage menu, then confirm the move. Existing follow-up rules still apply.';
- const board=document.createElement('div');board.className='workspace-board';board.setAttribute('aria-label','Lead pipeline board');
+ const colors=['#36768d','#a27a38','#55756a','#6479a1','#b66b45','#3e7961'];
+ const labels={New:'New leads',Contacted:'Contacted',Qualified:'Qualified',Showing:'Showings',Offer:'Offers',Closed:'Closed',Unspecified:'Stage not set'};
+ const make=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;return e;};
+ const hint=make('p','workspace-board-hint','Tap any tile to open the contact. Swipe across stages, or choose a stage above. Counts are pipeline stages, not new arrivals today.');
+ const board=make('div','workspace-board');board.setAttribute('aria-label','Lead pipeline board');
+ if(!leads.length){host.replaceChildren();return;}
  const map=new Map(leads.map(l=>[String(l.id),l]));
- const review=document.createElement('div');review.className='workspace-move-review';review.hidden=true;review.setAttribute('role','status');
+ const review=make('div','workspace-move-review');review.hidden=true;review.setAttribute('role','status');
  let busy=false;
  function move(id,stage){
   const l=map.get(String(id));if(!l||busy||previewing()||!canSeeLeads()||!STAGES.includes(stage)||l.stage===stage)return;
-  const warning=stage!=='New'&&stage!=='Closed'?' If this is the first recorded contact, it may start an eligible automatic follow-up.':' This uses the existing CRM stage update.';
-  const message=document.createElement('span');message.textContent='Move '+(l.name||'this contact')+' to '+stage+'?'+warning;
-  const yes=document.createElement('button');yes.type='button';yes.className='btn-sm primary';yes.textContent='Confirm stage move';
-  const no=document.createElement('button');no.type='button';no.className='btn-sm';no.textContent='Cancel';
+  const warning=stage==='New'?' This changes the recorded stage.':stage==='Closed'?' This records the stage as closed and may mark the first contact as handled.':' This records a stage change as contact activity and may start eligible automatic follow-up.';
+  const message=make('span','','Move '+(l.name||'this contact')+' to '+stage+'?'+warning);
+  const yes=make('button','btn-sm primary','Confirm stage move');yes.type='button';
+  const no=make('button','btn-sm','Cancel');no.type='button';
   no.onclick=()=>{review.hidden=true;review.replaceChildren();};
   yes.onclick=async()=>{
    if(busy||previewing()||!canSeeLeads()||crmSection!=='sec-leads')return;
@@ -32600,29 +32676,58 @@ function renderWorkspaceBoard(host,leads){
   review.replaceChildren(message,yes,no);review.hidden=false;review.scrollIntoView({block:'nearest'});yes.focus();
  }
  const stageOf=l=>STAGES.includes(l.stage)?l.stage:'Unspecified';
- const lanes=STAGES.concat(leads.some(l=>stageOf(l)==='Unspecified')?['Unspecified']:[]);
- lanes.forEach((stage,i)=>{
-  const lane=document.createElement('section');lane.className='workspace-lane';lane.style.setProperty('--lane',colors[i]||'#81908a');
-  const heading=document.createElement('h3'),count=document.createElement('span'),rows=leads.filter(l=>stageOf(l)===stage);
-  heading.textContent=stage;count.textContent=String(rows.length);heading.append(count);lane.append(heading);
-  if(STAGES.includes(stage)){
+ const allLanes=STAGES.concat(leads.some(l=>stageOf(l)==='Unspecified')?['Unspecified']:[]);
+ const only=typeof currentFilterStage!=='undefined'&&currentFilterStage!=='all'&&!window.__wnFilter?currentFilterStage:null;
+ const filtering=!!window.__wnFilter||typeof ltQuery!=='undefined'&&!!ltQuery.trim();
+ const matchingLanes=filtering?allLanes.filter(stage=>leads.some(l=>stageOf(l)===stage)):allLanes;
+ const lanes=only&&STAGES.includes(only)?[only]:matchingLanes.length?matchingLanes:allLanes;
+ if(lanes.length===1)board.classList.add('workspace-one-lane');
+ function cardFor(l,stage){
+   const info=ltTileSummary(l,ltTileSearches(l)),card=make('article','workspace-lead');card.dataset.leadId=String(l.id);card.draggable=!previewing();
+   card.addEventListener('dragstart',e=>{e.dataTransfer.setData('application/x-bc-lead',String(l.id));e.dataTransfer.effectAllowed='move';});
+   const open=make('button','workspace-tile-open');open.type='button';open.setAttribute('aria-label','Open contact '+(l.name||'Unnamed contact'));
+   open.onclick=()=>{if(nciWho())crmOpenContactWorkspace(l.id,l);else{window.__focusLead=l.id;ltSel=l.id;ltSetView('table');}};
+   const head=make('span','workspace-tile-head'),title=make('span','workspace-tile-name',l.name||'Unnamed contact');
+   const initials=String(l.name||'?').trim().split(/\s+/).slice(0,2).map(v=>v[0]?.toUpperCase()||'').join('');
+   const avatar=make('span','workspace-tile-avatar',initials||'?');avatar.setAttribute('aria-hidden','true');
+   head.append(title,avatar);open.append(head,make('span','workspace-tile-intent',info.intent));
+   if(info.budget)open.append(make('strong','workspace-tile-budget',info.budget));
+   else if(info.address)open.append(make('strong','workspace-tile-address',info.address));
+   else open.append(make('span','workspace-tile-unset',info.hasSearch?'Budget not specified':info.multiple?'Multiple saved searches':'Search preferences not recorded'));
+   if(info.area){const area=make('span','workspace-tile-area',info.area);area.title=info.area;open.append(area);}
+   if(info.specs.length||info.sellerType)open.append(make('span','workspace-tile-specs',[...info.specs,info.sellerType].filter(Boolean).join(' · ')));
+   if(info.flags.length){const chips=make('span','workspace-tile-chips');info.flags.slice(0,4).forEach(flag=>chips.append(make('span','workspace-tile-chip',flag)));if(info.flags.length>4)chips.append(make('span','workspace-tile-chip','+'+(info.flags.length-4)+' more'));open.append(chips);}
+   if(info.timing||info.financing)open.append(make('span','workspace-tile-timing',[info.timing,info.financing].filter(Boolean).join(' · ')));
+   if(info.hasSearch)open.append(make('span','workspace-tile-provenance',info.provenance));
+   const statuses=make('span','workspace-tile-statuses');
+   for(const label of [info.alert,info.follow,info.callback].filter(Boolean))statuses.append(make('span',info.restricted?'workspace-tile-status restricted':'workspace-tile-status',label));
+   if(statuses.childElementCount)open.append(statuses);
+   const footer=make('span','workspace-tile-footer'),source=make('span','workspace-tile-source',info.sourceLabel),touch=make('span','workspace-tile-last',info.last);
+   if(info.route)source.title=info.route;
+   const assigned=ltAgentName(l.assignedAgentId)||(l.assignedAgentId===currentAgent?.id?currentAgent.name:'')||'Unassigned';
+   const owner=make('span','workspace-tile-owner',assigned);footer.append(source,touch,owner);open.append(footer);card.append(open);
+   if(!previewing()){
+    const details=make('details','workspace-stage-edit');details.append(make('summary','','Change stage'));
+    const select=make('select','');select.setAttribute('aria-label','Move '+(l.name||'contact')+' to stage');
+    allLanes.forEach(st=>{const option=make('option','',labels[st]||st);option.value=st;option.disabled=st==='Unspecified';select.append(option);});
+    select.value=stage;select.onchange=()=>{const next=select.value;select.value=stage;move(String(l.id),next);};details.append(select);card.append(details);
+   }
+   return card;
+ }
+ lanes.forEach(stage=>{
+  const lane=make('section','workspace-lane');lane.style.setProperty('--lane',colors[STAGES.indexOf(stage)]||'#81908a');lane.setAttribute('aria-label',labels[stage]||stage);
+  const rows=leads.filter(l=>stageOf(l)===stage);
+  const heading=make('h3','',labels[stage]||stage),count=make('span','',String(rows.length));heading.append(count);lane.append(heading);
+  if(STAGES.includes(stage)&&!previewing()){
    lane.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('application/x-bc-lead')){e.preventDefault();lane.classList.add('over');}});
    lane.addEventListener('dragleave',e=>{if(!lane.contains(e.relatedTarget))lane.classList.remove('over');});
    lane.addEventListener('drop',e=>{e.preventDefault();lane.classList.remove('over');move(e.dataTransfer.getData('application/x-bc-lead'),stage);});
   }
-  rows.slice(0,25).forEach(l=>{
-   const card=document.createElement('div');card.className='workspace-lead';card.draggable=!previewing();
-   card.addEventListener('dragstart',e=>{e.dataTransfer.setData('application/x-bc-lead',String(l.id));e.dataTransfer.effectAllowed='move';});
-   const name=document.createElement('button');name.className='workspace-name';name.type='button';name.textContent=l.name||'Unnamed contact';
-   name.onclick=()=>{if(nciWho())crmOpenContactWorkspace(l.id,l);else{window.__focusLead=l.id;ltSel=l.id;ltSetView('table');}};
-   const context=document.createElement('small');context.textContent=[l.source||'Source unknown',ltAgentName(l.assignedAgentId)||'Unassigned',ltWants(l),crmCallbackLabel(l)].filter(Boolean).join(' · ');
-   const select=document.createElement('select');select.setAttribute('aria-label','Move '+(l.name||'contact')+' to stage');
-   lanes.forEach(st=>{const option=document.createElement('option');option.value=st;option.textContent=st;option.disabled=st==='Unspecified';select.append(option);});
-   select.value=stage;select.disabled=previewing();select.onchange=()=>{const next=select.value;select.value=stage;move(String(l.id),next);};
-   card.append(name,context,select);lane.append(card);
-  });
-  if(!rows.length){const empty=document.createElement('small');empty.textContent='No contacts';lane.append(empty);}
-  if(rows.length>25&&STAGES.includes(stage)){const more=document.createElement('button');more.type='button';more.className='btn-sm';more.textContent='View all '+rows.length;more.onclick=()=>{currentFilterStage=stage;window.__ldPage=0;ltSetView('table');};lane.append(more);}
+  const stack=make('div','workspace-lane-stack');lane.append(stack);
+  if(!rows.length)stack.append(make('p','workspace-lane-empty','No contacts in this stage'));
+  let visible=0;const batch=5;const more=make('button','workspace-more','');more.type='button';
+  function showMore(){const next=Math.min(rows.length,visible+batch);for(let n=visible;n<next;n++)stack.append(cardFor(rows[n],stage));visible=next;more.hidden=visible>=rows.length;more.textContent='Show '+Math.min(batch,rows.length-visible)+' more · '+(rows.length-visible)+' remaining';}
+  if(rows.length){showMore();more.onclick=showMore;lane.append(more);}
   board.append(lane);
  });
  host.replaceChildren(hint,review,board);
@@ -32632,7 +32737,7 @@ function ltSetView(v){
   nciDetail=false;
   ltView = v;
   window.__ldExpanded=true;
-  try{ localStorage.setItem('leadView', v); }catch(e){}
+  try{if(!previewing())localStorage.setItem('leadTileView', v);}catch(e){}
   /* ⚠ reuse: switching views is a repaint, not a reload. */
   loadLeads({ reuse: true });
 }
@@ -37356,16 +37461,43 @@ body.in-crm:not(.crm-dark) #crm-main .card,body.in-crm:not(.crm-dark) #crm-main 
 #crm-main .lt-panel.narrow{width:auto}
 #crm-main .lt-panel .workspace-empty{padding:32px 14px;text-align:center;color:#55716f;font-size:14px}
 #crm-main #workspace-menu{display:none}
-#crm-main .workspace-board{display:grid;grid-auto-columns:minmax(170px,1fr);grid-auto-flow:column;gap:12px;overflow-x:auto;overscroll-behavior-x:contain;padding:4px 2px 14px;align-items:start}
-#crm-main .workspace-lane{min-width:0;border:1px solid #d7e2df;border-top:4px solid var(--lane);background:#e8efec;border-radius:10px;padding:10px;min-height:174px}
-#crm-main .workspace-lane h3{display:flex;justify-content:space-between;align-items:center;gap:5px;font-size:13px;color:#183b40;margin:0 0 10px}
-#crm-main .workspace-lane h3 span{background:white;border-radius:20px;padding:3px 8px;font-size:12px;color:#30585b}
-#crm-main .workspace-lane.over{outline:2px dashed #126c6b;outline-offset:-4px}
-#crm-main .workspace-lead{background:white;border:1px solid #d4e0dd;border-radius:8px;padding:10px;margin:0 0 9px;box-shadow:0 2px 4px #14383a0a;color:#173b40}
+#crm-main .workspace-board{display:grid;grid-auto-columns:clamp(270px,25vw,310px);grid-auto-flow:column;gap:14px;overflow-x:auto;overscroll-behavior-x:contain;padding:4px 3px 16px;align-items:start;max-width:100%;min-width:0;scroll-snap-type:x proximity;scrollbar-color:#b0c5cb #eef3f5}
+#crm-main .workspace-board.workspace-one-lane{grid-auto-columns:min(100%,425px)}
+#crm-main .workspace-lane{min-width:0;border:1px solid #d9e1e6;background:#edf2f5;border-radius:13px;padding:11px;min-height:160px;scroll-snap-align:start}
+#crm-main .workspace-lane h3{display:flex;align-items:center;gap:8px;font-size:15px;line-height:1.3;color:#182e43;margin:0 0 12px;padding:3px 0 0;font-weight:750}
+#crm-main .workspace-lane h3:before{content:'';display:block;width:9px;height:9px;border-radius:50%;background:var(--lane);flex:0 0 9px}
+#crm-main .workspace-lane h3 span{margin-left:auto;background:#fff;border:1px solid #d9e1e6;border-radius:20px;padding:3px 9px;font-size:12px;color:#38536b;font-variant-numeric:tabular-nums}
+#crm-main .workspace-lane.over{outline:2px dashed #235b79;outline-offset:-4px}
+#crm-main .workspace-lead{background:#fff;border:1px solid #cbd9e4;border-radius:10px;margin:0 0 10px;box-shadow:0 2px 5px #192e4310;color:#182e43;overflow:hidden}
+#crm-main .workspace-tile-open{width:100%;display:flex;flex-direction:column;gap:6px;border:0;background:#fff;color:#182e43;text-align:left;font:inherit;padding:13px 12px;cursor:pointer;min-width:0}
+#crm-main .workspace-tile-open:hover{background:#fbfcfd}
+#crm-main .workspace-tile-open:focus-visible{outline:3px solid #286a95;outline-offset:-3px}
+#crm-main .workspace-tile-head{display:flex;align-items:center;justify-content:space-between;gap:8px;max-width:100%}
+#crm-main .workspace-tile-name{font-size:16px;font-weight:750;line-height:1.25;color:#142c45;overflow-wrap:anywhere}
+#crm-main .workspace-tile-avatar{border-radius:50%;width:30px;height:30px;flex:0 0 30px;display:grid;place-items:center;background:#e8d9b6;border:1px solid #dbc38b;color:#57421d;font-size:11px;font-weight:800}
+#crm-main .workspace-tile-intent{color:#4c637a;font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:.055em}
+#crm-main .workspace-tile-budget{font-size:19px;line-height:1.25;font-weight:800;color:#143450;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#crm-main .workspace-tile-address{font-size:16px;font-weight:750;color:#143450;overflow-wrap:anywhere}
+#crm-main .workspace-tile-unset{font-size:13px;color:#637385;font-weight:600}
+#crm-main .workspace-tile-area{font-size:14px;line-height:1.35;font-weight:650;color:#243e56;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+#crm-main .workspace-tile-specs,#crm-main .workspace-tile-timing{font-size:12.5px;line-height:1.35;color:#364d64;overflow-wrap:anywhere}
+#crm-main .workspace-tile-chips,#crm-main .workspace-tile-statuses{display:flex;flex-wrap:wrap;gap:4px}
+#crm-main .workspace-tile-chip{font-size:11px;line-height:1.3;padding:4px 7px;background:#eef4f8;color:#24445d;border:1px solid #dae6ee;border-radius:5px}
+#crm-main .workspace-tile-status{font-size:11px;line-height:1.35;padding:3px 6px;border-radius:4px;background:#f2f4f7;color:#43556a;font-weight:650;overflow-wrap:anywhere}
+#crm-main .workspace-tile-status.restricted{background:#fff0e8;color:#823d1d}
+#crm-main .workspace-tile-provenance{font-size:10.5px;color:#65758a;line-height:1.35}
+#crm-main .workspace-tile-footer{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border-top:1px solid #dfe7ec;margin-top:5px;padding-top:9px;gap:5px 7px;font-size:11px;line-height:1.45;color:#41576b}
+#crm-main .workspace-tile-source{justify-self:start;background:#e8eff4;border-radius:20px;padding:4px 8px;color:#264962;font-weight:650;overflow-wrap:anywhere;max-width:100%}
+#crm-main .workspace-tile-last{text-align:right;font-weight:650;max-width:120px;overflow-wrap:anywhere}
+#crm-main .workspace-tile-owner{grid-column:1/-1;color:#52677b;overflow-wrap:anywhere}
+#crm-main .workspace-stage-edit{border-top:1px solid #e7edf1;padding:6px 12px 8px;background:#f9fbfc;font-size:11.5px;color:#465c71}
+#crm-main .workspace-stage-edit summary{cursor:pointer;min-height:22px;padding-top:3px}
+#crm-main .workspace-stage-edit select{width:100%;min-height:36px;border:1px solid #b7c9d4;border-radius:6px;background:#fff;color:#203b50;font:inherit;font-size:12px}
+#crm-main .workspace-lane-empty{font-size:12px;color:#65778a;margin:13px 4px}
+#crm-main .workspace-more{width:100%;border:1px solid #c6d6e0;border-radius:8px;padding:10px;background:#fff;color:#254b66;font-size:12px;font-weight:700;cursor:pointer}
+#crm-main .workspace-more[hidden]{display:none}
+#crm-main .workspace-lead.lc-found{outline:3px solid #c9a253;outline-offset:2px}
 #crm-main .lt-row:focus-visible{outline:2px solid #126c6b;outline-offset:-2px}
-#crm-main .workspace-lead .workspace-name{background:none;border:0;font:700 14px system-ui;color:#174d51;text-align:left;text-decoration:underline;padding:0;max-width:100%;overflow-wrap:anywhere;cursor:pointer}
-#crm-main .workspace-lead small{display:block;color:#55716f;font-size:11px;line-height:1.5;margin:5px 0;overflow-wrap:anywhere}
-#crm-main .workspace-lead select{width:100%;min-height:36px;border:1px solid #b7c9c4;border-radius:6px;background:#fff;color:#21474a;font:inherit;font-size:12px}
 #crm-main .workspace-move-review:not([hidden]){display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#fff4d8;color:#4b3817;border:1px solid #c69d50;border-radius:8px;padding:12px;margin:0 0 10px}#crm-main .workspace-move-review span{flex:1 1 235px;font:14px/1.4 system-ui}
 #crm-main .workspace-board-hint{margin:5px 0 12px;font:13px/1.45 system-ui;color:inherit}
 @media(max-width:1000px){
@@ -37379,7 +37511,8 @@ body.in-crm:not(.crm-dark) #crm-main .card,body.in-crm:not(.crm-dark) #crm-main 
  #crm-main #crm-rail.workspace-open .idea-row{order:10;width:100%;display:flex}
  #crm-main #crm-inner{padding:14px 12px 45px}
  #crm-main #crm-top{min-height:46px;padding:7px 10px;gap:7px}#crm-main #crm-top #crm-back{padding:8px 10px}#crm-main #crm-top #crm-chatgpt{padding:8px;font-size:12px}#crm-main #crm-top .workspace-crumb{font-size:12px;line-height:1.25}
- #crm-main .workspace-board{grid-auto-columns:minmax(220px,76vw);max-width:100%}
+ #crm-main .workspace-board{grid-auto-columns:min(85vw,340px);max-width:100%;scroll-snap-type:x mandatory}
+ #crm-main .workspace-board.workspace-one-lane{grid-auto-columns:min(100%,425px)}
  #crm-main .lt-panel.narrow{width:auto}
 }
 /* Scoped CRM contact contrast: public landing cards use inherited ivory text on
@@ -37393,7 +37526,6 @@ body.in-crm:not(.crm-dark) #crm-main .card,body.in-crm:not(.crm-dark) #crm-main 
 #crm-main .lead-card .lc-msg,#crm-main .lead-card .lc-send-h,#crm-main .lt-contact,#crm-main .lt-facts{color:#173d48}
 #crm-main .lead-card .lc-top b{font-size:19px}
 #crm-main .lead-card .lc-score .b{font-size:11px;letter-spacing:.04em}
-#crm-main .workspace-lead .workspace-name{color:#174d51;font-weight:700}
 
 #su-call-phone-wrap[hidden],#sl-call-phone-wrap[hidden],#sl-call-block[hidden]{display:none!important}
 #crm-main .nci-callback{font-weight:700;color:#14543e}
