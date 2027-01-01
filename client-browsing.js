@@ -21,7 +21,7 @@ function signalDTO(rec,expected,now){
  const recent=Object.values(rec.views||{}).map(x=>Number(x?.at)).filter(x=>Number.isFinite(x)&&x>=now-PERIOD&&x<=now).sort((a,b)=>b-a);
  return {recentViewCount:Math.min(MAX,recent.length),lastViewAt:recent[0]||null,lastActivity:Number(rec.lastAt)>=now-PERIOD&&Number(rec.lastAt)<=now?Number(rec.lastAt):null};
 }
-function make({read,cas,insert,account,contact,resolve,now=Date.now}){
+function make({read,cas,insert,account,contact,resolve,accounts,readMany,leadRows,now=Date.now}){
  async function update(k,build){
   for(let i=0;i<3;i++){const old=await read(k),next=build(old);if(next===null)return old;if(old?await cas(k,old,next):await insert(k,next))return next;}
   throw Error('Activity preferences changed. Please retry.');
@@ -62,6 +62,36 @@ function make({read,cas,insert,account,contact,resolve,now=Date.now}){
   const safeKeys=new Set([...current.map(v=>v.key),...favorites]),listings=Object.fromEntries(Object.entries(inventory.listings||{}).filter(([k])=>safeKeys.has(k)));
   return {status:200,linked:true,shared:stillShared,views:current,favorites,searches,listings,lookupState:inventory.lookupState,createdAt:c.created_at||null,lastLogin:c.last_login||null,...signalDTO(sig,h,t),phoneProvided:registration?.accountHash===h&&validPhone(registration.phone)?registration.phone:null};
  }
- return {preference,recordView,snapshot,expire};
+ // Feed uses existing detailed sharing only. No hashed activity signal,
+ // new tracking, inferred email links or client history after opt-out.
+ async function recentShared(sess,days=1){
+  if(sess?.role!=='broker')return {status:403};
+  const cutoff=now()-Math.max(1,Math.min(14,Number(days)||1))*86400000;
+  const linked=rows=>{
+   const groups=new Map();
+   for(const l of rows||[]){if(!l?.id||l.relationship?.mergeInto||!/^client_[0-9]{6,30}$/.test(l.clientId||'')||!email(l.email))continue;
+    const group=groups.get(l.clientId)||[];group.push(l);groups.set(l.clientId,group);}
+   return new Map([...groups].filter(([,ls])=>ls.length===1).map(([id,ls])=>[id,ls[0]]));
+  };
+  const initial=linked(await leadRows(sess)),ids=[...initial.keys()];
+  if(!ids.length)return {status:200,events:[],listings:{},limited:false};
+  const asMap=rows=>new Map((rows||[]).map(c=>[c.id,c]));
+  const accountRows=asMap(await accounts(ids)),details=await readMany(ids.map(detailKey));
+  const candidates=[];
+  for(const [id,l] of initial){const c=accountRows.get(id),d=details.get(detailKey(id));if(!c||email(c.email)!==email(l.email)||d?.accountHash!==accountHash(id,c.email)||d.enabled!==true)continue;
+   for(const v of views(d,now()))if(v.at>=cutoff)candidates.push({leadId:String(l.id),clientId:id,key:v.key,at:v.at,consentAt:d.consentAt});}
+  candidates.sort((a,b)=>b.at-a.at);const limited=candidates.length>24,selected=candidates.slice(0,24);
+  const keys=[...new Set(selected.map(v=>v.key))],inventory=keys.length?await resolve(keys):{listings:{},lookupState:'not-needed'};
+  // Re-check all selected account links and sharing state after the MLS lookup.
+  const selectedIds=[...new Set(selected.map(v=>v.clientId))];
+  if(!selectedIds.length)return {status:200,events:[],listings:{},limited:false};
+  const finalLinks=linked(await leadRows(sess)),finalAccounts=asMap(await accounts(selectedIds)),finalDetails=await readMany(selectedIds.map(detailKey));
+  const events=selected.filter(v=>{const l=finalLinks.get(v.clientId),c=finalAccounts.get(v.clientId),d=finalDetails.get(detailKey(v.clientId));
+    return l&&String(l.id)===v.leadId&&c&&email(l.email)===email(c.email)&&d?.accountHash===accountHash(v.clientId,c.email)&&d.enabled===true&&d.consentAt===v.consentAt&&views(d,now()).some(x=>x.key===v.key&&x.at===v.at);
+  }).map(({leadId,key,at})=>({leadId,key,at}));
+  const safe=new Set(events.map(v=>v.key)),listings=Object.fromEntries(Object.entries(inventory.listings||{}).filter(([k])=>safe.has(k)));
+  return {status:200,events,listings,limited,lookupState:inventory.lookupState};
+ }
+ return {preference,recordView,snapshot,expire,recentShared};
 }
 module.exports={make,intake,validPhone,views,signalDTO,accountHash,detailKey,signalKey,intakeKey,keyValid};

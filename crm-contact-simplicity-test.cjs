@@ -100,3 +100,50 @@ document.getElementById('proof').textContent='TILE-BROWSER-PASS';}catch(e){docum
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
  }
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+// Dashboard recent-activity cards: user-visible distinction between actual
+// recorded events and outside inboxes, role scope and manual reply safeguards.
+(()=>{
+ const start=html.indexOf('function crmActivityBuild('),end=html.indexOf('function crmActivityRender(',start);
+ const ctx={quizRepresentationHold:l=>['working','unsure','prefer-not'].includes(l.quiz?.representation)};
+ vm.createContext(ctx);vm.runInContext(html.slice(start,end),ctx);
+ const now=Date.now(),iso=new Date(now-10000).toISOString();
+ const a={id:'a',name:'Sample A',email:'a@example.invalid',assignedAgentId:'agent',createdAt:iso,source:'quiz-buyer',stage:'New',events:[{k:'email_reply',at:iso},{k:'showing_request',at:iso},{k:'email_open',at:iso}]};
+ const b={id:'b',name:'Sample B',assignedAgentId:'other',createdAt:iso,events:[]};
+ const old={id:'old',name:'Old contact',assignedAgentId:'agent',createdAt:new Date(now-100*86400000).toISOString()};
+ const merged={...a,id:'merged',relationship:{mergeInto:'a'}};
+ const shared=[{leadId:'a',key:'photo-home',at:now-1000},{leadId:'other',key:'wrong',at:now-1000}];
+ const base={now,days:1,role:'broker',agentId:'agent'};
+ let result=ctx.crmActivityBuild([a,b,old,merged],shared,base);assert.equal(result.length,5);assert.equal(result[0].type,'Viewed listing');assert.ok(result.some(e=>e.type==='Email reply · logged'));assert.ok(!result.some(e=>e.id==='old'||e.id==='merged'||e.key==='wrong'||e.type.includes('email_open')));
+ result=ctx.crmActivityBuild([a,b],shared,{...base,role:'agent'});assert.equal(result.length,3);assert.ok(result.every(e=>e.id==='a'&&e.kind!=='views'));
+ result=ctx.crmActivityBuild([a,b],shared,{...base,kind:'new',snoozed:new Map([['a',iso]])});assert.equal(result.length,1);assert.equal(result[0].id,'b');
+ result=ctx.crmActivityBuild([a,b],shared,{...base,kind:'messages'});assert.equal(result.length,1);
+ assert.equal(ctx.crmActivityEmailAllowed(a),true);for(const extra of [{unsubscribed:true},{doNotContact:true},{quiz:{representation:'working'}},{coastCompass:{representation:'unsure'}},{email:'bad email'}])assert.equal(ctx.crmActivityEmailAllowed({...a,...extra}),false);
+ assert.match(html,/id="crm-activity-feed"/);assert.match(html,/Reply by email/);assert.match(html,/crmPhoneReview\(\)/);assert.match(html,/Outside inboxes are not synced/);
+ console.log('PASS recent dashboard feed ordering, filters, role scoping, snooze, and restricted reply actions.');
+})();
+
+if(process.env.CI==='true'){
+ const os=require('node:os'),path=require('node:path'),{spawnSync}=require('node:child_process');
+ const start=html.indexOf('let crmActivityDays='),end=html.indexOf('function newContactInboxRender(',start),code=html.slice(start,end);
+ const begin=html.indexOf('/* Recent activity tiles,'),finish=html.indexOf('</style>',begin),css=html.slice(begin,finish);
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bc-dashboard-feed-'));
+ try{
+  for(const width of [390,1280]){
+   const file=path.join(dir,'activity-'+width+'.html');
+   fs.writeFileSync(file,`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}body{margin:0;font:16px system-ui}#crm-main{width:min(100%,${width===390?'390px':'980px'});padding:12px}${css}</style><main id="crm-main"><section id="crm-activity-feed" hidden></section></main><p id="proof">Pending</p><script>
+   const currentAgent={id:'broker',role:'broker'},nciIdentity='broker:broker',nciEpoch=1,crmSection='sec-today',nciWho=()=>nciIdentity,previewing=()=>false,quizRepresentationHold=()=>false,nciSnoozed=new Map(),nciHandled=new Map(),d=new Date(Date.now()-1000).toISOString();
+   const nciRowsCache=[{id:'a',name:'Synthetic first lead',email:'a@example.invalid',assignedAgentId:'broker',createdAt:d,source:'quiz-buyer'},{id:'b',name:'Restricted lead',email:'b@example.invalid',unsubscribed:true,assignedAgentId:'broker',createdAt:d}];
+   const nciText=(tag,txt,cls)=>{const el=document.createElement(tag);el.textContent=txt;if(cls)el.className=cls;return el;};const ltTileSearches=()=>[],ltTileSummary=l=>({intent:'Buyer',budget:'Up to $400,000',area:'Gulf Shores',specs:['2+ beds'],flags:['Waterfront'],sourceLabel:'Website',last:'No contact logged',restricted:l.unsubscribed}),crmPhoneDecision=l=>({ok:!l.unsubscribed,phone:'2515550100'}),crmPhoneReview=()=>false,nciSnoozeControl=()=>document.createElement('div');let picked='';const crmOpenContactWorkspace=id=>picked=id;
+   ${code}
+   try{crmActivityLeadStatus='ready';crmActivityViewStatus='ready';crmActivityViews=[{leadId:'a',key:'home',at:Date.now()-500}];crmActivityListings={home:{address:'Synthetic home',currentPrice:300000,office:'Fixture brokerage'}};crmActivityRender();
+   const host=document.getElementById('crm-activity-feed'),cards=[...host.querySelectorAll('.af-card')];if(cards.length!==3||!cards[0].textContent.includes('Viewed listing')||!cards[0].textContent.includes('Fixture brokerage'))throw Error('Activity content missing');const restricted=cards.find(x=>x.textContent.includes('Restricted lead'));if(restricted.querySelector('a[href^="mailto:"],a[href^="tel:"]'))throw Error('Restricted action exposed');if(!cards.find(x=>x.textContent.includes('Up to $400,000')))throw Error('Search info missing');
+   if(cards.some(c=>c.getBoundingClientRect().right>host.getBoundingClientRect().right+1))throw Error('Card overflows');if(${width}===390&&Math.abs(cards[0].getBoundingClientRect().left-cards[1].getBoundingClientRect().left)>1)throw Error('Mobile cards not aligned');
+   cards[0].querySelector('.af-name').click();if(picked!=='a')throw Error('Wrong contact');document.getElementById('proof').textContent='ACTIVITY-PASS';}catch(e){document.getElementById('proof').textContent='ACTIVITY-FAIL: '+e.message;}
+   </script>`);
+   const r=spawnSync(process.env.CHROME_BIN||'google-chrome',['--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--disable-background-networking','--no-first-run','--window-size='+width+',844','--dump-dom','file://'+file],{encoding:'utf8',timeout:30000,maxBuffer:4e6});
+   assert.equal(r.status,0,String(r.error||r.stderr).slice(-1500));assert.match(r.stdout,/<p id="proof">ACTIVITY-PASS<\/p>/,r.stdout.match(/<p id="proof">[^<]+<\/p>/)?.[0]||'No DOM proof');
+  }
+  console.log('PASS actual activity renderer at mobile and desktop widths, exact contact link, restricted action hidden, and full card fit.');
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+}

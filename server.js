@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v306';
+const SERVER_VERSION = 'v307';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -5003,13 +5003,16 @@ const clientBrowsing=clientBrowsingModule.make({
  read:searchRecRead,cas:searchRecCAS,insert:async(key,value)=>{const {error}=await supabase.from(KV_TABLE).insert({key,value,updated_at:new Date().toISOString()});return !error;},
  account:async id=>{const {data,error}=await supabase.from('clients').select('id,email,favorites,saved_searches,created_at,last_login').eq('id',id).maybeSingle();if(error)throw Error('Account unavailable.');return data;},
  contact:crmContactRecord,
+ leadRows:crmLeadRows,
+ accounts:async ids=>{const rows=[];for(let i=0;i<ids.length;i+=100){const {data,error}=await supabase.from('clients').select('id,email').in('id',ids.slice(i,i+100));if(error)throw Error('Account links unavailable.');rows.push(...(data||[]));}return rows;},
+ readMany:async keys=>{const rows=new Map();for(let i=0;i<keys.length;i+=100){const {data,error}=await supabase.from(KV_TABLE).select('key,value').in('key',keys.slice(i,i+100));if(error)throw Error('Shared history unavailable.');for(const r of data||[])rows.set(r.key,r.value);}return rows;},
  resolve:async keys=>{
   const listings=Object.create(null),src=mlsSourceById('baldwin');if(!src)return {listings,lookupState:'unavailable'};
   const filter=keys.map(k=>'ListingKey eq '+bboQuote(k)).join(' or ');
   try{const result=await mlsFetchOne(src,{$filter:mlsWithCounty(STATUS_CLAUSE+' and ('+filter+')'),$top:keys.length});
    if(!result.ok)return {listings,lookupState:'unavailable'};
    for(const r of result.rows||[]){const k=String(r.ListingKey||'');if(!keys.includes(k)||!PUBLIC_STATUSES.includes(r.StandardStatus)||!mlsCovered(r)||!mlsDisplayable(r)||r.IDXParticipationYN===false)continue;
-    const dto=publicListingDTO(r);listings[k]={address:dto._addressWithheld?'Address withheld':String(dto.UnparsedAddress||'Address on request'),city:String(dto.City||''),currentPrice:Number(dto.ListPrice)||null};}
+    const dto=publicListingDTO(r);const photo=listingPhotos(dto,1)[0]||null;listings[k]={address:dto._addressWithheld?'Address withheld':String(dto.UnparsedAddress||'Address on request'),city:String(dto.City||''),currentPrice:Number(dto.ListPrice)||null,photo,office:String(dto.ListOfficeName||'')};}
    return {listings,lookupState:'ready'};
   }catch{return {listings,lookupState:'unavailable'};}
  }
@@ -10626,6 +10629,12 @@ async function crmContactRecord(sess,id){
  if(error)throw Error('Could not verify contact.');
  return data&&data.value&&String(data.value.id)===id&&crmContactAlerts.mayAccess(sess,data.value)?data:null;
 }
+app.get('/api/crm/dashboard-views',async(req,res)=>{
+ const sess=await requireSession(req,res);if(!sess)return;
+ if(sess.role!=='broker')return res.status(403).json({error:'Not permitted.'});
+ try{const {status,...dto}=await clientBrowsing.recentShared(sess,req.query.days);res.set('Cache-Control','no-store');res.status(status).json({ok:status===200,...dto});}
+ catch{res.status(503).json({error:'Shared website history unavailable.'});}
+});
 app.get('/api/crm/lead/:id/browsing',async(req,res)=>{
  const sess=await requireSession(req,res);if(!sess)return;
  try{const {status,...dto}=await clientBrowsing.snapshot(sess,req.params.id);res.set('Cache-Control','no-store');if(status!==200)return res.status(status).json({error:'Contact browsing history not available.'});res.json({ok:true,...dto});}

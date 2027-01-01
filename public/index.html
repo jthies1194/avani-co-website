@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v516">
+<meta name="build" content="index-v517">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -3755,7 +3755,8 @@ html,body{overflow-x:hidden;overflow-x:clip}
 </div>
 <div id="celebrations"></div>
 <section id="crm-followup-score" class="followup-score" hidden aria-label="Follow-up score"></section>
-<section id="new-contact-inbox" class="new-contact-inbox" hidden aria-label="New contacts"></section>
+<section id="crm-activity-feed" class="crm-activity-feed" hidden aria-label="Recent lead activity"></section>
+<details id="crm-inbox-disclosure" class="crm-inbox-disclosure"><summary>New-contact reminders &amp; snoozed leads</summary><section id="new-contact-inbox" class="new-contact-inbox" hidden aria-label="New contacts"></section></details>
 
 <style>
 .followup-score[hidden]{display:none!important}
@@ -3813,7 +3814,7 @@ html,body{overflow-x:hidden;overflow-x:clip}
 <style>.hub-more-tools{margin-top:8px;background:#fff;border:1px solid #d7e2e8;border-radius:8px;padding:8px 11px;color:#173d48}.hub-more-tools summary{cursor:pointer;font-weight:700;padding:5px 2px}.hub-tool-group{margin:8px 0;font-size:12px}.hub-tool-group b{display:block;margin-bottom:3px}.lt-secondary-tools{margin:12px 0;padding:9px;border:1px solid #d7e2e8;border-radius:7px}.lt-secondary-tools summary{font-weight:700;cursor:pointer}.hub-external{font:inherit;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 11px;text-decoration:none;color:#1b5570;border:1px solid #c9dae0;border-radius:6px;background:#fff}.hub-tabs button{min-height:44px}.hub-tabs{gap:7px;flex-wrap:wrap}.crm-nav button:focus-visible,.hub-tabs button:focus-visible,.hub-external:focus-visible{outline:3px solid #b99035;outline-offset:2px}#sec-maintenance{border:1px solid #e2b9b9;border-radius:8px;padding:12px}#workspace-crumb{overflow-wrap:anywhere}</style><div id="crm-hub-nav" aria-label="Workspace sections"></div>
 
 <style>
-#crm-inner:not(:has(#sec-today.on)) #new-contact-inbox,#crm-inner:not(:has(#sec-today.on,#sec-leads.on,#sec-pipeline.on,#sec-growth-followups.on)) #crm-followup-score{display:none!important}
+#crm-inner:not(:has(#sec-today.on)) #crm-activity-feed,#crm-inner:not(:has(#sec-today.on)) #crm-inbox-disclosure,#crm-inner:not(:has(#sec-today.on)) #new-contact-inbox,#crm-inner:not(:has(#sec-today.on,#sec-leads.on,#sec-pipeline.on,#sec-growth-followups.on)) #crm-followup-score{display:none!important}
 #crm-main .workspace-home{margin:0 0 20px}
 #crm-main .wh-intro{margin:12px 0 15px}
 #crm-main .wh-intro h2{font-size:25px;margin:0 0 4px;color:inherit}
@@ -6949,7 +6950,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v516';
+window.BUILD = 'index-v517';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -7320,6 +7321,8 @@ let nciRangeDays=1, nciAllRecent=false, nciQuery='', followUpScoreScope='mine';
 const crmNoteDrafts=new Map(), crmAlertPreviewCache=new Map();
 function nciWho(){return document.getElementById('view-crm')?.classList.contains('active')&&canSeeLeads()&&!brokerIdentity&&currentAgent?.id?String(currentAgent.id)+':'+currentAgent.role:'';}
 function newContactInboxReset(){
+  if(typeof crmActivityReset==='function')crmActivityReset();
+  const disclosure=document.getElementById('crm-inbox-disclosure');if(disclosure)disclosure.open=false;
   nciRangeDays=1;nciAllRecent=false;nciQuery='';followUpScoreScope='mine';nciEpoch++;nciRequest++;nciIdentity='';nciLeadIds=new Set();nciContacts.clear();nciSnoozed.clear();nciDue.clear();nciHandled.clear();nciHandledUnavailable=false;nciRowsCache=[];clearTimeout(nciSnoozeTimer);nciSnoozeTimer=null;nciRenderKey='';nciDetail=false;crmNoteDrafts.clear();crmAlertPreviewCache.clear();
   if(typeof ltCloseSheet==='function')ltCloseSheet();
   const scoreHost=document.getElementById('crm-followup-score');if(scoreHost){scoreHost.replaceChildren();scoreHost.hidden=true;}
@@ -7416,6 +7419,99 @@ async function nciSetSnooze(id,minutes,button,closeAfter){
   newContactInboxRefresh();
  }catch(e){if(identity===nciWho()&&epoch===nciEpoch){button.disabled=false;showToast(e.message||'Snooze not saved. Try again.');}}
 }
+/* Dashboard activity is a recent, read-only view of evidence already recorded.
+   It never sends a message, starts an alert, logs a contact or creates a new tracking signal. */
+let crmActivityDays=1,crmActivityKind='all',crmActivityScope='all',crmActivityLimit=6,crmActivityQuery='',crmActivityViews=[],crmActivityListings={},crmActivityViewStatus='idle',crmActivityViewRequest=0,crmActivityLastFetch=0,crmActivityLeadStatus='loading',crmActivityTimer=null;
+function crmActivityReset(){
+ crmActivityDays=1;crmActivityKind='all';crmActivityScope='all';crmActivityLimit=6;crmActivityQuery='';crmActivityViews=[];crmActivityListings={};crmActivityViewStatus='idle';crmActivityViewRequest++;crmActivityLastFetch=0;crmActivityLeadStatus='loading';
+ clearTimeout(crmActivityTimer);crmActivityTimer=null;
+ const h=document.getElementById('crm-activity-feed');if(h){h.replaceChildren();h.hidden=true;}
+}
+function crmActivityBuild(rows,shared,{now=Date.now(),days=1,kind='all',scope='all',agentId='',role='',query='',snoozed=new Map(),handled=new Map()}={}){
+ const min=now-days*86400000,valid=at=>Number.isFinite(at)&&at>=min&&at<=now,byId=new Map(),out=[],seen=new Set();
+ const labels={showing_request:'Showing requested · logged',agent_call_req:'Callback requested · logged',email_reply:'Email reply · logged',sms_reply:'Text reply · logged',cma_open:'Valuation opened',favorited:'Favorite · logged',form_again:'Another inquiry · logged'};
+ const groups={showing_request:'requests',agent_call_req:'requests',email_reply:'messages',sms_reply:'messages',cma_open:'requests',favorited:'activity',form_again:'requests'};
+ const scopeOk=l=>l?.id&&!l.relationship?.mergeInto&&(role==='broker'||String(l.assignedAgentId)===String(agentId))&&(scope!=='mine'||String(l.assignedAgentId)===String(agentId));
+ const q=query.trim().toLowerCase(),matches=l=>!q||[l.name,l.email,l.phone,l.accountPhone].some(v=>String(v||'').toLowerCase().includes(q));
+ function push(l,e){const id=String(l.id),key=id+'|'+e.kind+'|'+e.type+'|'+e.at+'|'+(e.key||'');if(!valid(e.at)||seen.has(key)||kind!=='all'&&kind!==e.kind)return;seen.add(key);out.push({...e,id,lead:l});}
+ for(const l of rows||[]){
+  if(!scopeOk(l)||!matches(l)||byId.has(String(l.id)))continue;byId.set(String(l.id),l);
+  const created=Date.parse(l.createdAt),fresh=(!l.stage||l.stage==='New')&&!l.firstTouchAt&&!handled.has(String(l.id));
+  const source=String(l.source||'').toLowerCase(),label=source==='quiz-seller'?'Seller inquiry':source==='listing'?'Listing inquiry':source==='cash-offer'?'Cash offer inquiry':source==='account-signup'?'New website account':'New lead';
+  if(!fresh||!snoozed.has(String(l.id)))push(l,{kind:'new',type:label,at:created,fresh,key:source==='listing'&&/^[a-zA-Z0-9_-]{1,64}$/.test(l.mlsKey||'')?l.mlsKey:'',text:source==='listing'?String(l.listingLabel||'').slice(0,160):''});
+  const cb=l.callbackRequest;const cbAt=Date.parse(cb?.requestedAt||cb?.at||l.createdAt);
+  if(cb?.choice==='yes'&&!snoozed.has(String(l.id)))push(l,{kind:'requests',type:'Agent callback requested',at:cbAt});
+  for(const e of Array.isArray(l.events)?l.events:[]){
+   if(labels[e?.k])push(l,{kind:groups[e.k],type:labels[e.k],at:Date.parse(e.at),text:e.k==='showing_request'?String(l.listingLabel||'').slice(0,160):''});
+   if(e?.interactionId&&e.outcome==='received'&&['email','text'].includes(e.k))push(l,{kind:'messages',type:(e.k==='email'?'Email':'Text')+' received · logged',at:Date.parse(e.at)});
+  }
+ }
+ if(role==='broker')for(const v of shared||[]){const l=byId.get(String(v.leadId));if(l&&/^[a-zA-Z0-9_-]{1,64}$/.test(v.key||''))push(l,{kind:'views',type:'Viewed listing',at:Number(v.at),key:v.key});}
+ return out.sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id));
+}
+function crmActivityEmailAllowed(l){
+ const mail=String(l?.email||'').trim();
+ return /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/.test(mail)&&!l.doNotContact&&!l.unsubscribed&&!l.relationship?.mergeInto&&!quizRepresentationHold(l)&&!['working','unsure','prefer-not'].includes(l.coastCompass?.representation);
+}
+function crmActivityRender(){
+ const host=document.getElementById('crm-activity-feed'),identity=nciWho(),epoch=nciEpoch;
+ if(!host||!identity||identity!==nciIdentity||crmSection!=='sec-today'||previewing())return;
+ const role=currentAgent.role,valid=()=>identity===nciWho()&&epoch===nciEpoch&&crmSection==='sec-today'&&!previewing();
+ const events=crmActivityBuild(crmActivityLeadStatus==='error'?[]:nciRowsCache,crmActivityViews,{days:crmActivityDays,kind:crmActivityKind,scope:crmActivityScope,agentId:currentAgent.id,role,query:crmActivityQuery,snoozed:nciSnoozed,handled:nciHandled});
+ const make=nciText,button=(label,action,cls='af-btn')=>{const b=make('button',label,cls);b.type='button';b.onclick=()=>{if(valid())action();};return b;};
+ const typing=host.querySelector('.af-search input');if(typing&&document.activeElement===typing)return;
+ host.hidden=false;host.replaceChildren();
+ const header=make('div','','af-head'),title=make('div','');title.append(make('h2','Recent lead activity'),make('p','One place to work your new leads, requests and replies.','af-muted'));header.append(title,button('Refresh',()=>{crmActivityLastFetch=0;newContactInboxRefresh();crmActivityRefreshViews(true);},'af-btn'));host.append(header);
+ const toolbar=make('div','','af-toolbar');
+ function select(label,opts,value,change){const wrap=make('label',label),sel=document.createElement('select');sel.setAttribute('aria-label',label);opts.forEach(([v,t])=>{const o=make('option',t);o.value=String(v);sel.append(o);});sel.value=String(value);sel.onchange=()=>{if(valid()){change(sel.value);crmActivityLimit=6;crmActivityRender();}};wrap.append(sel);toolbar.append(wrap);}
+ select('Activity',[['all','All activity'],['new','New contacts'],['requests','Requests'],['messages','Replies'],...(role==='broker'?[['views','Viewed listings']]:[]),['activity','Other activity']],crmActivityKind,v=>crmActivityKind=v);
+ select('Date range',[[1,'Last 24 hours'],[3,'Last 3 days'],[7,'Last 7 days'],[14,'Last 14 days'],[30,'Last 30 days']],crmActivityDays,v=>{crmActivityDays=Number(v);crmActivityRefreshViews(true);});
+ if(role==='broker')select('Contacts',[['all','Brokerage'],['mine','My contacts']],crmActivityScope,v=>crmActivityScope=v);
+ const form=document.createElement('form'),input=document.createElement('input');form.className='af-search';input.type='search';input.placeholder='Search name, email or phone';input.setAttribute('aria-label','Search recent lead activity');input.value=crmActivityQuery;input.maxLength=120;input.onblur=()=>{if(valid())setTimeout(()=>{if(valid()&&document.activeElement!==input&&input.value===crmActivityQuery)crmActivityRender();},100);};const submit=make('button','Search','af-btn');submit.type='submit';form.append(input,submit);form.onsubmit=e=>{e.preventDefault();if(valid()){crmActivityQuery=input.value.trim().slice(0,120);crmActivityLimit=6;input.blur();crmActivityRender();}};if(crmActivityQuery)form.append(button('Clear',()=>{crmActivityQuery='';crmActivityLimit=6;crmActivityRender();}));toolbar.append(form);host.append(toolbar);
+ const sub=make('p',crmActivityLeadStatus==='error'?'Contact data could not be refreshed. Try Refresh.':crmActivityLeadStatus==='loading'?'Loading contacts…':events.length+' recent '+(events.length===1?'activity item':'activity items'),'af-muted');
+ host.append(sub);
+ const grid=make('div','','af-grid');
+ for(const e of events.slice(0,crmActivityLimit)){
+  const l=e.lead,card=make('article','','af-card'),top=make('div','','af-cardhead'),name=button(l.name||'Unnamed contact',()=>crmOpenContactWorkspace(e.id,l),'af-name'),time=make('time',new Date(e.at).toLocaleString('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' CT','af-time');time.dateTime=new Date(e.at).toISOString();top.append(name,time);card.append(top,make('strong',e.type,'af-kind '+e.kind));
+  const info=ltTileSummary(l,ltTileSearches(l));if(e.kind==='new')card.append(make('p',[info.intent,info.budget,info.area,...info.specs].filter(Boolean).join(' · '),'af-criteria'),...(info.flags.length?[make('p',info.flags.slice(0,4).join(' · '),'af-muted')]:[]));
+  if(e.text)card.append(make('p',e.text,'af-criteria'));
+  if(e.key){
+   const listing=e.kind==='views'?crmActivityListings[e.key]:null,link=make('a',listing?.address||e.text||'Open listing','af-listing');link.href='/listing/'+encodeURIComponent(e.key);link.target='_blank';link.rel='noopener noreferrer';
+   if(listing?.photo&&listing.office){try{const u=new URL(listing.photo);if(u.protocol==='https:'&&!u.username&&!u.password){const img=document.createElement('img');img.src=u.href;img.alt=listing.address||'Listing photo';img.loading='lazy';img.referrerPolicy='no-referrer';img.onerror=()=>img.remove();link.append(img);}}catch{}}
+   if(listing){if(listing.currentPrice)link.append(make('span','$'+Number(listing.currentPrice).toLocaleString('en-US'),'af-price'));if(listing.office)link.append(make('small','Listed by '+listing.office,'af-muted'));}
+   card.append(link);
+  }
+  const stat=[e.kind==='new'?(e.fresh?'Awaiting first contact':info.last):'',info.sourceLabel,info.alert,info.callback,info.restricted?'Outreach restricted':''].filter(Boolean);if(stat.length)card.append(make('p',stat.join(' · '),'af-muted'));
+  const actions=make('div','','af-actions');if(crmActivityEmailAllowed(l)){const mail=make('a',e.kind==='messages'?'Reply by email':'Email','af-btn af-primary');mail.href='mailto:'+encodeURIComponent(String(l.email).trim()).replace(/%40/g,'@');mail.title='Opens your email app; no message is sent or logged automatically';mail.onclick=ev=>{if(!valid())ev.preventDefault();};actions.append(mail);}
+  const phone=crmPhoneDecision(l);if(phone.ok){const call=make('a','Call','af-btn');call.href='tel:'+phone.phone;call.onclick=ev=>{if(!valid()||!crmPhoneReview())ev.preventDefault();};actions.append(call);}
+  actions.append(button('Open contact',()=>crmOpenContactWorkspace(e.id,l)));
+  card.append(actions);if(e.kind==='new'&&e.fresh)card.append(nciSnoozeControl(l));grid.append(card);
+ }
+ if(events.length)host.append(grid);else if(crmActivityLeadStatus==='ready')host.append(make('p','No recorded activity in this view. Try another date range or open Contacts & leads.','af-empty'));
+ if(events.length>crmActivityLimit)host.append(button('Show '+Math.min(6,events.length-crmActivityLimit)+' more',()=>{crmActivityLimit+=6;crmActivityRender();}));
+ if(role==='broker')host.append(make('p',crmActivityViewStatus==='loading'?'Checking shared website views…':crmActivityViewStatus==='error'?'Shared website views unavailable. Refresh to retry.':crmActivityViewStatus==='limited'?'Showing the latest 24 shared listing views.':'Viewed homes appear only where the verified linked account shares history (up to 14 days).','af-muted'));
+ host.append(make('p','Replies and requests are shown when recorded in the CRM. Outside inboxes are not synced. Email/Call opens your device app; use the contact record to log what happened.','af-muted'));
+}
+async function crmActivityRefreshViews(force=false){
+ const identity=nciWho(),epoch=nciEpoch;if(!identity||previewing()||crmSection!=='sec-today'||currentAgent.role!=='broker')return;
+ if(!force&&(crmActivityViewStatus==='loading'||Date.now()-crmActivityLastFetch<60000))return;
+ const ticket=++crmActivityViewRequest,days=crmActivityDays;crmActivityViews=[];crmActivityListings={};crmActivityViewStatus='loading';crmActivityRender();
+ const valid=()=>identity===nciWho()&&epoch===nciEpoch&&ticket===crmActivityViewRequest&&crmSection==='sec-today'&&!previewing();
+ try{const res=await fetch('/api/crm/dashboard-views?days='+Math.min(14,days),{cache:'no-store'}),d=await res.json();if(!res.ok||d.ok!==true||!Array.isArray(d.events))throw Error();if(!valid())return;crmActivityViews=d.events;crmActivityListings=d.listings||{};crmActivityViewStatus=d.limited?'limited':'ready';crmActivityLastFetch=Date.now();}
+ catch{if(!valid())return;crmActivityViewStatus='error';}
+ if(valid())crmActivityRender();
+}
+
+function crmActivitySchedule(){
+ clearTimeout(crmActivityTimer);crmActivityTimer=null;
+ const identity=nciWho(),epoch=nciEpoch;if(!identity||crmSection!=='sec-today')return;
+ crmActivityTimer=setTimeout(()=>{
+  if(identity!==nciWho()||epoch!==nciEpoch||crmSection!=='sec-today')return;
+  const active=document.activeElement,engaged=active?.closest?.('#crm-activity-feed,#new-contact-inbox,#lt-sheet');
+  if(!document.hidden&&!engaged&&!crmDedicatedContactId){crmActivityLastFetch=0;newContactInboxRefresh();}
+  crmActivitySchedule();
+ },90000);
+}
 function newContactInboxRender(rows,identity,epoch,snoozes,handled){
   if(!identity||identity!==nciWho()||identity!==nciIdentity||epoch!==nciEpoch)return;
   const el=document.getElementById('new-contact-inbox');if(!el)return;
@@ -7449,6 +7545,7 @@ function newContactInboxRender(rows,identity,epoch,snoozes,handled){
   const recent=query?all:awake.filter(l=>Date.parse(l.createdAt)>now-rangeMs),due=query?[]:awake.filter(l=>Date.parse(l.createdAt)<=now-rangeMs&&nciDue.has(String(l.id)));
   const next=Math.min(...all.flatMap(l=>[Date.parse(l.createdAt)+rangeMs,Date.parse(nciSnoozed.get(String(l.id))),Date.parse(nciDue.get(String(l.id)))+windowMs].filter(t=>Number.isFinite(t)&&t>now)));
   if(Number.isFinite(next))nciSnoozeTimer=setTimeout(()=>{if(identity===nciWho()&&epoch===nciEpoch)newContactInboxRender(nciRowsCache,identity,epoch);},Math.min(2147483647,Math.max(1,next-now+100)));
+  if(typeof crmActivityRender==='function'){crmActivityLeadStatus='ready';crmActivityRender();}
   const renderKey=JSON.stringify([nciRangeDays,nciAllRecent,nciQuery,nciHandledUnavailable,recent.map(l=>String(l.id)),due.map(l=>String(l.id)),all.map(l=>[String(l.id),l.name,l.source,l.createdAt,l.stage,!!l.firstTouchAt,nciHandled.get(String(l.id))?.kind||'',!!l.doNotContact,!!l.unsubscribed,crmCallbackLabel(l),nciSnoozed.get(String(l.id))||''])]);
   // Keep identical buttons mounted when the slower dashboard read lands.
   if(nciRenderKey===renderKey && el.querySelector('.nci-head')&&!el.hidden)return;
@@ -7508,10 +7605,10 @@ async function newContactInboxRefresh(){
     const r=await fetch('/api/crm/leads',{cache:'no-store',signal:controller.signal});
     if(!r.ok)throw Error('Lead request failed');
     const data=await r.json();if(!Array.isArray(data.leads))throw Error('Invalid lead response');
-    if(request===nciRequest)newContactInboxRender(data.leads,identity,epoch,data.inboxSnoozes,data.inboxHandled);
+    if(request===nciRequest){newContactInboxRender(data.leads,identity,epoch,data.inboxSnoozes,data.inboxHandled);crmActivityRefreshViews();}
   }catch(e){
     if(identity!==nciWho()||epoch!==nciEpoch||request!==nciRequest)return;
-    nciLeadIds.clear();nciContacts.clear();nciRenderKey='';el.replaceChildren();nciHead(el,'Could not check new contacts');
+    nciLeadIds.clear();nciContacts.clear();nciRenderKey='';el.replaceChildren();nciHead(el,'Could not check new contacts');crmActivityLeadStatus='error';crmActivityViews=[];crmActivityListings={};crmActivityRender();
     const scoreHost=document.getElementById('crm-followup-score');if(scoreHost){scoreHost.hidden=false;scoreHost.replaceChildren(nciText('p','Follow-up score unavailable. Refresh your contacts to try again.','fs-note'));}
     el.appendChild(nciText('p','Select Refresh to try again.','nci-note'));
   }finally{clearTimeout(timer);}
@@ -13786,6 +13883,7 @@ function showCrmSection(id){
   const allowed = allowedSections().map(sc => sc.id);
   if(!allowed.includes(id)) id = 'sec-today';
   crmSection = id;
+  if(id!=='sec-today'){clearTimeout(crmActivityTimer);crmActivityTimer=null;crmActivityViewRequest++;crmActivityViews=[];crmActivityListings={};crmActivityLastFetch=0;crmActivityViewStatus='idle';}
   if(id!=='sec-leads')nciDetail=false;
   workspaceMenu(false);
   const crumb=document.getElementById('workspace-crumb');
@@ -13943,6 +14041,7 @@ function showCrmSection(id){
       });
     }
     if(id === 'sec-today'){
+      crmActivityRender();if(crmActivityLeadStatus==='ready')newContactInboxRefresh();else crmActivityRefreshViews();crmActivitySchedule();
       renderDashboard();
       // only appears when a license is actually closing in
       if(typeof renderCeNudge === 'function') setTimeout(renderCeNudge, 60);
@@ -32586,7 +32685,7 @@ function ltTileSearches(l){
 }
 const LT_COMPASS_AREAS={"spanish":"Spanish Fort","daphne":"Daphne","fairhope":"Fairhope","point":"Point Clear","loxley":"Loxley","stapleton":"Stapleton","bayminette":"Bay Minette","stockton":"Stockton","perdido":"Perdido","robertsdale":"Robertsdale","silverhill":"Silverhill","summerdale":"Summerdale","foley":"Foley","magnolia":"Magnolia Springs","elberta":"Elberta","lillian":"Lillian","perdidobeach":"Perdido Beach","bonsecour":"Bon Secour","gulf":"Gulf Shores","orange":"Orange Beach","fort":"Fort Morgan"};
 const LT_TILE_TYPES={Residential:'House',Condo:'Condo',Townhouse:'Townhouse',Land:'Land','Commercial Sale':'Commercial',house:'House',condo:'Condo',townhouse:'Townhouse',manufactured:'Manufactured home'};
-const LT_TILE_FLAGS={waterfront:'Waterfront',view:'Water view',pool:'Pool',noHoa:'No HOA',newConstruction:'New construction'};
+const LT_TILE_FLAGS={waterfront:'Waterfront',view:'View requested',pool:'Pool',noHoa:'No HOA',newConstruction:'New construction'};
 function ltTileSummary(l,searches=[]){
  const q=l.quiz||{},compass=l.coastCompass?.criteria,recorded=l.searchPreferences?.criteria,base=l.criteria;
  const selling=l.type==='seller'||q.path==='sell',buying=l.type==='buyer'||q.path==='buy'||l.source==='quiz-buyer'||!!compass||!!searches.length;
@@ -32612,6 +32711,7 @@ function ltTileSummary(l,searches=[]){
  const budget=min&&max&&min<=max?money(min)+' – '+money(max):max?'Up to '+money(max):min?'From '+money(min):'';
  const specs=[...types,beds?beds+'+ beds':'',baths?baths+'+ baths':''].filter(Boolean);
  const flags=Object.entries(LT_TILE_FLAGS).filter(([k])=>c[k]===true||(c===q&&Array.isArray(q.musts)&&q.musts.includes(k))).map(([,v])=>v);
+ if(c===q&&Array.isArray(q.musts)&&q.musts.includes('view')){const i=flags.indexOf('View requested');if(i>=0)flags[i]='Water view requested';}
  if(garage)flags.push(garage+'+ garage');else if(c===q&&Array.isArray(q.musts)&&q.musts.includes('garage'))flags.push('Garage');
  if(acres)flags.push(acres+'+ acres');
  if(cc?.hoa==='no'&&!flags.includes('No HOA'))flags.push('No HOA');
@@ -37424,6 +37524,38 @@ function mapClearShape(){
   mapRefresh();
 }
 </script>
+<style>/* Recent activity tiles, with readable event labels and one-tap contact actions. */
+#crm-main .crm-activity-feed[hidden]{display:none!important}
+#crm-main .crm-activity-feed{background:#f0f5f8;border:1px solid #cedce5;border-radius:12px;padding:14px;margin:0 0 12px;color:#19354c}
+#crm-main .af-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+#crm-main .af-head h2{font:750 22px/1.2 system-ui;margin:0;color:#19354c}
+#crm-main .af-muted{font:12px/1.4 system-ui;color:#506779;margin:6px 0;overflow-wrap:anywhere}
+#crm-main .af-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:12px 0}
+#crm-main .af-toolbar label{display:flex;flex-direction:column;gap:4px;color:#19354c;font:650 12px system-ui;flex:1 1 128px;min-width:0}
+#crm-main .af-toolbar select,#crm-main .af-search input{box-sizing:border-box;width:100%;min-width:0;min-height:44px;border:1px solid #b9ccd8;background:white;color:#19354c;border-radius:7px;padding:7px 9px;font:16px system-ui}
+#crm-main .af-search{display:flex;align-items:center;gap:5px;flex:2 1 280px;min-width:0}
+#crm-main .af-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;align-items:start;margin:10px 0}
+#crm-main .af-card{box-sizing:border-box;border:1px solid #c9d8e3;border-radius:10px;background:#fff;padding:12px;min-width:0;color:#19354c;box-shadow:0 2px 5px #16354c0c}
+#crm-main .af-cardhead{display:flex;justify-content:space-between;align-items:start;gap:8px;margin:0 0 7px}
+#crm-main .af-name{font:750 17px/1.3 system-ui;background:none;border:0;padding:0;text-align:left;color:#163a5b;cursor:pointer;min-width:0;overflow-wrap:anywhere}
+#crm-main .af-time{font:11px/1.3 system-ui;color:#506779;text-align:right;max-width:90px;flex:0 0 auto}
+#crm-main .af-kind{display:inline-block;font:700 12px/1.3 system-ui;padding:5px 8px;border-radius:5px;background:#e8f1f5;color:#214967}
+#crm-main .af-kind.new{background:#e0f1e8;color:#245c3e}#crm-main .af-kind.requests{background:#fff0d3;color:#744b11}#crm-main .af-kind.messages{background:#dfeafa;color:#254f87}
+#crm-main .af-criteria{font:650 14px/1.45 system-ui;color:#263f57;margin:7px 0;overflow-wrap:anywhere}
+#crm-main .af-listing{display:flex;flex-direction:column;gap:5px;font:700 14px/1.3 system-ui;color:#235378;text-decoration:none;margin:8px 0;overflow-wrap:anywhere}
+#crm-main .af-listing img{display:block;width:100%;height:140px;object-fit:cover;border-radius:6px;background:#eef3f5}
+#crm-main .af-price{font-weight:800;color:#19354c}
+#crm-main .af-actions{display:flex;gap:5px;flex-wrap:wrap;padding-top:9px;margin-top:8px;border-top:1px solid #e2e9ee}
+#crm-main .af-btn{font:650 13px system-ui;min-height:44px;box-sizing:border-box;padding:8px 10px;display:inline-flex;align-items:center;justify-content:center;border:1px solid #c7d5df;border-radius:7px;background:#fff;color:#214a66;text-decoration:none;cursor:pointer}
+#crm-main .af-btn.af-primary{color:#fff;background:#203d5c;border-color:#203d5c}
+#crm-main .af-btn:focus-visible,#crm-main .af-name:focus-visible{outline:3px solid #b99035;outline-offset:2px}
+#crm-main .af-empty{color:#526b7e;font-size:14px;padding:10px;border:1px dashed #bbcbd7;border-radius:7px}
+#crm-main .crm-inbox-disclosure{margin:0 0 14px;border:1px solid #c8dce6;background:#fff;border-radius:9px;padding:10px;color:#19354c}
+#crm-main .crm-inbox-disclosure:has(#new-contact-inbox[hidden]){display:none}
+#crm-main .crm-inbox-disclosure>summary{font-weight:700;cursor:pointer}
+#crm-main .crm-inbox-disclosure .new-contact-inbox{margin:10px 0 0}
+@media(max-width:600px){#crm-main .af-grid{grid-template-columns:minmax(0,1fr)}#crm-main .crm-activity-feed{padding:10px}#crm-main .af-toolbar label{flex:1 1 calc(50% - 8px)}#crm-main .af-search{flex:1 1 100%}#crm-main .af-actions .af-btn{flex:1 1 auto}}
+</style>
 <style id="bc-crm-workspace-20261230">
 #crm-main{--workspace-surface:#f3f6f5;--workspace-ink:#183b40;--workspace-teal:#126c6b;--workspace-line:#dce5e2}
 body.in-crm:not(.crm-dark) #crm-main,body.in-crm:not(.crm-dark) #crm-body{background:var(--workspace-surface)}

@@ -69,3 +69,18 @@ const deps={now:()=>now,read:async k=>clone(mem.get(k)||null),cas:async(k,b,a)=>
  ctx.currentAgent.role='agent';await ctx.crmLoadBrowsing(host,'fixture');assert.equal(requests,2);
  console.log('PASS real contact UI: phone, active listing links, saved criteria, opt-out empty state and broker-only access. Synthetic DOM.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
+// Feed only reveals verified, currently shared account history, never aggregate hashes.
+(async()=>{
+ const now=Date.now(),a='client_1111111111111',b='client_2222222222222',c='client_3333333333333',d='client_4444444444444';
+ const rows=[{id:'lead-a',clientId:a,email:'a@example.invalid'},{id:'lead-b',clientId:b,email:'b@example.invalid'},{id:'lead-c',clientId:c,email:'wrong@example.invalid'},{id:'lead-d',clientId:d,email:'d@example.invalid'},{id:'duplicate-d',clientId:d,email:'d@example.invalid'}];
+ const accts=[{id:a,email:'a@example.invalid'},{id:b,email:'b@example.invalid'},{id:c,email:'c@example.invalid'},{id:d,email:'d@example.invalid'}];
+ const data=new Map(accts.map(x=>[M.detailKey(x.id),{accountHash:M.accountHash(x.id,x.email),enabled:x.id!==b,consentAt:now-10000,views:[{key:x.id===a?'real-home':'private-home',at:now-5000},{key:'old-home',at:now-15*86400000}]}]));
+ let reads=0,lookups=[],revoked=false;
+ const deps={now:()=>now,leadRows:async()=>rows,accounts:async ids=>accts.filter(x=>ids.includes(x.id)),readMany:async keys=>{reads++;return new Map(keys.map(k=>[k,structuredClone(data.get(k))]));},resolve:async keys=>{lookups.push(...keys);if(revoked)data.get(M.detailKey(a)).enabled=false;return{listings:Object.fromEntries(keys.map(k=>[k,{address:'Synthetic listing',photo:'https://example.invalid/photo.jpg',office:'Fixture brokerage'}])),lookupState:'ready'};}};
+ const m=M.make(deps);
+ assert.equal((await m.recentShared({role:'agent'},7)).status,403);assert.equal(reads,0);
+ let r=await m.recentShared({role:'broker'},30);assert.deepEqual(r.events,[{leadId:'lead-a',key:'real-home',at:now-5000}]);assert.deepEqual(lookups,['real-home']);assert.deepEqual(Object.keys(r.listings),['real-home']);assert(!JSON.stringify(r).includes('client_'));
+ revoked=true;r=await m.recentShared({role:'broker'},7);assert.deepEqual(r.events,[]);assert.deepEqual(r.listings,{});
+ console.log('PASS dashboard feed: exact linked unique accounts, current broker-only sharing, no aggregate hash inference, date cap, and opt-out race.');
+})().catch(e=>{console.error(e);process.exitCode=1});
