@@ -47,7 +47,7 @@ function htmlAsText(html,parse){
   if(tag==='br'){chunks.push('\n');return;}
   if(blocks.has(tag))chunks.push('\n');
   for(const c of n.children||[])visit(c);
-  if(tag==='a'&&n.attribs?.href)chunks.push(' ('+(publicLink(n.attribs.href)||PRIVATE_LINK)+')');
+  if(tag==='a'&&n.attribs?.href)chunks.push(' ('+(publicLink(n.attribs.href)||PRIVATE_LINK)+')\n');
   if(blocks.has(tag))chunks.push('\n');
  }
  visit(doc);return chunks.join('').replace(/[ \t]+\n/g,'\n').replace(/\n[ \t]+/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
