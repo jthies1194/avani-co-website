@@ -1,0 +1,41 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const a=require('./area-landing'),d=require('./discovery');
+const names={'gulf-shores':'Gulf Shores','orange-beach':'Orange Beach','fort-morgan':'Fort Morgan','fairhope':'Fairhope','daphne':'Daphne','foley':'Foley','spanish-fort':'Spanish Fort','elberta':'Elberta','robertsdale':'Robertsdale','magnolia-springs':'Magnolia Springs','bon-secour':'Bon Secour','loxley':'Loxley','stapleton':'Stapleton'};
+const areas=Object.entries(names).map(([slug,name])=>({slug,name,city:name}));
+const opts={origin:'https://bamacoast.com',brokerage:'Fixture brokerage',phone:'251-555-0123',address:'Fixture address',disclaimer:'Verify information.',credit:'Fixture public IDX',areas,campaign:'bamacoast_growth_local_2027-01-01',articles:[]};
+const row={key:'fixture-listing',address:'Test Address',price:399000,credit:'Listed by fixture brokerage',facts:'3 beds · 2 baths',photo:'/api/listing-photo?u=fixture',photoAlternatives:['/api/listing-photo?u=fixture2']};
+for(const town of areas){
+ const html=a.renderArea(town,{state:'ready',sample:[row]},opts);
+ for(const t of ['Current residential','Shopping &amp; local essentials','Places to explore','Copy link','Find homes that match me','data-listing-photos','View property details','Equal Housing Opportunity','data-area="'+town.slug+'"'])assert(html.toLowerCase().includes(t.toLowerCase()),town.slug+' missing '+t);
+ assert(html.includes('searchCity='+encodeURIComponent(town.name)));assert(html.includes('q=buy&amp;city='+encodeURIComponent(town.name)));
+ assert(html.includes('/?listing=fixture-listing'));assert(!html.includes('/?mls='));
+ const empty=a.renderArea(town,{state:'ready',sample:[]},opts);assert(empty.includes('No verified active residential matches'));assert(!empty.includes('fixture-listing'));
+ const unavailable=a.renderArea(town,{state:'unavailable',sample:[]},opts);assert(unavailable.includes('temporarily unavailable'));assert(!unavailable.includes('No verified active residential matches'));
+}
+const index=a.renderIndex(areas,opts);for(const t of areas)assert(index.includes('/homes/'+t.slug));assert(index.includes('Explore homes &amp; local life'));
+const gs=a.renderArea(areas[0],{state:'ready',sample:[row]},opts);
+assert(gs.includes('Target · Pelican Place')&&gs.includes('Mo’s Landing')&&gs.includes('Craft Farms'));
+const script=gs.match(/<script>([\s\S]+)<\/script>/)[1],quiz={href:'https://bamacoast.com/?q=buy&city=Gulf+Shores'};
+let shared;
+const field={dataset:{label:'Guide'},value:'https://bamacoast.com/homes/gulf-shores'},status={},handlers={};
+const el={'community-share':{addEventListener:(_,fn)=>handlers.share=fn},'community-copy':{addEventListener:(_,fn)=>handlers.copy=fn},'community-share-status':status,'community-share-link':field};
+vm.runInNewContext(script,{location:{search:'?utm_source=facebook',origin:'https://bamacoast.com',pathname:'/homes/gulf-shores'},document:{referrer:'',title:'Gulf Shores homes',body:{dataset:{area:'gulf-shores',campaign:opts.campaign}},querySelectorAll:k=>k==='a[data-track]'?[quiz]:[],getElementById:k=>el[k]},URL,URLSearchParams,Blob,navigator:{sendBeacon(){},share:async x=>{shared=x;}}});
+assert.equal(new URL(quiz.href).searchParams.get('utm_content'),'area-gulf-shores');
+assert.equal(new URL(quiz.href).searchParams.get('city'),'Gulf Shores');
+const server=fs.readFileSync('server.js','utf8'),html=fs.readFileSync('public/index.html','utf8');
+const fixture=(key,city,extra={})=>({ListingKey:key,City:city,StandardStatus:'Active',PropertyType:'Residential',ListPrice:450000,UnparsedAddress:key+', '+city+' AL',IDXParticipationYN:true,...extra});
+let query='',rows=[fixture('correct','Gulf Shores'),fixture('neighbor','Foley'),fixture('sold','Gulf Shores',{StandardStatus:'Closed'}),fixture('rental','Gulf Shores',{PropertyType:'Residential Lease'}),fixture('withheld','Gulf Shores',{InternetAddressDisplayYN:false}),fixture('hidden','Gulf Shores',{InternetEntireListingDisplayYN:false}),fixture('no-idx','Gulf Shores',{IDXParticipationYN:false})],calls=0;
+const ctx=vm.createContext({AREAS:areas,mlsSourceById:()=>({id:'baldwin'}),ACTIVE_ONLY:"StandardStatus eq 'Active'",mlsWithCounty:f=>f,mlsFetchOne:async(_,p)=>{query=p.$filter;calls++;assert.equal(p.$select,undefined);return{ok:true,rows};},mlsCovered:()=>true,mlsDisplayable:r=>r.InternetEntireListingDisplayYN!==false,mlsDedupeKey:r=>r.UnparsedAddress,mlsApplyAddressOptOut:r=>{if(r.InternetAddressDisplayYN===false){r.UnparsedAddress='';r._addressWithheld=true;}},listingPhotos:()=>['https://media.example.invalid/fixture.jpg'],listingCredit:()=> 'Fixture credit',PUBLIC_ORIGIN:opts.origin,console,Date});
+vm.runInContext(server.slice(server.indexOf('const AREA_CACHE='),server.indexOf('function money(n)')),ctx);
+(async()=>{
+ const got=await ctx.areaStats('Gulf Shores');assert.equal(got.state,'ready');assert.equal(got.sample.length,2);assert.equal(got.sample[0].address,'correct, Gulf Shores AL');assert.equal(got.sample[1].address,'Address withheld, Gulf Shores');assert.equal(got.sample[1].photoAlternatives.length,0);assert.equal(got.sample[0].photoAlternatives.length,1);assert.match(query,/City eq 'Gulf Shores'/);assert.match(query,/StandardStatus eq 'Active'/);
+ await ctx.areaStats('Gulf Shores');assert.equal(calls,1);
+ rows=[fixture('fort','Gulf Shores',{SubdivisionName:'Fort Morgan Pines'}),fixture('not-fort','Gulf Shores',{SubdivisionName:'Craft Farms'}),fixture('wrong','Foley',{SubdivisionName:'Fort Morgan'}),fixture('fort-city','Fort Morgan')];
+ const fort=await ctx.areaStats('Fort Morgan');assert.equal(fort.sample.length,2);assert.match(query,/contains\(SubdivisionName,'Fort Morgan'\)/);
+ const search={value:''},hero={value:''},statusField={value:''};let searched=false;const sx=vm.createContext({URLSearchParams,location:{pathname:'/',search:'?searchCity=Gulf+Shores'},document:{getElementById:k=>({'f-city':search,'hero-location':hero,'f-status':statusField}[k])},knownTowns:()=>['gulf shores'],homeShowResults:()=>{searched=true;}});
+ vm.runInContext(html.slice(html.indexOf('function applyCityGuideSearch('),html.indexOf("window.addEventListener('load',()=>{if(new URLSearchParams(location.search).has('searchCity'))")),sx);
+ assert.equal(sx.applyCityGuideSearch(),true);assert.equal(search.value,'Gulf Shores');assert.equal(statusField.value,'Active');assert(searched);await handlers.share();assert.equal(shared.url,'https://bamacoast.com/homes/gulf-shores');
+ assert.match(server,/if\(await siteIsPrivate\(\)\)return res.status\(404\)/);
+ console.log('PASS all 13 city guides and hub; exact active residential sample, withheld property privacy, Fort Morgan subgroup, cache, direct search, city-tagged CTA, share and no fake inventory.');
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v313';
+const SERVER_VERSION = 'v314';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -13054,242 +13054,58 @@ async function loadAgentForSeo(slug){
    HOUSING STOCK only, and each one is run through fhScan() at boot so a careless
    edit later gets caught rather than published. */
 
+const areaLanding=require('./area-landing');
 const AREAS = [
-  { slug:'gulf-shores', name:'Gulf Shores', city:'Gulf Shores',
-    blurb:'Gulf-front high-rises along West Beach and East Beach, canal and lagoon homes '
-        + 'on the north side, and detached houses inland toward the Foley line. Most of '
-        + 'the condo stock sits on Beach Boulevard and West Beach Boulevard.' },
-  { slug:'orange-beach', name:'Orange Beach', city:'Orange Beach',
-    blurb:'Almost entirely condominium, concentrated on Perdido Beach Boulevard, with '
-        + 'the deep-water and Ono Island market handling most of the single-family '
-        + 'inventory. Marina and boat-slip properties trade here more than anywhere else '
-        + 'on this coast.' },
-  { slug:'fort-morgan', name:'Fort Morgan', city:'Fort Morgan',
-    blurb:'The peninsula west of Gulf Shores — low-density, largely stilted beach '
-        + 'houses on the Gulf and Mobile Bay sides, with far fewer mid-rise buildings '
-        + 'than the towns to the east. Rental-history properties are common.' },
-  { slug:'fairhope', name:'Fairhope', city:'Fairhope',
-    blurb:'Eastern Shore of Mobile Bay. A walkable older core with early-twentieth-century '
-        + 'housing stock, bluff properties overlooking the bay, and newer subdivisions '
-        + 'spreading east toward County Road 13 and Highway 181.' },
-  { slug:'daphne', name:'Daphne', city:'Daphne',
-    blurb:'North of Fairhope on the Eastern Shore, and the closest Baldwin County town '
-        + 'to the Mobile causeway. Mostly subdivision single-family, with bay-adjacent '
-        + 'properties along Main Street and Highway 98.' },
-  { slug:'foley', name:'Foley', city:'Foley',
-    blurb:'Inland from the beaches and the largest concentration of new construction in '
-        + 'south Baldwin County. Predominantly detached single-family on full lots, with '
-        + 'acreage available on the outskirts toward Elberta and Magnolia Springs.' },
-  { slug:'spanish-fort', name:'Spanish Fort', city:'Spanish Fort',
-    blurb:'At the top of the Eastern Shore where I-10 crosses the delta. Newer '
-        + 'subdivision housing, some bay and delta frontage, and the shortest commute in '
-        + 'Baldwin County to downtown Mobile.' },
-  { slug:'elberta', name:'Elberta', city:'Elberta',
-    blurb:'Rural south Baldwin between Foley and the Florida line. Acreage, barndominiums '
-        + 'and detached homes on large lots, with far fewer subdivisions than the coast.' },
-  { slug:'robertsdale', name:'Robertsdale', city:'Robertsdale',
-    blurb:'Central Baldwin County agricultural land and small-lot single-family, with '
-        + 'more acreage per dollar than anywhere south of it.' },
-  { slug:'magnolia-springs', name:'Magnolia Springs', city:'Magnolia Springs',
-    blurb:'A small river town on the Magnolia River, known for waterfront homes with '
-        + 'private docks and the live-oak canopy along Oak Street.' },
-  { slug:'bon-secour', name:'Bon Secour', city:'Bon Secour',
-    blurb:'Working waterfront on the Bon Secour River between Gulf Shores and Foley. '
-        + 'River-frontage properties and small acreage, with commercial seafood still '
-        + 'operating on the water.' },
-];
-
-/* ⚠ Boot-time check on our own copy. If somebody edits a blurb later and reaches
-   for the language that gets brokerages sued, the log says so on the next restart. */
+ ['gulf-shores','Gulf Shores'],['orange-beach','Orange Beach'],['fort-morgan','Fort Morgan'],
+ ['fairhope','Fairhope'],['daphne','Daphne'],['foley','Foley'],['spanish-fort','Spanish Fort'],
+ ['elberta','Elberta'],['robertsdale','Robertsdale'],['magnolia-springs','Magnolia Springs'],
+ ['bon-secour','Bon Secour'],['loxley','Loxley'],['stapleton','Stapleton']
+].map(([slug,name])=>({slug,name,city:name,blurb:areaLanding.profiles[slug].intro}));
 AREAS.forEach(a => {
-  const hits = fhScan(a.blurb + ' ' + a.name);
-  if (hits.length) {
-    console.error(`[areas] ⚠ FAIR HOUSING in "${a.name}" copy: `
-      + hits.map(h => `"${h.phrase}" (${h.why})`).join(', '));
-  }
+  const hits=fhScan(a.blurb+' '+a.name);
+  if(hits.length)console.error('[areas] Fair Housing copy review:',a.name,hits.map(h=>h.phrase).join(', '));
 });
 
-/* The feed is the expensive part and this data barely moves, so one call per town
-   per hour. Without this a crawler walking twelve pages hammers Bridge. */
-const AREA_CACHE = new Map();
-const AREA_TTL = 3600000;
-
+// A small bounded active-only residential selection, not a full-market count.
+// Successful reads refresh every five minutes; unavailable reads retry sooner.
+const AREA_CACHE=new Map(),AREA_TTL=5*60000;
 async function areaStats(city) {
-  const hit = AREA_CACHE.get(city);
-  if (hit && Date.now() - hit.at < AREA_TTL) return hit.data;
-  const esc = String(city).replace(/'/g, "''");
-  const out = { count: 0, min: null, max: null, beds: {}, types: {}, sample: [] };
-  try {
-    const d = await mlsQuery({
-      filter: `${ACTIVE_ONLY} and contains(City,'${esc}')`,
-      select: 'ListingKey,ListingId,UnparsedAddress,City,ListPrice,BedroomsTotal,'
-            + 'BathroomsTotalInteger,LivingArea,PropertySubType,ListOfficeName',
-      top: 200, orderby: 'ListPrice desc', count: false,
-    });
-    const rows = (d.value || []).filter(r => r.ListPrice > 0);
-    out.count = rows.length;
-    if (rows.length) {
-      const prices = rows.map(r => Number(r.ListPrice)).sort((a, b) => a - b);
-      out.min = prices[0];
-      out.max = prices[prices.length - 1];
-      out.median = prices[Math.floor(prices.length / 2)];
-      rows.forEach(r => {
-        const t = r.PropertySubType || 'Other';
-        out.types[t] = (out.types[t] || 0) + 1;
-      });
-      /* A handful of real listings, newest-priced-first, each carrying its IDX
-         credit. Not a full search result — the point of the page is the town. */
-      out.sample = rows.slice(0, 6).map(r => ({
-        key: r.ListingKey || r.ListingId || '',
-        addr: r.UnparsedAddress || '',
-        price: Number(r.ListPrice),
-        beds: r.BedroomsTotal || null,
-        baths: r.BathroomsTotalInteger || null,
-        sqft: r.LivingArea || null,
-        credit: listingCredit(r),
-      }));
-    }
-  } catch (e) {
-    console.warn(`[areas] feed failed for ${city}:`, e.message);
-  }
-  AREA_CACHE.set(city, { at: Date.now(), data: out });
-  return out;
+  const cached=AREA_CACHE.get(city);
+  if(cached&&Date.now()-cached.at<(cached.state==='unavailable'?30000:AREA_TTL))return cached.promise;
+  const entry={at:Date.now(),state:'pending'};
+  entry.promise=(async()=>{
+    try{
+      const area=AREAS.find(x=>x.city===city),src=mlsSourceById('baldwin');
+      if(!area||!src)return {state:'unavailable',sample:[]};
+      const quoted=String(city).replace(/'/g,"''");
+      const fort=area.slug==='fort-morgan';
+      const location=fort?"(City eq 'Fort Morgan' or (City eq 'Gulf Shores' and contains(SubdivisionName,'Fort Morgan')))":"City eq '"+quoted+"'";
+      const result=await mlsFetchOne(src,{$filter:mlsWithCounty(ACTIVE_ONLY+" and PropertyType eq 'Residential' and ("+location+")"),$orderby:'ModificationTimestamp desc',$top:36});
+      if(!result.ok)return {state:'unavailable',sample:[]};
+      const rows=[],seen=new Set();
+      for(const r of result.rows||[]){
+        const cityValue=String(r.City||'').trim().toLowerCase(),subdivision=String(r.SubdivisionName||'').trim().toLowerCase();
+        const exact=cityValue===city.toLowerCase()||(fort&&cityValue==='gulf shores'&&/\bfort morgan\b/.test(subdivision));
+        if(!exact||r.StandardStatus!=='Active'||r.PropertyType!=='Residential'||!mlsCovered(r)||!mlsDisplayable(r)||r.IDXParticipationYN===false||!(Number(r.ListPrice)>0))continue;
+        const key=String(r.ListingKey||'');if(!key||key.length>64)continue;
+        const identity=mlsDedupeKey(r)||key;if(seen.has(identity))continue;seen.add(identity);
+        mlsApplyAddressOptOut(r);
+        const addr=String(r.UnparsedAddress||'Address withheld'),town=String(r.City||city),lower=addr.toLowerCase(),t=town.toLowerCase();
+        const address=town&&!lower.includes(', '+t)&&!lower.includes(' '+t+' al')&&!lower.endsWith(' '+t)?addr+', '+town:addr;
+        const photos=r._addressWithheld?[]:listingPhotos(r,6,null).filter(u=>typeof u==='string'&&/^https:\/\//i.test(u)).map(u=>PUBLIC_ORIGIN+'/api/listing-photo?u='+encodeURIComponent(u));
+        rows.push({key,address,price:Number(r.ListPrice),facts:[r.BedroomsTotal?r.BedroomsTotal+' beds':'',r.BathroomsTotalInteger?r.BathroomsTotalInteger+' baths':'',Number(r.LivingArea)>0?Number(r.LivingArea).toLocaleString('en-US')+' sq ft':'',r.PropertySubType||''].filter(Boolean).join(' · '),credit:listingCredit(r),photo:photos[0]||'',photoAlternatives:photos});
+        if(rows.length>=9)break;
+      }
+      return {state:'ready',sample:rows};
+    }catch(e){console.warn('[areas] could not refresh',city,e.message);return {state:'unavailable',sample:[]};}
+  })().then(result=>{entry.state=result.state;entry.at=Date.now();return result;});
+  AREA_CACHE.set(city,entry);return entry.promise;
 }
-
 function money(n) { return '$' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 }); }
-
-function areaSeoHtml(a, stats, origin, agentSlug, noindex, articles, campaign) {
-  const esc = t => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const url = `${origin}/homes/${a.slug}`;
-  const q = agentSlug ? `&agent=${encodeURIComponent(agentSlug)}` : '';
-  const tag=growthTag(campaign?.utm_campaign),source=growthChannel(campaign?.utm_source);
-  const tracked=tag?'&amp;utm_source='+source+'&amp;utm_medium=organic_social&amp;utm_campaign='+tag:'';
-  const title = `Homes for sale in ${a.name}, AL`;
-  const desc = stats.count
-    ? `${stats.count} active listings in ${a.name} right now, from ${money(stats.min)} to `
-      + `${money(stats.max)}. Live from ${mlsAttribution()}, updated hourly.`
-    : `Current listings and market detail for ${a.name} on the Alabama Gulf Coast.`;
-
-  const topTypes = Object.entries(stats.types || {})
-    .sort((x, y) => y[1] - x[1]).slice(0, 4);
-
-  const ld = {
-    '@context': 'https://schema.org',
-    '@type': 'CollectionPage',
-    name: title,
-    description: desc,
-    url,
-    about: { '@type': 'Place', name: `${a.name}, Alabama` },
-    provider: {
-      '@type': 'RealEstateAgent', name: BROKERAGE_NAME, url: origin,
-      telephone: BROKERAGE_PHONE, address: BROKERAGE_ADDRESS,
-      areaServed: AREAS.map(x => ({ '@type': 'Place', name: x.name })),
-    },
-  };
-
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)} | ${esc(BROKERAGE_NAME)}</title>
-<meta name="description" content="${esc(desc)}">
-<link rel="canonical" href="${url}">${noindex ? '\n<meta name="robots" content="noindex,nofollow">' : ''}
-<meta property="og:type" content="website">
-<meta property="og:title" content="${esc(title)}">
-<meta property="og:description" content="${esc(desc)}">
-<meta property="og:url" content="${url}">
-<script type="application/ld+json">${JSON.stringify(ld)}</script>
-<style>
-body{margin:0;background:#FBFAF7;color:#141A3C;
-  font-family:'Public Sans',system-ui,-apple-system,sans-serif;line-height:1.7}
-.w{max-width:760px;margin:0 auto;padding:38px 22px 70px}
-a{color:#C89B4E}
-.eb{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:#C89B4E;font-weight:700}
-h1{font-family:Georgia,serif;font-size:34px;line-height:1.15;font-weight:400;margin:12px 0 14px}
-p{font-size:16px;margin:0 0 18px}
-.lede{font-size:17px;color:#3D456B}
-.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:26px 0 30px}
-@media(max-width:560px){.nums{grid-template-columns:1fr 1fr}}
-.num{background:#fff;border:1px solid rgba(20,26,60,.1);border-radius:5px;padding:15px 16px}
-.num .k{font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:#7A8199;font-weight:700}
-.num .v{font-family:Georgia,serif;font-size:24px;margin-top:5px;line-height:1.1}
-h2{font-family:Georgia,serif;font-size:23px;font-weight:400;margin:34px 0 12px}
-.li{display:block;background:#fff;border:1px solid rgba(20,26,60,.1);border-radius:5px;
-  padding:14px 16px;margin-bottom:9px;text-decoration:none;color:#141A3C}
-.li:hover{border-color:#C89B4E}
-.li .a{font-weight:600;font-size:15px}
-.li .m{font-size:13px;color:#5A6178;margin-top:3px}
-.li .c{font-size:11px;color:#8A90A6;margin-top:6px}
-.cta{margin-top:36px;padding:24px;background:#fff;border:1px solid rgba(20,26,60,.1);
-  border-left:3px solid #C89B4E;border-radius:4px}
-.cta h2{margin:0 0 8px;font-size:22px}
-.cta p{font-size:15px;color:#3D456B}
-.btn{display:inline-block;background:#C89B4E;color:#241A08;text-decoration:none;
-  padding:12px 22px;border-radius:3px;font-weight:700;font-size:13px;
-  letter-spacing:.05em;text-transform:uppercase;margin-top:6px}
-.near{margin-top:34px;padding-top:22px;border-top:1px solid rgba(20,26,60,.12)}
-.near a{display:inline-block;margin:0 14px 9px 0;font-size:14px}
-.dis{margin-top:34px;padding:16px 18px;background:#fff;border:1px solid rgba(20,26,60,.12);
-  border-radius:4px;font-size:12.5px;line-height:1.6;color:#5A6178}
-.ft{margin-top:22px;padding-top:20px;border-top:1px solid rgba(20,26,60,.1);
-  font-size:13px;color:#7A8199}
-</style></head><body><div class="w">
-<div class="eb">Baldwin County &middot; Alabama Gulf Coast</div>
-<h1>${esc(title)}</h1>
-<p class="lede">${esc(a.blurb)}</p>
-${stats.count ? `<div class="nums">
-  <div class="num"><div class="k">On the market</div><div class="v">${stats.count}</div></div>
-  <div class="num"><div class="k">From</div><div class="v">${money(stats.min)}</div></div>
-  <div class="num"><div class="k">Up to</div><div class="v">${money(stats.max)}</div></div>
-</div>
-<p>Right now there ${stats.count === 1 ? 'is' : 'are'} <strong>${stats.count}</strong> active
-${stats.count === 1 ? 'listing' : 'listings'} in ${esc(a.name)}, priced between
-${money(stats.min)} and ${money(stats.max)}, with a midpoint around ${money(stats.median)}.
-${topTypes.length ? 'Most of it is ' + topTypes.map(([t, n]) =>
-  `${esc(t.toLowerCase())} (${n})`).join(', ') + '.' : ''}
-These figures come straight from ${mlsAttribution()} and are refreshed hourly, so they move
-with the market rather than being written once and forgotten.</p>` :
-`<p>Live inventory for ${esc(a.name)} is not loading at the moment. Every active listing
-is searchable on the main site.</p>`}
-
-${stats.sample.length ? `<h2>A few of them</h2>
-${stats.sample.map(s => `<a class="li" href="${origin}/?mls=${encodeURIComponent(s.key)}${q}">
-  <div class="a">${esc(s.addr)}</div>
-  <div class="m">${money(s.price)}${s.beds ? ' &middot; ' + s.beds + ' bd' : ''}${
-    s.baths ? ' &middot; ' + s.baths + ' ba' : ''}${
-    s.sqft ? ' &middot; ' + Number(s.sqft).toLocaleString() + ' sq ft' : ''}</div>
-  ${s.credit ? `<div class="c">${esc(s.credit)}</div>` : ''}
-</a>`).join('')}` : ''}
-
-<div class="cta">
-  <h2>Tell us what you are looking for in ${esc(a.name)}</h2>
-  <p>Six questions, about a minute. We will email you the ones that fit as they come on
-     the market, and stop the moment you say so.</p>
-  <a class="btn" href="${origin}/?q=buy${q}${tracked}">Set up alerts for ${esc(a.name)}</a>
-</div>
-
-<div class="cta">
-  <h2>Thinking about selling in ${esc(a.name)}?</h2>
-  <p>Request a personalized home value estimate based on your property and local comparable sales.</p>
-  <a class="btn" href="${origin}/?q=sell${q}${tracked||'&amp;utm_source=community&amp;utm_medium=website&amp;utm_campaign='+esc(a.slug)+'-seller'}">Request a home valuation</a>
-</div>
-<div class="near"><div class="eb">Nearby</div><br>
-${AREAS.filter(x => x.slug !== a.slug).slice(0, 7).map(x =>
-  `<a href="${origin}/homes/${x.slug}${agentSlug ? '?agent=' + encodeURIComponent(agentSlug) : ''}">${esc(x.name)}</a>`).join('')}
-</div>
-
-${(articles && articles.length) ? `<div class="near"><div class="eb">Worth reading first</div><br>
-${articles.slice(0, 3).map(o =>
-  `<a href="${origin}/insights/${o.slug}${agentSlug ? '?agent=' + encodeURIComponent(agentSlug) : ''}">${esc(o.title)}</a>`).join('')}
-</div>` : ''}
-
-<div class="dis">${esc(DISCLAIMER_GENERAL)}</div>
-<div class="ft">${esc(BROKERAGE_NAME)} &middot; ${esc(BROKERAGE_PHONE)}<br>
-${esc(BROKERAGE_ADDRESS)}<br>
-<a href="${origin}/">Search every active listing</a> &nbsp;&middot;&nbsp;
-<a href="${origin}/insights">Guides</a></div>
-</div>${tag?`<script>(function(){try{var q=new URLSearchParams(location.search),b=JSON.stringify({p:location.pathname,r:document.referrer||'',a:q.get('agent')||'',c:q.get('utm_campaign')||'',s:q.get('utm_source')||''});if(navigator.sendBeacon)navigator.sendBeacon('/api/pv',new Blob([b],{type:'application/json'}));else fetch('/api/pv',{method:'POST',headers:{'Content-Type':'application/json'},body:b,keepalive:true}).catch(function(){});}catch(e){}})();</script>`:''}</body></html>`;
+function areaSeoHtml(a,stats,origin,agentSlug,noindex,articles,campaign){
+  const track=growthTag(campaign?.utm_campaign);
+  return areaLanding.renderArea(a,stats,{origin,agentSlug,noindex,articles,campaign:track||(agentSlug?'area-'+a.slug:'bamacoast_growth_local_'+growthDay()),areas:AREAS,brokerage:BROKERAGE_NAME,phone:BROKERAGE_PHONE,address:BROKERAGE_ADDRESS,credit:GROWTH_IDX_CREDIT,disclaimer:DISCLAIMER_GENERAL});
 }
-
 
 /* ==================== CMA DELIVERY (server 117) ====================
    The report itself is produced in RPR. Nothing here analyses anything, adds a cover
@@ -17074,50 +16890,21 @@ app.post('/api/crm/spotlights/connection-check',async(req,res)=>{
 
 
 app.get('/homes/:slug', async (req, res, next) => {
-  const a = AREAS.find(x => x.slug === String(req.params.slug || '').toLowerCase());
-  if (!a) return next();
-  try {
-    const origin = `${req.protocol}://${req.get('host')}`;
-    const who = String(req.query.agent || '').slice(0, 60).replace(/[^a-z0-9-]/gi, '');
-    const [stats, articles] = await Promise.all([
-      areaStats(a.city),
-      articlesPublic().catch(() => []),
-    ]);
-    res.type('html').send(
-      areaSeoHtml(a, stats, origin, who, await siteIsPrivate(), articles, req.query));
-  } catch (e) {
-    console.error('[areas]', e.message);
-    next();
-  }
+  const a=AREAS.find(x=>x.slug===String(req.params.slug||'').toLowerCase());
+  if(!a)return next();
+  try{
+    if(await siteIsPrivate())return res.status(404).set('X-Robots-Tag','noindex,nofollow').send('Not available.');
+    const origin=PUBLIC_ORIGIN;
+    const who=growthTag(req.query?.utm_campaign)?null:await agentBySlugFull(String(req.query?.agent||'').slice(0,60));
+    const [stats,articles]=await Promise.all([areaStats(a.city),articlesPublic().catch(()=>[])]);
+    res.set('Cache-Control','no-store').type('html').send(areaSeoHtml(a,stats,origin,who?.slug||'',false,articles,req.query));
+  }catch(e){console.error('[areas]',e.message);next();}
 });
 
-/* The index, so the twelve pages are reachable by a crawler and by a person. */
-app.get('/homes', async (req, res) => {
-  const origin = `${req.protocol}://${req.get('host')}`;
-  const esc = t => String(t || '').replace(/</g, '&lt;');
-  const priv = await siteIsPrivate();
-  res.type('html').send(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Where to buy on the Alabama Gulf Coast | ${esc(BROKERAGE_NAME)}</title>
-<meta name="description" content="Live listing counts and price ranges for every town we cover in Baldwin County.">
-<link rel="canonical" href="${origin}/homes">${priv ? '\n<meta name="robots" content="noindex,nofollow">' : ''}
-<style>body{margin:0;background:#FBFAF7;color:#141A3C;font-family:'Public Sans',system-ui,sans-serif;line-height:1.7}
-.w{max-width:760px;margin:0 auto;padding:38px 22px 70px}a{color:#141A3C;text-decoration:none}
-h1{font-family:Georgia,serif;font-size:34px;font-weight:400;margin:0 0 8px}
-.s{color:#5A6178;margin:0 0 26px}
-.it{display:block;padding:18px 0;border-bottom:1px solid rgba(20,26,60,.1)}
-.it .t{font-family:Georgia,serif;font-size:21px}
-.it .b{font-size:14px;color:#5A6178;margin-top:4px;line-height:1.55}
-.it:hover .t{color:#C89B4E}
-.ft{margin-top:28px;font-size:13px;color:#7A8199}</style></head><body><div class="w">
-<h1>Where to buy on this coast</h1>
-<p class="s">${AREAS.length} communities, each with what is actually on the market there today.</p>
-${AREAS.map(a => `<a class="it" href="${origin}/homes/${a.slug}">
-  <div class="t">${esc(a.name)}</div>
-  <div class="b">${esc(a.blurb.slice(0, 150))}${a.blurb.length > 150 ? '\u2026' : ''}</div></a>`).join('')}
-<div class="ft">${esc(BROKERAGE_NAME)} &middot; ${esc(BROKERAGE_PHONE)}<br>
-<a href="${origin}/">Search every active listing</a></div>
-</div></body></html>`);
+// Visual collection of all published city guides, not a misleading inventory total.
+app.get('/homes', async (req,res) => {
+  if(await siteIsPrivate())return res.status(404).set('X-Robots-Tag','noindex,nofollow').send('Not available.');
+  res.set('Cache-Control','no-store').type('html').send(areaLanding.renderIndex(AREAS,{origin:PUBLIC_ORIGIN,brokerage:BROKERAGE_NAME,phone:BROKERAGE_PHONE,address:BROKERAGE_ADDRESS,credit:GROWTH_IDX_CREDIT,disclaimer:DISCLAIMER_GENERAL}));
 });
 
 /* ================= PUBLIC PROFILE SWITCH (server 159) =================

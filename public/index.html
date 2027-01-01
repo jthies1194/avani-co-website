@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v523">
+<meta name="build" content="index-v524">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -1580,7 +1580,7 @@ header.stuck .nav-agent:hover{color:var(--gold-deep) !important}
 .step-why{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);
   font-size:14px;color:var(--gray);line-height:1.6}
 
-.loans-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px}
+.loans-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:18px}
 .loan{background:#fff;border:1px solid var(--line);border-top:3px solid var(--gold);
   border-radius:4px;padding:22px}
 .loan h4{font-family:'Cormorant Garamond',serif;font-size:26px;font-weight:500;
@@ -1590,6 +1590,28 @@ header.stuck .nav-agent:hover{color:var(--gold-deep) !important}
 .loan p{font-size:15.5px;line-height:1.7;color:#41496E;margin:0}
 .loan-fit{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);
   font-size:14px;color:var(--gray)}
+
+/* Buyer financing: responsive, static educational content, no eligibility form. */
+#guide-loans .loan-intro{padding:clamp(20px,4vw,36px);background:#172d4b;color:#fff;border-radius:9px;margin-bottom:18px}
+#guide-loans .loan-intro h3{font:500 clamp(29px,4vw,42px)/1.15 Georgia,serif;margin:8px 0 12px;color:#fff}
+#guide-loans .loan-intro p{max-width:76ch;line-height:1.65;margin:10px 0;color:#f0f3f7}
+#guide-loans .loan-kicker{font-size:12px;font-weight:700;letter-spacing:.13em;color:#f0d99b}
+.loan-occupancy,.loan-paths{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px;margin:12px 0}
+.loan-occupancy article{border:1px solid #d0d8e3;background:#f2f6f9;border-radius:7px;padding:17px;color:#172d4b}
+.loan-occupancy article p{font-size:15px;line-height:1.55;margin:7px 0 0}
+.loan-paths button{font-size:15px;line-height:1.35;font-weight:600;font-family:inherit;border:1px solid #d0d8e3;border-radius:7px;background:#fff;color:#172d4b;text-align:left;min-height:48px;padding:13px;cursor:pointer}
+.loan-paths button span{float:right;color:#655323}
+.loan-paths button:hover{background:#f8f4e9}
+.loan-paths button:focus-visible,.loan-group:focus-visible,#guide-loans a:focus-visible{outline:3px solid #956f2e;outline-offset:3px}
+.loan-group{margin:32px 0;scroll-margin-top:200px}
+.loan-group h3,.loan-checklist h3{font:500 27px/1.2 Georgia,serif;color:#172d4b;margin:0 0 6px}
+.loan-group>p,.loan-detail-note{color:#35445a;line-height:1.6;margin:0 0 14px}
+#guide-loans .loan-tag{color:#73571c;letter-spacing:.08em}
+#guide-loans .loan-fit{color:#35445a}
+.loan-source{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:12px}
+.loan-source a,.loan-detail-note a{color:#164e79;font-size:14px;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.loan-checklist{border:1px solid #d0d8e3;background:#f2f6f9;border-radius:8px;padding:clamp(16px,3vw,27px);color:#293b52;line-height:1.65}
+.loan-checklist ul{padding-left:22px}.loan-checklist li{margin-bottom:8px}
 
 .faq-list{max-width:820px;margin:0 auto}
 .faq-item{border-bottom:1px solid var(--line)}
@@ -2364,7 +2386,7 @@ Call an agent · 251-229-3216
 <a class="spot-card spot-first" id="bc-weekly-community" href="/discover/community-spotlight"><small>Community spotlight · updated weekly</small><b>Explore coastal communities</b><span>Compare home features and local amenities.</span><strong>Explore the community →</strong></a>
 <script src="/community-spotlight.js?v=1"></script><script>(function(){try{const p=window.bcCommunitySpotlight?.weekly(),el=document.getElementById("bc-weekly-community");if(p&&el){el.href=p.path;el.querySelector("b").textContent=p.name;el.querySelector("span").textContent=p.feature+" Explore amenities in "+p.town+".";}}catch(e){}})();</script>
 <a class="spot-card" href="/discover/new-construction"><small>New construction</small><b>New homes &amp; incentives</b><span>Compare current homes and ask about written builder incentives.</span><strong>Explore new builds →</strong></a>
-<a class="spot-card" href="/discover/custom-builders"><small>Custom homes</small><b>Build your dream home</b><span>Compare builders and learn about the process from lot to keys.</span><strong>Meet the builders →</strong></a></div>
+<a class="spot-card" href="/discover/custom-builders"><small>New homes &amp; custom builds</small><b>Meet the Builders</b><span>Explore local builders and talk to a buyer’s agent before your first visit.</span><strong>Explore builders →</strong></a></div>
 <div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:20px"><a class="btn-sm" href="/discover">All buyer &amp; seller resources →</a></div></section>
 
 
@@ -2778,49 +2800,35 @@ document.addEventListener('DOMContentLoaded', () => {
   </div>
 
   <div id="guide-loans" class="guide-panel">
-    <p class="guide-note"><strong>A word first:</strong> we're real estate brokers, not lenders.
-      What follows is general information to help you know what to ask. Rates, terms and whether
-      you qualify come from a licensed loan officer, not from us.</p>
-    <div class="loans-grid">
-      <div class="loan"><h4>Conventional</h4>
-        <div class="loan-tag">Most common</div>
-        <p>Not government backed. Usually needs a stronger credit score and 3&ndash;20% down.
-           Put 20% down and you avoid mortgage insurance.</p>
-        <div class="loan-fit">Good fit: steady income, decent credit, some savings.</div></div>
-
-      <div class="loan"><h4>FHA</h4>
-        <div class="loan-tag">Lower barrier</div>
-        <p>Government insured. Lower credit scores accepted and as little as 3.5% down, but you
-           pay mortgage insurance for the life of most loans.</p>
-        <div class="loan-fit">Good fit: first-time buyers, thinner credit, smaller deposit.</div></div>
-
-      <div class="loan"><h4>VA</h4>
-        <div class="loan-tag">Veterans</div>
-        <p>For eligible service members, veterans and some surviving spouses. Often no deposit at
-           all and no monthly mortgage insurance.</p>
-        <div class="loan-fit">Good fit: anyone who has served. Worth checking eligibility even if
-          you think you don't qualify.</div><a href="/discover/va-buyers">Military &amp; VA homebuyer guide →</a></div>
-
-      <div class="loan"><h4>USDA</h4>
-        <div class="loan-tag">Rural areas</div>
-        <p>Zero deposit for eligible buyers in qualifying rural areas. Parts of Baldwin and Mobile
-           County qualify &mdash; more than people expect.</p>
-        <div class="loan-fit">Good fit: buying inland, moderate income.</div></div>
-
-      <div class="loan"><h4>Jumbo</h4>
-        <div class="loan-tag">Higher price</div>
-        <p>For loans above the conforming limit. Stricter on credit, reserves and deposit.</p>
-        <div class="loan-fit">Good fit: beachfront and larger waterfront homes.</div></div>
-
-      <div class="loan"><h4>Cash</h4>
-        <div class="loan-tag">No loan</div>
-        <p>No lender, no appraisal requirement, faster closing. Sellers often accept less for the
-           certainty.</p>
-        <div class="loan-fit">Good fit: investors, downsizers, anyone competing on speed.</div></div>
+    <div class="loan-intro">
+      <span class="loan-kicker">FINANCING OPTIONS · A BUYER'S GUIDE</span>
+      <h3>One coast. Many ways to buy.</h3>
+      <p>Buying your first home, a beach getaway, a rental investment or building from scratch? Start with how you plan to use it, then explore loan options to discuss with your lender.</p>
+      <p><strong>Real estate education only.</strong> We are a real estate brokerage, not a mortgage lender or loan originator. No application, loan offer, rate quote, approval or eligibility determination is provided here. A licensed lender determines requirements, costs and availability. No down payment does not mean no cash to close.</p>
     </div>
-    <p class="guide-note">Need a lender? We'll give you two or three names and you choose.
-      We don't accept any fee for referring you &mdash; that's prohibited under federal law
-      (RESPA), and it's not how we'd want to work anyway.</p>
+    <div class="loan-occupancy" aria-label="Three property uses">
+      <article><strong>01 · Primary residence</strong><p>The home you intend to occupy as your main residence. Some programs may allow an eligible owner-occupied multifamily property.</p></article>
+      <article><strong>02 · Second home</strong><p>A personally used vacation or seasonal residence. A lender may not allow it to operate primarily as a rental.</p></article>
+      <article><strong>03 · Investment property</strong><p>A property bought to produce rental income. Short-term rentals and condo projects may have additional rules.</p></article>
+    </div>
+    <p class="loan-detail-note">Disclose your actual intended occupancy and rental plans to your lender. Never describe a primary rental business as a personal second home to obtain different terms. <a href="https://selling-guide.fanniemae.com/sel/b2-1.1-01/occupancy-types" rel="noopener noreferrer">Read the agency occupancy guidelines →</a></p>
+    <div class="loan-paths" aria-label="Jump to financing topics">
+<button type="button" onclick="document.getElementById('loan-everyday').scrollIntoView({block:'start'});document.getElementById('loan-everyday').focus({preventScroll:true})">Buying a home to live in <span>↓</span></button>
+<button type="button" onclick="document.getElementById('loan-rentals').scrollIntoView({block:'start'});document.getElementById('loan-rentals').focus({preventScroll:true})">Vacation homes &amp; rental investments <span>↓</span></button>
+<button type="button" onclick="document.getElementById('loan-income').scrollIntoView({block:'start'});document.getElementById('loan-income').focus({preventScroll:true})">Self-employed, contract or asset-based income <span>↓</span></button>
+<button type="button" onclick="document.getElementById('loan-special').scrollIntoView({block:'start'});document.getElementById('loan-special').focus({preventScroll:true})">Higher value, building &amp; improving <span>↓</span></button>
+</div>
+<section class="loan-group" id="loan-everyday" tabindex="-1"><h3>Buying a home to live in</h3><p>Conventional and government-backed programs for an intended principal residence.</p><div class="loans-grid"><article class="loan"><h4>Conventional</h4><div class="loan-tag">Primary • second home • investment</div><p>A non-government-insured mortgage. Some eligible primary-residence programs allow a lower down payment; other occupancy types have different rules. Mortgage insurance may apply.</p><div class="loan-fit"><strong>Ask a lender:</strong> Which occupancy, down payment and mortgage insurance rules apply?</div><div class="loan-source"><a href="https://www.consumerfinance.gov/owning-a-home/conventional-loans/" rel="noopener noreferrer">CFPB conventional loans →</a></div></article><article class="loan"><h4>FHA</h4><div class="loan-tag">Generally primary residence</div><p>Government-insured financing with flexible underwriting for eligible borrowers. Upfront and ongoing mortgage insurance and property eligibility requirements apply.</p><div class="loan-fit"><strong>Ask a lender:</strong> Compare the full costs, insurance duration and property limits with conventional.</div><div class="loan-source"><a href="https://www.consumerfinance.gov/owning-a-home/fha-loans/" rel="noopener noreferrer">CFPB FHA guide →</a></div></article><article class="loan"><h4>VA</h4><div class="loan-tag">Eligible military-connected purchasers</div><p>Eligible veterans, service members and certain surviving spouses can use a VA-backed home purchase loan for a residence they intend to occupy. A down payment may not be required; no monthly mortgage insurance, but a funding fee may apply unless exempt.</p><div class="loan-fit"><strong>Ask a lender:</strong> What entitlement, occupancy, appraisal and cash-to-close requirements apply?</div><div class="loan-source"><a href="https://www.va.gov/housing-assistance/home-loans/loan-types/purchase-loan/" rel="noopener noreferrer">VA purchase loan →</a><a href="/discover/va-buyers">Military &amp; VA homebuyer guide →</a></div></article><article class="loan"><h4>USDA</h4><div class="loan-tag">Eligible primary residence</div><p>USDA guaranteed purchase financing may allow eligible households to buy in qualifying rural areas without a down payment. Check household income, exact address, fees and occupancy requirements.</p><div class="loan-fit"><strong>Ask a lender:</strong> Is this particular address and household eligible?</div><div class="loan-source"><a href="https://www.rd.usda.gov/programs-services/single-family-housing-programs/single-family-housing-guaranteed-loan-program" rel="noopener noreferrer">USDA guaranteed loan program →</a></div></article></div></section>
+<section class="loan-group" id="loan-rentals" tabindex="-1"><h3>Vacation homes &amp; rental investments</h3><p>Financing depends on how the property will actually be used, not just the address or whether you already own another home.</p><div class="loans-grid"><article class="loan"><h4>Conventional second-home loan</h4><div class="loan-tag">Personal vacation use</div><p>For eligible properties used personally as a second residence. Under Fannie Mae rules, the home cannot be operated mainly as a rental, and rental income from it cannot be used to qualify for a second-home loan.</p><div class="loan-fit"><strong>Ask a lender:</strong> If you plan to rent even part of the year, what occupancy and property rules apply?</div><div class="loan-source"><a href="https://selling-guide.fanniemae.com/sel/b2-1.1-01/occupancy-types" rel="noopener noreferrer">Fannie Mae occupancy rules →</a></div></article><article class="loan"><h4>Conventional investment-property loan</h4><div class="loan-tag">Income-producing property</div><p>Borrower income, liabilities, credit and verified rental income may be evaluated. Existing rental income, leases and tax records may be considered under lender and agency rules.</p><div class="loan-fit"><strong>Ask a lender:</strong> What rent documentation is accepted? How are existing mortgages, vacancies and expenses handled?</div><div class="loan-source"><a href="https://selling-guide.fanniemae.com/sel/b3-3.1-08/rental-income" rel="noopener noreferrer">Fannie Mae rental income rules →</a></div></article><article class="loan"><h4>DSCR rental loan</h4><div class="loan-tag">Long-term or short-term rental</div><p>Debt service coverage ratio (DSCR) programs evaluate eligible rental income against required housing payments instead of relying primarily on personal wages. Some lenders accept short-term rental income, but appraisal/market rents, documented receipts and expense or vacancy assumptions vary. Business-purpose investment loans are not a substitute for personal-use financing.</p><div class="loan-fit"><strong>Ask a lender:</strong> Does the program accept STRs or condos? What income evidence, reserves, down payment and prepayment terms apply?</div><div class="loan-source"><a href="https://angeloakms.com/programs/investor-cash-flow-mortgage-program/" rel="noopener noreferrer">Lender program example: DSCR →</a></div></article><article class="loan"><h4>Portfolio / non-warrantable condo</h4><div class="loan-tag">Coastal property-specific options</div><p>Some portfolio or private lenders consider condominium projects that cannot meet standard agency project requirements, including certain condotel properties. This does not make every unit eligible.</p><div class="loan-fit"><strong>Ask a lender:</strong> Can this particular building qualify, given rental rules, insurance, assessments and reserves?</div><div class="loan-source"><a href="https://angeloakms.com/angel-oak-mortgage-solutions-property-type/" rel="noopener noreferrer">Lender program example: portfolio condos →</a></div></article></div></section>
+<section class="loan-group" id="loan-income" tabindex="-1"><h3>Self-employed, contract or asset-based income</h3><p>If your earnings are not reflected neatly on a paystub, ask how income or assets can be verified.</p><div class="loans-grid"><article class="loan"><h4>Bank-statement mortgage</h4><div class="loan-tag">Self-employed / business owner</div><p>Some alternative-documentation programs calculate qualifying income from eligible personal or business deposits, adjusted for business expenses. A lender still reviews documentation, debts, credit, funds and property.</p><div class="loan-fit"><strong>Ask a lender:</strong> How many statements are needed, which deposits count, and how are expenses calculated?</div><div class="loan-source"><a href="https://angeloakms.com/programs/bank-statement-mortgage-program/" rel="noopener noreferrer">Lender program example: bank statements →</a></div></article><article class="loan"><h4>1099 / profit-and-loss mortgage</h4><div class="loan-tag">Independent contractor / business owner</div><p>Some lenders offer programs that review eligible 1099 earnings or business profit-and-loss statements instead of relying solely on conventional income documents. Rules and supporting evidence vary.</p><div class="loan-fit"><strong>Ask a lender:</strong> What work history, expense calculations and independent verification are required?</div><div class="loan-source"><a href="https://my.angeloakms.com/about-us" rel="noopener noreferrer">Lender program example: 1099 and P&amp;L →</a></div></article><article class="loan"><h4>Asset-based / asset depletion</h4><div class="loan-tag">Retirement or substantial liquid assets</div><p>Certain programs use eligible verified assets to support qualification, sometimes by converting available assets into an underwriting income figure. Not every account or asset is eligible.</p><div class="loan-fit"><strong>Ask a lender:</strong> Which assets qualify and what liquidity, valuation adjustments and reserves are required?</div><div class="loan-source"><a href="https://my.angeloakms.com/product-offerings/asset-qualifier-home-loan" rel="noopener noreferrer">Lender program example: asset qualification →</a></div></article></div></section>
+<section class="loan-group" id="loan-special" tabindex="-1"><h3>Higher value, building &amp; improving</h3><p>For larger loans, custom homes, and properties needing substantial work.</p><div class="loans-grid"><article class="loan"><h4>Jumbo</h4><div class="loan-tag">Loan amount above conforming limit</div><p>A jumbo loan exceeds the applicable conforming loan amount limit. Underwriting, credit, reserves and down payment requirements vary by lender and property use.</p><div class="loan-fit"><strong>Ask a lender:</strong> Which current county limit and jumbo requirements apply to this loan?</div><div class="loan-source"><a href="https://www.consumerfinance.gov/owning-a-home/conventional-loans/" rel="noopener noreferrer">CFPB conventional loans →</a></div></article><article class="loan"><h4>Construction-to-permanent</h4><div class="loan-tag">Building a home</div><p>Finances construction and transitions to long-term mortgage financing. Programs may use a single closing or separate construction and permanent closings.</p><div class="loan-fit"><strong>Ask a lender:</strong> What builder, lot, plans, draws, inspections and requalification rules apply?</div><div class="loan-source"><a href="https://selling-guide.fanniemae.com/sel/b5-3.1-01/conversion-construction-permanent-financing-overview" rel="noopener noreferrer">Fannie Mae construction financing →</a></div></article><article class="loan"><h4>Renovation / FHA 203(k)</h4><div class="loan-tag">Purchase plus eligible repairs</div><p>Certain renovation loans combine acquisition and qualified improvements into one mortgage. FHA 203(k) is generally for an eligible owner-occupied home and has repair, contractor and documentation requirements.</p><div class="loan-fit"><strong>Ask a lender:</strong> Which repairs qualify and how are inspections, funds and completion managed?</div><div class="loan-source"><a href="https://www.hud.gov/hud-partners/single-family-mortgage-programs-203k" rel="noopener noreferrer">HUD 203(k) renovation →</a></div></article><article class="loan"><h4>Cash purchase</h4><div class="loan-tag">Not a loan</div><p>No mortgage underwriting, but proof of funds may be requested. Inspection, title work, insurance, association documents and independent valuation can still matter.</p><div class="loan-fit"><strong>Ask a lender:</strong> What funds and closing arrangements are needed? Ask your closing professional.</div><div class="loan-source"><a href="https://www.consumerfinance.gov/consumer-tools/mortgages/shopping-for-a-mortgage/" rel="noopener noreferrer">CFPB shopping for a mortgage →</a></div></article></div></section>
+<aside class="loan-checklist">
+      <h3>Before financing a Gulf Coast property</h3>
+      <ul><li>Confirm the property allows the exact rental use you intend: local restrictions, licensing, association rules and insurance.</li><li>Review association finances, reserves, assessments and building condition, especially for condos.</li><li>Get actual wind, flood and homeowner's insurance quotes for the address. Budget taxes, association dues, vacancy, cleaning, management, repairs and reserves separately. A lender's qualifying rent or ratio is not a profit forecast.</li><li>Ask a licensed lender to explain documentation, down payment, closing costs, reserves, fixed or adjustable terms, balloon or interest-only features, and whether early repayment carries a charge. Alternative consumer mortgage programs may be non-qualified mortgages (non-QM); business-purpose rental loans may follow different legal protections. Compare conventional options where available.</li></ul>
+      <p>Private lender links above are examples of how products are documented, not referrals, recommendations, offers or evidence that a product is available to you in Alabama or Florida. Guidelines can change.</p>
+      <div class="loan-source"><a href="https://www.consumerfinance.gov/owning-a-home/explore/understand-the-different-kinds-of-loans-available/" rel="noopener noreferrer">CFPB: understand loan types →</a><a href="https://www.consumerfinance.gov/consumer-tools/mortgages/shopping-for-a-mortgage/" rel="noopener noreferrer">CFPB: compare mortgage offers →</a></div>
+    </aside>
+    <div class="guide-cta"><a class="btn" href="/discover/payment-calculator">Explore payment scenarios</a><a class="btn" href="/discover/condo-calculator">Explore rental cash flow</a><a class="btn" href="#contact">Talk to us about finding a property</a></div>
   </div>
 
   <div id="guide-faq" class="guide-panel">
@@ -6881,7 +6889,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v523';
+window.BUILD = 'index-v524';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -11430,6 +11438,18 @@ window.addEventListener('load',()=>{
   if(!['condos','waterfront','luxury','affordable','new','land'].includes(category)||location.pathname!=='/')return;
   let attempts=0;const apply=()=>{if(category==='condos'&&!Array.from(document.getElementById('f-subtype').options).some(o=>/condos.*townhouses/i.test(o.textContent))&&attempts++<20){setTimeout(apply,500);return;}homeCategory(category);};setTimeout(apply,250);
 });
+/* Explicit public city-guide links open the real existing search, never a
+   generic homepage or a guessed location. No form submission or consent. */
+function applyCityGuideSearch(){
+ const requested=new URLSearchParams(location.search).get('searchCity');
+ const city=document.getElementById('f-city'),hero=document.getElementById('hero-location');
+ if(!requested||location.pathname!=='/'||!city||typeof knownTowns!=='function'||!knownTowns().includes(requested.toLowerCase()))return false;
+ city.value=requested;if(hero)hero.value=requested;
+ const status=document.getElementById('f-status');if(status)status.value='Active';
+ if(typeof renderStatusChips==='function'&&typeof STATUS_OPTIONS!=='undefined'&&STATUS_OPTIONS.some(v=>v.value==='Active'))renderStatusChips(STATUS_OPTIONS,['Active']);
+ homeShowResults();return true;
+}
+window.addEventListener('load',()=>{if(new URLSearchParams(location.search).has('searchCity'))setTimeout(applyCityGuideSearch,500);});
 function homeQuickSearch(event){
   event.preventDefault();
   const city = document.getElementById('hero-location').value.trim();
@@ -11561,7 +11581,12 @@ document.addEventListener('DOMContentLoaded', () => {
         try{
           openLeadModal('article', '', label);
           const msg = document.getElementById('lf-message');
-          if(msg && !msg.value) msg.value = '';
+          const isBuilderAsk=/^(?:builder-(?:dr-horton|lennar|adams-homes|dsld-homes|maronda-homes|tower-homes|meritage-homes|bill-dobbins-homes|crocker-homes|farmstead-built|frostholm-construction|reehlco-custom-homes|fairhope-building-company)|new-construction)$/.test(ask);
+          if(isBuilderAsk){
+            document.getElementById('modal-title').textContent='New-build consultation';
+            document.getElementById('modal-sub').textContent='Talk to a local buyer’s agent about new construction, representation options and the builder’s first-visit policy before contacting a builder.';
+            if(msg && !msg.value) msg.value=ask==='new-construction'?'I would like to discuss new-home options.':'I would like to discuss '+label.replace(/^Builder /,'')+' and the builder’s first-visit policy.';
+          }else if(msg && !msg.value) msg.value = '';
           // remember which piece brought them, without leaving it in the address bar
           window.__askArticle = String(ask).slice(0, 120);
           history.replaceState({}, '', location.pathname + location.hash);
@@ -16369,9 +16394,9 @@ const BUYER_FAQ = [
   ['Do I have to sign something before looking at houses?',
    "Yes, and that changed recently for everyone, not just us. Buyers now sign a written agreement with their agent before touring homes. It sets out what we'll do for you, how long it runs and what we're paid. Read it, ask about anything you don't like, and change it if it doesn't suit \u2014 the terms are negotiable."],
   ['How much do I need for a down payment?',
-   "Less than most people think. VA and USDA loans can be zero. FHA is 3.5%. Conventional starts around 3%. Twenty percent avoids mortgage insurance but it is not a requirement, and waiting years to save it often costs more in rent than the insurance would have."],
+   "Down payments depend on the program, actual occupancy, property and borrower. Eligible VA and USDA buyers may have no required down payment, but cash to close can still apply. FHA and some conventional primary-residence options may allow smaller down payments; investment and second homes often have different requirements. Ask your lender for complete written costs."],
   ['What does pre-approval actually mean?',
-   "A lender has checked your income, credit and debts and committed to a figure in writing. That is different from pre-qualification, which is a rough estimate based on what you told them. Sellers on this coast want to see pre-approval."],
+   "A lender has reviewed financial information and provided a conditional estimate of borrowing ability. This is not a final loan approval or commitment; underwriting, property and other conditions still apply. Pre-qualification generally involves a more preliminary review."],
   ['How long does it take from offer to keys?',
    "Thirty to forty-five days is typical with a loan. Cash can close in a week or two. Delays almost always come from underwriting, insurance or the appraisal, not from the paperwork."],
   ['Do I really need an inspection?',
@@ -30905,7 +30930,7 @@ function asRerun(){ asOut = null; asRenderPane(); }
    it carrying ?agent= for attribution. */
 
 const QZ_TOWNS = ['Gulf Shores','Orange Beach','Fort Morgan','Fairhope','Foley','Daphne',
-  'Spanish Fort','Elberta','Robertsdale'];
+  'Spanish Fort','Elberta','Robertsdale','Magnolia Springs','Bon Secour','Loxley','Stapleton'];
 
 let qzPath = 'buy', qzStep = 0, qzA = {}, qzCash = false;
 let qzPresetFields = []; // campaign-specific, editable buyer defaults; reset for every quiz

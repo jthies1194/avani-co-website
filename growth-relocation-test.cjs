@@ -117,3 +117,7 @@ require('./community-spotlight-feature-test.cjs');
 
 require('./lead-routing-test.cjs');
 require('./account-signup-capture-test.cjs');
+
+require('./area-landing-test.cjs');
+require('./builder-directory-test.cjs');
+require('./buyer-loans-test.cjs');
