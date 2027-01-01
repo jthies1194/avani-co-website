@@ -1,5 +1,5 @@
 {
-  "note": "Builder-published examples, sourced Jan 1 2027; not current inventory.",
+  "note": "Builder-published model, plan or completed-project photos; sourced Jan 1 2027. Examples are not an assertion of current availability or included features.",
   "sources": [
     {
       "id": "dr-horton",
@@ -80,6 +80,106 @@
         750
       ],
       "bytes": 101904
+    },
+    {
+      "id": "lennar",
+      "url": "https://cdn.lennar.com/api/images/contentassets/861ee19fec21420bb05ac3ff98c47a64/gfc_southwoodatarborwalk_pic_gehrig178-1.png?d=20261228T180048&w=1050",
+      "page": "https://www.lennar.com/new-homes/alabama/mobile-baldwin/foley/southwood-at-arbor-walk2/classic-collection",
+      "caption": "Southwood at Arbor Walk home example, Foley",
+      "size": [
+        1000,
+        665
+      ],
+      "bytes": 110916
+    },
+    {
+      "id": "tower-homes",
+      "url": "https://www.towerhomes.com/wp-content/uploads/2025/10/Patch-Place-Model-Home-1-1024x683.jpg",
+      "caption": "Patch Place model home, Daphne",
+      "page": "https://www.towerhomes.com/news/tower-homes-patch-place-debuts-to-strong-demand-in-baldwin-county/",
+      "size": [
+        1000,
+        667
+      ],
+      "bytes": 105993
+    },
+    {
+      "id": "meritage-homes",
+      "url": "https://mhc-p-001.sitecorecontenthub.cloud/api/public/content/b860040fe7ec40f4ae267aef321743b3?v=92fa54f5",
+      "page": "https://www.meritagehomes.com/state/al/coastal-al/sandy-oaks-cottage-series",
+      "caption": "Sandy Oaks Cottage Series model example",
+      "size": [
+        1000,
+        750
+      ],
+      "bytes": 149292
+    },
+    {
+      "id": "bill-dobbins-homes",
+      "url": "https://billdobbinshomes.com/wp-content/uploads/2023/10/Custom-Home-Image-Gallery-5.jpg",
+      "page": "https://billdobbinshomes.com/properties/custom-home/",
+      "caption": "Custom-home porch and stonework",
+      "size": [
+        1000,
+        667
+      ],
+      "bytes": 139979
+    },
+    {
+      "id": "bill-dobbins-homes-exterior",
+      "url": "https://billdobbinshomes.com/wp-content/uploads/2023/10/Campbell-Custom-Plan-Gallery-Image-1.jpg",
+      "caption": "Campbell custom-home portfolio exterior",
+      "page": "https://billdobbinshomes.com/properties/campbell-custom-plan/",
+      "size": [
+        1000,
+        667
+      ],
+      "bytes": 139518
+    },
+    {
+      "id": "crocker-homes",
+      "url": "https://crocker-homes.com/wp-content/uploads/2016/10/CrockerHomes220_sm.jpg",
+      "page": "https://crocker-homes.com/",
+      "caption": "Custom-home portfolio exterior",
+      "size": [
+        980,
+        450
+      ],
+      "bytes": 166199
+    },
+    {
+      "id": "frostholm-construction",
+      "url": "https://images.squarespace-cdn.com/content/v1/5f1b2bd6f27030383646bf9a/1765560840591-8QR4U2DN2VJ99CMH5FAM/314+Poviner+Pl-202.jpg?format=1000w",
+      "page": "https://www.frostholmconstruction.com/gallery",
+      "caption": "Custom-home project exterior",
+      "size": [
+        1000,
+        648
+      ],
+      "bytes": 181834
+    },
+    {
+      "id": "reehlco-custom-homes",
+      "url": "https://static.wixstatic.com/media/a144e2_51e4c8578aab40678ace4f4b167f0080~mv2_d_2048_1367_s_2.jpg",
+      "page": "https://www.reehlco.com/",
+      "caption": "Custom-home portfolio exterior",
+      "size": [
+        1000,
+        668
+      ],
+      "bytes": 164949
+    },
+    {
+      "id": "fairhope-building-company",
+      "url": "https://fairhopebuildingcompany.com/wp-content/uploads/2023/06/The-Hopeful-Farmhouse1.jpg",
+      "page": "https://fairhopebuildingcompany.com/residential/",
+      "caption": "The Hopeful Farmhouse portfolio example",
+      "size": [
+        1000,
+        667
+      ],
+      "bytes": 84968,
+      "photographer": "Focus Creative"
     }
   ]
 }
