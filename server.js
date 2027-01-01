@@ -223,7 +223,7 @@ const BROKERAGE_PHONE = '251-229-3216';
    a second place is how six releases went out stamped v433 while the broker was
    told to look for v438 — he read the stamp, believed the upload had failed, and
    two working days went into chasing a deploy that had worked. */
-const SERVER_VERSION = 'v310';
+const SERVER_VERSION = 'v311';
 const BOOTED_AT = new Date();
 
 const app = express();
@@ -16885,18 +16885,29 @@ const discoveryCache = new Map();
 async function discoveryListings(kind) {
   const prev=discoveryCache.get(kind);if(prev&&Date.now()-prev.at<60000)return prev.promise;
   const promise=(async()=>{
+    const communityId=kind.startsWith('community:')?kind.slice(10):'';
+    const guideSpec={
+      'craft-farms':{city:'Gulf Shores',needle:'Craft Farms',matches:n=>/^craft farms(?:\b|$)/i.test(n)&&!/^craft farms north\b/i.test(n)},
+      'ono-north':{city:'Orange Beach',needle:'Ono North',matches:n=>/^ono north(?:\b|$)/i.test(n)},
+      'lakeview-estates':{city:'Foley',needle:'Lake View Estates',matches:n=>/^lake ?view estates(?:\b|$)/i.test(n)},
+      'timbercreek':{city:'Daphne',needle:'Timbercreek',matches:n=>/^timber ?creek(?:\b|$)/i.test(n)},
+      'stonebridge':{city:'Spanish Fort',needle:'Stonebridge',matches:n=>/^stonebridge(?:\b|$)/i.test(n)},
+      'steelwood':{city:'Loxley',needle:'Steelwood',matches:n=>/^steelwood(?:\b|$)/i.test(n)},
+      'amberley':{city:'Robertsdale',needle:'Amberley',matches:n=>/^amberley(?:\b|$)/i.test(n)},
+      'north-hills-at-fairhope':{city:'Fairhope',needle:'North Hills',matches:n=>/^north hills(?:\b|$)/i.test(n)}
+    }[communityId];
     const topic=GROWTH_TOPICS.find(t=>t.id===(kind==='budget'?'construction':kind));
-    const src=mlsSourceById('baldwin');if(!topic||!src)return {rows:[],state:'unavailable'};
-    const filter=topic.filter+(kind==='budget'?' and ListPrice le 300000':'');
+    const src=mlsSourceById('baldwin');if((!topic&&!guideSpec)||!src)return {rows:[],state:'unavailable'};
+    const filter=guideSpec?`City eq '${guideSpec.city}' and (${(communityId==='lakeview-estates'?['Lake View Estates','Lakeview Estates']:communityId==='timbercreek'?['TimberCreek','Timbercreek','Timber Creek']:[guideSpec.needle]).map(n=>`contains(SubdivisionName,'${n}')`).join(' or ')})`:topic.filter+(kind==='budget'?' and ListPrice le 300000':'');
     const result=await mlsFetchOne(src,{$filter:mlsWithCounty(ACTIVE_ONLY+' and '+filter),$orderby:'ModificationTimestamp desc',$top:80});
     if(!result.ok)return {rows:[],state:'unavailable'};
     const now=Date.now(),seen=new Set(),rows=[];
     for(const r of result.rows){
-      if(r.StandardStatus!=='Active'||!mlsCovered(r)||!mlsDisplayable(r)||isLeaseType(r.PropertyType)||!topic.match(r,now)||!(Number(r.ListPrice)>0)||(kind==='budget'&&Number(r.ListPrice)>300000))continue;
+      if(r.StandardStatus!=='Active'||!mlsCovered(r)||!mlsDisplayable(r)||isLeaseType(r.PropertyType)||!(guideSpec?guideSpec.matches(String(r.SubdivisionName||'').trim())&&String(r.City||'').toLowerCase()===guideSpec.city.toLowerCase()&&String(r.PropertyType||'').toLowerCase()==='residential'&&r.IDXParticipationYN!==false:topic.match(r,now))||!(Number(r.ListPrice)>0)||(kind==='budget'&&Number(r.ListPrice)>300000))continue;
       const key=String(r.ListingKey||''),identity=mlsDedupeKey(r)||key;if(!key||key.length>64||seen.has(identity))continue;seen.add(identity);
       mlsApplyAddressOptOut(r);
-      rows.push({key,price:Number(r.ListPrice),address:[r.UnparsedAddress||'Address withheld',r.City].filter(Boolean).join(', '),facts:[r.BedroomsTotal?r.BedroomsTotal+' beds':'',r.BathroomsTotalInteger?r.BathroomsTotalInteger+' baths':''].filter(Boolean).join(' · '),credit:listingCredit(r),photo:r._addressWithheld?'':listingPhotoUrl(r,PUBLIC_ORIGIN)});
-      if(rows.length>=12)break;
+      rows.push({key,price:Number(r.ListPrice),address:[r.UnparsedAddress||'Address withheld',r.City].filter(Boolean).join(', '),facts:[r.BedroomsTotal?r.BedroomsTotal+' beds':'',r.BathroomsTotalInteger?r.BathroomsTotalInteger+' baths':'',guideSpec&&Number(r.LivingArea)>0?Number(r.LivingArea).toLocaleString('en-US')+' sq ft':'',guideSpec&&Number(r.LotSizeAcres)>0?Number(r.LotSizeAcres)+' acres':'',guideSpec&&r.ArchitecturalStyle?(Array.isArray(r.ArchitecturalStyle)?r.ArchitecturalStyle.join(', '):String(r.ArchitecturalStyle)):'' ].filter(Boolean).join(' · '),credit:listingCredit(r),photo:r._addressWithheld?'':listingPhotoUrl(r,PUBLIC_ORIGIN)});
+      if(rows.length>=(guideSpec?6:12))break;
     }
     return {rows,state:'ready'};
   })().catch(()=>({rows:[],state:'unavailable'}));

@@ -112,3 +112,5 @@ function referralFixture(query,answer,boot=null){
 })().catch(e=>{console.error(e);process.exitCode=1});
 
 require('./community-spotlight-test.cjs');
+
+require('./community-spotlight-feature-test.cjs');

@@ -147,3 +147,25 @@ if(process.env.CI==='true'){
   console.log('PASS actual activity renderer at mobile and desktop widths, exact contact link, restricted action hidden, and full card fit.');
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 }
+
+// Summary tiles must use precisely the same scope as their destination.
+(async()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+ const html=fs.readFileSync('public/index.html','utf8');
+ const source=html.slice(html.indexOf('const STAGES = ["New"'),html.indexOf('/* ⚠ v293. `opts.reuse`'));
+ let called=0,scrolled=0;const search={scrollIntoView(){scrolled++;}};
+ const ctx={currentFilterStage:'all',window:{__wnFilter:'stale',__focusLead:'old'},ltQuery:'old',ltSel:'old',ltCloseSheet(){},canSeeLeads:()=>true,loadLeads:async()=>{called++;},document:{getElementById:()=>search}};
+ vm.createContext(ctx);vm.runInContext(source,ctx);
+ const rows=['New','Contacted','Qualified','Showing','Offer','Closed','Unspecified'].map(stage=>({stage}));
+ assert.equal(rows.filter(l=>ctx.leadStageMatches(l,'all')).length,7);
+ assert.equal(rows.filter(l=>ctx.leadStageMatches(l,'pipeline')).length,4);
+ assert.equal(rows.filter(l=>ctx.leadStageMatches(l,'New')).length,1);
+ assert.equal(rows.filter(l=>ctx.leadStageMatches(l,'Closed')).length,1);
+ assert.match(ctx.leadSummaryTile('pipeline',4,'In pipeline'),/onclick="openLeadSummary\('pipeline'\)"/);
+ await ctx.openLeadSummary('pipeline');
+ assert.equal(ctx.currentFilterStage,'pipeline');assert.equal(ctx.window.__wnFilter,null);assert.equal(ctx.ltQuery,'');assert.equal(called,1);assert.equal(scrolled,1);
+ assert.match(ctx.leadSummaryTile('pipeline',4,'In pipeline'),/aria-pressed="true"/);
+ assert.match(html,/<details class="lead-tools"><summary>More lead tools/);
+ assert.match(html,/const pipelineLanes=only==='pipeline'\?LEAD_PIPELINE_STAGES.filter/);
+ console.log('PASS clickable lead summary tiles, count-consistent pipeline, filter reset, scroll to results and compact tools.');
+})().catch(e=>{console.error(e);process.exitCode=1;});

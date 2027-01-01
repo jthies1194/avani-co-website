@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v520">
+<meta name="build" content="index-v521">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -3786,7 +3786,7 @@ html,body{overflow-x:hidden;overflow-x:clip}
 <div class="stats-row" id="stats-row"></div>
 
 <div class="crm-toolbar">
-<div class="stage-filters" id="stage-filters"></div>
+<details class="lead-stage-options"><summary>Filter by individual stage</summary><div class="stage-filters" id="stage-filters"></div></details>
 <div class="toolbar-actions">
 <button class="btn-sm" onclick="showCrmSection('sec-growth-followups')">Follow-ups</button>
 <!-- \u26a0 The call list lives HERE, in the toolbar above the leads, not in a panel below
@@ -3796,7 +3796,8 @@ html,body{overflow-x:hidden;overflow-x:clip}
      permanent space, so it costs nothing when nobody is calling. -->
 <button class="btn-sm primary" onclick="cqOpen()" title="Work through who needs a call">
   &#9742; Call list</button>
-<span class="lt-switch">
+<button class="btn-sm primary" onclick="openLeadModal('manual')">+ Add lead</button>
+<details class="lead-tools"><summary>More lead tools</summary><div class="lead-tool-options"><span class="lt-switch">
   <button class="btn-sm primary" id="lt-v-board" onclick="ltSetView('board')">Lead board</button>
   <button class="btn-sm" id="lt-v-table" onclick="ltSetView('table')">Table</button>
   <button class="btn-sm" id="lt-v-cards" onclick="ltSetView('cards')">Detailed cards</button>
@@ -3805,7 +3806,7 @@ html,body{overflow-x:hidden;overflow-x:clip}
 <input type="file" id="csv-file-input" accept=".csv" style="display:none;" onchange="handleCSVImport(event)">
 <button class="btn-sm" onclick="exportCSV()">Export CSV</button>
 <button class="btn-sm" onclick="ldOpen()" title="Leads that were deleted — you can put them back">&#8630; Recently deleted</button>
-<button class="btn-sm primary" onclick="openLeadModal('manual')">+ Add lead</button>
+</div></details>
 </div>
 </div>
 
@@ -6879,7 +6880,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v520';
+window.BUILD = 'index-v521';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -8252,12 +8253,26 @@ loadLeads();
 }
 
 const STAGES = ["New","Contacted","Qualified","Showing","Offer","Closed"];
+const LEAD_PIPELINE_STAGES = ["Contacted","Qualified","Showing","Offer"];
+function leadStageMatches(l,stage){return stage==='all'||(stage==='pipeline'?LEAD_PIPELINE_STAGES.includes(l.stage):l.stage===stage);}
+function leadSummaryTile(stage,count,label){
+  return `<button type="button" class="stat-box lead-stat-link" aria-pressed="${currentFilterStage===stage&&!window.__wnFilter}" onclick="openLeadSummary('${stage}')" aria-label="View ${count} ${label.toLowerCase()}"><span class="n">${count}</span><span class="l">${label} <span aria-hidden="true">→</span></span></button>`;
+}
+async function openLeadSummary(stage){
+  if(!['all','New','pipeline','Closed'].includes(stage)||!canSeeLeads())return;
+  window.__wnFilter=null;window.__focusLead=null;window.__ldExpanded=true;window.__ldPage=0;
+  try{ltQuery='';ltSel=null;ltCloseSheet();}catch(e){}
+  currentFilterStage=stage;
+  await loadLeads({reuse:true});
+  const dest=document.getElementById('ld-search');
+  if(dest){dest.scrollIntoView({block:'center'});}
+}
 function initStageFilters(){
 const wrap = document.getElementById('stage-filters');
-wrap.innerHTML = ['all',...STAGES].map(s=>`<button class="${currentFilterStage===s?'active':''}" onclick="setStageFilter('${s}')">${s==='all'?'All':s}</button>`).join('');
+wrap.innerHTML = ['all','pipeline',...STAGES].map(s=>`<button class="${currentFilterStage===s?'active':''}" onclick="setStageFilter('${s}')">${s==='all'?'All':s==='pipeline'?'In pipeline':s}</button>`).join('');
 }
 /* ⚠ A repaint of data already in hand, not a reload. */
-function setStageFilter(s){ window.__ldExpanded=true;window.__ldPage=0;currentFilterStage=s; initStageFilters(); loadLeads({ reuse: true }); }
+function setStageFilter(s){ window.__ldExpanded=true;window.__ldPage=0;window.__wnFilter=null;currentFilterStage=s; initStageFilters(); loadLeads({ reuse: true }); }
 
 /* ⚠ v293. `opts.reuse` repaints from what is already in memory instead of going
    back to the server. Switching Table/Cards, typing in the search box and closing
@@ -8353,10 +8368,10 @@ return a ? a.name : 'Unassigned';
 const stats = {total:leads.length};
 STAGES.forEach(s=> stats[s] = leads.filter(l=>l.stage===s).length);
 document.getElementById('stats-row').innerHTML = `
-<div class="stat-box"><div class="n">${stats.total}</div><div class="l">Total leads</div></div>
-<div class="stat-box"><div class="n">${stats.New||0}</div><div class="l">New</div></div>
-<div class="stat-box"><div class="n">${(stats.Contacted||0)+(stats.Qualified||0)+(stats.Showing||0)+(stats.Offer||0)}</div><div class="l">In pipeline</div></div>
-<div class="stat-box"><div class="n">${stats.Closed||0}</div><div class="l">Closed</div></div>
+  ${leadSummaryTile('all',stats.total,'Total leads')}
+  ${leadSummaryTile('New',stats.New||0,'New')}
+  ${leadSummaryTile('pipeline',leads.filter(l=>leadStageMatches(l,'pipeline')).length,'In pipeline')}
+  ${leadSummaryTile('Closed',stats.Closed||0,'Closed')}
 `;
 initStageFilters();
 
@@ -8379,7 +8394,7 @@ if(crmDedicatedContactId && ltSheet){
 try{ if(typeof renderWhatNeeds === 'function') renderWhatNeeds(); }catch(e){}
 if(crmSection === 'sec-today' && typeof renderDashboard === 'function') renderDashboard();
 if(typeof renderCrmNav === 'function') renderCrmNav();
-let shown = currentFilterStage==='all' ? leads : leads.filter(l=>l.stage===currentFilterStage);
+let shown = leads.filter(l=>leadStageMatches(l,currentFilterStage));
 
 /* Arriving from a counter on Today: show exactly those people, and say so. */
 if(window.__wnFilter){
@@ -32785,7 +32800,8 @@ function renderWorkspaceBoard(host,leads){
  const only=typeof currentFilterStage!=='undefined'&&currentFilterStage!=='all'&&!window.__wnFilter?currentFilterStage:null;
  const filtering=!!window.__wnFilter||typeof ltQuery!=='undefined'&&!!ltQuery.trim();
  const matchingLanes=filtering?allLanes.filter(stage=>leads.some(l=>stageOf(l)===stage)):allLanes;
- const lanes=only&&STAGES.includes(only)?[only]:matchingLanes.length?matchingLanes:allLanes;
+ const pipelineLanes=only==='pipeline'?LEAD_PIPELINE_STAGES.filter(stage=>leads.some(l=>stageOf(l)===stage)):null;
+ const lanes=pipelineLanes?(pipelineLanes.length?pipelineLanes:LEAD_PIPELINE_STAGES):only&&STAGES.includes(only)?[only]:matchingLanes.length?matchingLanes:allLanes;
  if(lanes.length===1)board.classList.add('workspace-one-lane');
  function cardFor(l,stage){
    const info=ltTileSummary(l,ltTileSearches(l)),card=make('article','workspace-lead');card.dataset.leadId=String(l.id);card.draggable=!previewing()&&!(typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches);
@@ -37592,6 +37608,15 @@ body.in-crm:not(.crm-dark) #crm-main .sec-header h2{color:var(--workspace-ink)}
 #crm-main .card,#crm-main .setup-panel,#crm-main .panel,#crm-main .bc-panel,#crm-main .stat-box{border-radius:12px}
 body.in-crm:not(.crm-dark) #crm-main .card,body.in-crm:not(.crm-dark) #crm-main .bc-panel,body.in-crm:not(.crm-dark) #crm-main .stat-box{border:1px solid var(--workspace-line);box-shadow:0 2px 7px #13383a08}
 #crm-main .stats-row .stat-box{border-top:3px solid #926a35}
+#crm-main .lead-stat-link{cursor:pointer;text-align:left;display:block;width:100%;font:inherit;color:inherit;min-height:95px}
+#crm-main .lead-stat-link .n,#crm-main .lead-stat-link .l{display:block}
+#crm-main .lead-stat-link:hover,#crm-main .lead-stat-link:focus-visible,#crm-main .lead-stat-link[aria-pressed=true]{outline:2px solid #926a35;outline-offset:-3px}
+#crm-main .lead-stat-link .l span{color:inherit;font-size:14px}
+#crm-main .lead-stage-options,#crm-main .lead-tools{font-size:14px;color:inherit;min-width:0}
+#crm-main .lead-stage-options summary,#crm-main .lead-tools summary{cursor:pointer;padding:8px 10px;border:1px solid #c5cdd1;border-radius:6px;background:#fff;color:#20344c;font-weight:650}
+#crm-main .lead-stage-options[open] .stage-filters,#crm-main .lead-tool-options{display:flex;flex-wrap:wrap;gap:7px;padding-top:8px;align-items:center}
+#crm-main .lead-tools[open]{flex-basis:100%}
+@media(max-width:600px){#crm-main #sec-leads .crm-toolbar{display:flex;flex-wrap:wrap;gap:8px}#crm-main #sec-leads .toolbar-actions{display:flex;flex-wrap:wrap;gap:7px;width:100%}}
 #crm-main .stats-row .stat-box:nth-child(2){border-top-color:#32778e}
 #crm-main .stats-row .stat-box:nth-child(3){border-top-color:#ab713a}
 #crm-main .stats-row .stat-box:nth-child(4){border-top-color:#2d8a67}
