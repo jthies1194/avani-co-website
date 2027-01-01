@@ -73,12 +73,12 @@ console.log('PASS listing-alert truthful status, no duplicate-creating pace acti
  if(process.env.CI==='true'){
   const os=require('node:os'),path=require('node:path'),{spawnSync}=require('node:child_process');
   const css=html.slice(html.indexOf('#crm-main .workspace-board{'),html.indexOf('#crm-main .workspace-move-review'));
-  const small=html.match(/#crm-main \.workspace-board\{grid-auto-columns:min\(85vw,340px\);[^}]+\}/)?.[0];assert(small);
+  const small=html.slice(html.indexOf(' /* Mobile shows one complete stage'),html.indexOf(' #crm-main .lt-panel.narrow{width:auto}',html.indexOf(' /* Mobile shows one complete stage')));assert.match(small,/flex:0 0 100%/);
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bc-lead-tiles-'));
   try{
-   for(const width of [390,1280]){
+   for(const width of [320,375,390,430,768,1280]){
     const frame=path.join(dir,'board-'+width+'.html'),options={leads:[lead,...old,{...lead,id:'closed',stage:'Closed'}],alert,owner};
-    const fixture=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}body{margin:0;font:16px system-ui}#crm-main{width:min(100%,${width===390?'390px':'980px'})} ${css} @media(max-width:1000px){${small}}</style><main id="crm-main"><div id="host"></div></main><p id="proof">Pending</p><script>
+    const fixture=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}body{margin:0;font:16px system-ui}#crm-main{width:min(100%,${width<=1000?width+'px':'980px'})} ${css} @media(max-width:1000px){${small}}</style><main id="crm-main"><div id="sec-leads" style="padding:12px"><div class="lead-list-wrap"><div id="lead-tbody"><div id="host"></div></div></div></div></main><p id="proof">Pending</p><script>
 const opts=${JSON.stringify(options).replace(/</g,'\\u003c')};const currentAgent=opts.owner,STAGES=['New','Contacted','Qualified','Showing','Offer','Closed'],currentFilterStage='all',crmSection='sec-leads',nciEpoch=7,ltQuery='';
 window.__leadTileSearches={epoch:7,identity:'a:broker',rows:[opts.alert]};
 const nciWho=()=> 'a:broker',previewing=()=>false,canSeeLeads=()=>true,ltAgentName=()=>currentAgent.name,ltTouchTone=()=>({days:null,text:'Never'}),crmCallbackLabel=()=>'',quizOriginCampaign=c=>c;let picked='',writes=0;const crmOpenContactWorkspace=id=>picked=id,updateStage=()=>{writes++;return true};
@@ -86,6 +86,7 @@ ${code}
 try{const h=document.getElementById('host');renderWorkspaceBoard(h,opts.leads);const board=h.querySelector('.workspace-board'),card=h.querySelector('.workspace-lead'),tile=h.querySelector('.workspace-tile-open');
 if(h.querySelectorAll('.workspace-lead').length!==6||!tile.textContent.includes('Up to $450,000')||!tile.textContent.includes('Fairhope'))throw Error('Tile content missing');
 if(board.scrollWidth<=board.clientWidth||card.getBoundingClientRect().width<240||card.getBoundingClientRect().width>board.clientWidth||board.getBoundingClientRect().right>document.getElementById('crm-main').getBoundingClientRect().right+1)throw Error('Board layout overflows or tiles unreadable');
+if(${width}<=1000){const lanes=board.querySelectorAll('.workspace-lane'),r=board.getBoundingClientRect(),first=lanes[0].getBoundingClientRect(),second=lanes[1].getBoundingClientRect();if(Math.abs(first.width-board.clientWidth)>1||Math.abs(first.left-r.left)>1||second.left<r.right-1)throw Error('Mobile shows clipped or partial stage');board.scrollLeft=lanes[1].offsetLeft-lanes[0].offsetLeft;if(Math.abs(lanes[1].getBoundingClientRect().left-r.left)>2)throw Error('Mobile next stage does not align');board.scrollLeft=0;}
 if(getComputedStyle(tile).backgroundColor!=='rgb(255, 255, 255)'||getComputedStyle(tile.querySelector('.workspace-tile-name')).color!=='rgb(20, 44, 69)')throw Error('Name contrast');
 tile.click();if(picked!=='one'||writes)throw Error('Exact contact click failed');
 h.querySelector('.workspace-more').click();if(h.querySelectorAll('.workspace-lead').length!==11)throw Error('Paging failed');

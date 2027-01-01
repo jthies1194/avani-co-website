@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v515">
+<meta name="build" content="index-v516">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -6949,7 +6949,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v515';
+window.BUILD = 'index-v516';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -32683,7 +32683,7 @@ function renderWorkspaceBoard(host,leads){
  const lanes=only&&STAGES.includes(only)?[only]:matchingLanes.length?matchingLanes:allLanes;
  if(lanes.length===1)board.classList.add('workspace-one-lane');
  function cardFor(l,stage){
-   const info=ltTileSummary(l,ltTileSearches(l)),card=make('article','workspace-lead');card.dataset.leadId=String(l.id);card.draggable=!previewing();
+   const info=ltTileSummary(l,ltTileSearches(l)),card=make('article','workspace-lead');card.dataset.leadId=String(l.id);card.draggable=!previewing()&&!(typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches);
    card.addEventListener('dragstart',e=>{e.dataTransfer.setData('application/x-bc-lead',String(l.id));e.dataTransfer.effectAllowed='move';});
    const open=make('button','workspace-tile-open');open.type='button';open.setAttribute('aria-label','Open contact '+(l.name||'Unnamed contact'));
    open.onclick=()=>{if(nciWho())crmOpenContactWorkspace(l.id,l);else{window.__focusLead=l.id;ltSel=l.id;ltSetView('table');}};
@@ -37511,8 +37511,17 @@ body.in-crm:not(.crm-dark) #crm-main .card,body.in-crm:not(.crm-dark) #crm-main 
  #crm-main #crm-rail.workspace-open .idea-row{order:10;width:100%;display:flex}
  #crm-main #crm-inner{padding:14px 12px 45px}
  #crm-main #crm-top{min-height:46px;padding:7px 10px;gap:7px}#crm-main #crm-top #crm-back{padding:8px 10px}#crm-main #crm-top #crm-chatgpt{padding:8px;font-size:12px}#crm-main #crm-top .workspace-crumb{font-size:12px;line-height:1.25}
- #crm-main .workspace-board{grid-auto-columns:min(85vw,340px);max-width:100%;scroll-snap-type:x mandatory}
- #crm-main .workspace-board.workspace-one-lane{grid-auto-columns:min(100%,425px)}
+ /* Mobile shows one complete stage at a time, without a sliver of the next
+    column. Flex sizing avoids percentage/intrinsic grid sizing differences on iOS. */
+ #crm-main #sec-leads,#crm-main .lead-list-wrap,#crm-main #lead-tbody{min-width:0;max-width:100%}
+ #crm-main .workspace-board,#crm-main .workspace-board.workspace-one-lane{display:flex;box-sizing:border-box;width:100%;max-width:100%;min-width:0;gap:12px;overflow-x:auto;padding:0 0 12px;scroll-snap-type:x mandatory;scroll-padding-inline:0;-webkit-overflow-scrolling:touch}
+ #crm-main .workspace-board .workspace-lane{box-sizing:border-box;flex:0 0 100%;width:100%;max-width:100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always}
+ #crm-main .workspace-lane-stack,#crm-main .workspace-lead,#crm-main .workspace-tile-open{box-sizing:border-box;width:100%;max-width:100%;min-width:0}
+ #crm-main .workspace-tile-head,#crm-main .workspace-tile-footer{width:100%;min-width:0}
+ #crm-main .workspace-tile-name{min-width:0}
+ #crm-main #sec-leads .stats-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #crm-main #sec-leads .stats-row .stat-box{min-width:0;padding:12px 10px}
+ #crm-main #sec-leads .stats-row .stat-box .l{overflow-wrap:anywhere}
  #crm-main .lt-panel.narrow{width:auto}
 }
 /* Scoped CRM contact contrast: public landing cards use inherited ivory text on
