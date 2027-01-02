@@ -37,6 +37,6 @@ function sandbox(responses){
  t=sandbox([good(result([],{retried:true,fetched:100}))]);await t.ctx.mapRefresh();assert.match(t.notes.at(-1)[0],/incomplete/);
  let resolve;const first = new Promise(r=>resolve=r);
  t=sandbox([first,good(result([{...sample,ListingKey:'latest'}],{capped:true}))]);const old=t.ctx.mapRefresh();await t.ctx.mapRefresh();resolve(good(result([sample],{capped:true})));await old;assert.equal(t.ctx.SEARCH_RESULTS[0].ListingKey,'latest');
- assert.match(source,/Map results are limited/);assert.match(source,/homes on map/);assert.match(source,/window\.MAPX\.ready && window\.MAPX\.open/);
+ assert.match(source,/function setPropertyType\(t\)\{[\s\S]*?runSearch\(\);/);assert.match(source,/if\(window\.MAPX && window\.MAPX\.open && window\.MAPX\.listMode\) return;/);assert.match(source,/Map results are limited/);assert.match(source,/homes on map/);assert.match(source,/window\.MAPX\.ready && window\.MAPX\.open/);
  console.log('Public map search tests passed: bounded retry, exact filters/shape, incomplete warnings, matching list, pin detail, retry control and latest request.');
 })().catch(e=>{console.error(e);process.exitCode=1});

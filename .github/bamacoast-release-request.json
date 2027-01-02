@@ -1,1 +1,1 @@
-{"mode":"publish","release":"bc-release-20270102-public-map","requestedAt":"2027-01-02T13:37:03.504Z","reason":"Repair previously reported public Map search: live 502 with original 200 rows; bounded requests, truthful limit notice and exact listing detail link."}
+{"mode":"publish","release":"bc-release-20270102-map-filter-sync","requestedAt":"2027-01-02T13:43:19.811Z","reason":"Follow-up to verified map fix: property-type filters and pending list requests must preserve the displayed map results."}

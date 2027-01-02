@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="index-v530">
+<meta name="build" content="index-v531">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Avani & Co. Real Estate | Gulf Shores, Orange Beach & Baldwin County AL Homes</title>
 <meta name="description" content="Avani & Co. Real Estate — a boutique brokerage serving Gulf Shores, Orange Beach, Fairhope, Foley & Daphne, Alabama. Search homes, condos, and coastal properties along the Southern Sands. Licensed real estate broker in Alabama and Florida.">
@@ -6892,7 +6892,7 @@ async function sendLeadNotification(lead){
   };
 })();
 
-window.BUILD = 'index-v530';
+window.BUILD = 'index-v531';
 let currentAgent = null;
 
 /* Role helpers. Declared here rather than further down: function declarations
@@ -12475,6 +12475,7 @@ function citiesParam(raw){
 }
 
 async function runServerSearch(append){
+  if(window.MAPX && window.MAPX.ready && window.MAPX.open){ return mapRefresh(); }
   const f = currentFilters();
   if(!append){ SEARCH_SKIP = 0; SEARCH_RESULTS = []; }
   const params = new URLSearchParams(Object.assign({
@@ -12491,6 +12492,8 @@ async function runServerSearch(append){
     const res = await fetch('/api/search?' + params.toString());
     const d = await res.json();
     if(!res.ok) throw new Error(d.error || 'search failed');
+    // A list request started just before opening Map must not overwrite its pins.
+    if(window.MAPX && window.MAPX.open && window.MAPX.listMode) return;
     const rows = (d.value || []).map(normalizeListing);
     SEARCH_RESULTS = append ? SEARCH_RESULTS.concat(rows) : rows;
     SEARCH_TOTAL = d.total != null ? d.total : SEARCH_RESULTS.length;
@@ -15422,14 +15425,8 @@ function setPropertyType(t){
   document.querySelectorAll('#ptype-tabs button').forEach(b =>
     b.classList.toggle('on', (b.dataset.ptype || '') === t));
   window.visibleCount = 12;
-  if(t){
-    runServerSearch(false);
-  }else if(typeof anyFilterSet === 'function' && anyFilterSet()){
-    runServerSearch(false);
-  }else{
-    SEARCH_MODE = false; SEARCH_RESULTS = []; SEARCH_SKIP = 0;
-    renderListings();
-  }
+  // Type filters must update the map and the card list together.
+  runSearch();
   const grid = document.getElementById('listings');
   if(grid){
     const bar = document.querySelector('.utility'), hdr = document.getElementById('hdr');
